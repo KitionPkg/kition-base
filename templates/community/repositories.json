@@ -258,7 +258,7 @@
       "build": [
         "git submodule update --init",
         "pnpm install --frozen-lockfile",
-        "cargo build -p kition-kit-mock   # host tests launch the mock kit's executable",
+        "cargo build --manifest-path base/Cargo.toml -p kition-kit-mock   # host tests launch the mock kit's executable",
         "cargo test",
         "pnpm typecheck",
         "pnpm test"

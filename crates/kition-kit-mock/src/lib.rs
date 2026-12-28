@@ -22,7 +22,8 @@ pub fn program() -> Result<PathBuf> {
     }
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let output = Command::new(cargo)
-        .args(["build", "--quiet", "--message-format=json", "--bins", "--package", env!("CARGO_PKG_NAME")])
+        // By its own manifest: a program that has this crate as a dependency cannot build it by name.
+        .args(["build", "--quiet", "--message-format=json", "--bins", "--manifest-path", concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml")])
         .stderr(Stdio::inherit())
         .output()?;
     let messages = String::from_utf8_lossy(&output.stdout);
