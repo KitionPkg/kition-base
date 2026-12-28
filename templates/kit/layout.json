@@ -23,6 +23,7 @@
     "docs",
     "features.yaml",
     "kit.json",
+    "resources.lock.json",
     "tools",
     "web"
   ],
