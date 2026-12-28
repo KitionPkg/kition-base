@@ -6,7 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { MERGED, PARTS, TESSERA, editorWorkerProblems, isTessera, manifestOf, mapping, oldNamesIn, renameOldNames, sdkBin, sdkExports, sdkSideEffects, sdkSpecifier, subpaths } from './sdk-package.mjs'
+import { MERGED, PARTS, TESSERA, editorWorkerProblems, isTessera, manifestOf, mapping, oldNamesIn, renameOldNames, repositoryRoot, sdkBin, sdkExports, sdkSideEffects, sdkSpecifier, subpaths } from './sdk-package.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = (file) => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'))
@@ -41,6 +41,18 @@ describe('@kition/base: one package for the library packages', () => {
     expect(sdkSpecifier('@kition/embed-server/callbacks')).toBe('@kition/sdk/embed/server/callbacks')
     expect(sdkSpecifier('@kition/script/kits/note')).toBe('@kition/sdk/script/kits/note')
     for (const other of ['@kition/base/editor', '@kition/sdk/embed', '@kition/cli', '@kition/gateway-page', '@kition/tessera/ui', '@kition/note', '@kition/embedded', 'react']) expect(sdkSpecifier(other)).toBeNull()
+  })
+
+  it('is of the repository a tool runs in, and of this one in a kit, which has no mapping', () => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kition-repository-')))
+    try {
+      fs.mkdirSync(path.join(dir, 'web'))
+      expect(repositoryRoot(path.join(dir, 'web'))).toBe(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'))
+      fs.writeFileSync(path.join(dir, 'merged-package.json'), '{}')
+      expect(repositoryRoot(path.join(dir, 'web'))).toBe(dir)
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   it('has package.json as the mapping writes it: exports with no root module, no bin, and sideEffects', () => {

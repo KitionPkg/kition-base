@@ -10,7 +10,8 @@
 //   node tools/sdk-package.mjs --check    exit 1 when its package.json differs from them
 //
 // The repository is the one this runs in: the nearest folder above the working directory with a
-// merged-package.json. kition-sdk runs these tools from its checkout of this repository (`base/`).
+// merged-package.json, else this one (a kit has none). kition-sdk runs these tools from its checkout
+// of this repository (`base/`).
 //
 // The library packages are private workspace packages, never published on their own; each subpath
 // mirrors one of their exports (their publishConfig.exports).
@@ -21,11 +22,11 @@ import { fileURLToPath } from 'node:url'
 const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'))
 const MAPPING = 'merged-package.json'
 
-/** The repository whose package is built: the nearest one above `from` with a merged-package.json. */
+/** The repository whose package is built: the nearest one above `from` with a merged-package.json, else this one. */
 export function repositoryRoot(from = process.cwd()) {
   for (let dir = path.resolve(from); ; dir = path.dirname(dir)) {
     if (fs.existsSync(path.join(dir, MAPPING))) return dir
-    if (dir === path.dirname(dir)) throw new Error(`no ${MAPPING} in ${from} or a folder above it`)
+    if (dir === path.dirname(dir)) return path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
   }
 }
 export const ROOT = repositoryRoot()
