@@ -60,7 +60,7 @@ Every feature and every case belongs to one or more of these dimensions.
 | `corpus` | Weekly, on a maintainer's machine at night | Hours | Weekly report; important failures become issues and then regression cases |
 {{/layerCorpus}}
 {{#layerEval}}
-| `eval` | Only when a maintainer starts it ({{#xtask}}`cargo xtask eval`{{/xtask}}{{^xtask}}kition-base's `tools/eval-cases.mjs`{{/xtask}}): never from a hook, the gate, the pre-finish check, a schedule, CI, or by an agent on its own | Tokens are recorded, not capped | Success rate per kit and model in the run's report; the matrix reads the latest maintainer run |
+| `eval` | Only when a maintainer starts it ({{#xtask}}`cargo xtask eval`{{/xtask}}{{^xtask}}kition-sdk's `tools/eval-cases.mjs`{{/xtask}}): never from a hook, the gate, the pre-finish check, a schedule, CI, or by an agent on its own | Tokens are recorded, not capped | Success rate per kit and model in the run's report; the matrix reads the latest maintainer run |
 {{/layerEval}}
 
 {{/catalogue}}

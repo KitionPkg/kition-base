@@ -241,7 +241,7 @@ describe('sync-quality: where the checks run', () => {
     expect(bare(dir).code).toBe(0)
     const quality = readIn(dir, 'docs/quality.md')
     expect(quality).not.toMatch(/`cargo xtask (ci|gate|features|eval)/)
-    expect(quality).toContain("| `eval` | Only when a maintainer starts it (kition-base's `tools/eval-cases.mjs`):")
+    expect(quality).toContain("| `eval` | Only when a maintainer starts it (kition-sdk's `tools/eval-cases.mjs`):")
     expect(quality).toContain(
       "which runs fmt,\nclippy, `cargo test --workspace`, and every `test`\nand `test:*` script of `web/` (and of the root, when it has a pnpm lockfile); its\n`cargo xtask` step is skipped, since this kit has no `tools/xtask`.\nA change",
     )
