@@ -561,7 +561,7 @@ port (section 8.4) instead.
 
   | Method | Direction | Meaning |
   | --- | --- | --- |
-  | `kit/documents` | harness → host | Open kit documents: path, kit, dirty, revision, and `capabilities`, the Kit UI protocol capabilities the editor listed that change the agent's tools (`context`, `changes`) |
+  | `kit/documents` | harness → host | Open kit documents: path, kit, dirty, revision, and `capabilities`, the Kit UI protocol capabilities the editor listed that change the agent's tools (`context`, `changes`); `shown: false` for one the host opened for the agent alone, and `closedByPerson: true` when the person had closed it |
   | `kit/tools` | harness → host | Tool definitions for one document (A1, A3) |
   | `kit/call` | harness → host | Runs a tool on one document; answers its canonical output |
   | `kit/preview` | harness → host | A rendered preview of one document |
@@ -597,7 +597,10 @@ port (section 8.4) instead.
   A kit without its executable then offers the agent the tools that run on an
   open editor (inspect, commands, run, query, batch, check, export, and the
   draft tools unless drafts are kept headless); create is not offered, nor is
-  Motion's media tool. Such a call on a file no editor has open answers
+  Motion's media tool. Such a call on a file no editor has open opens it in an
+  editor the person does not see, when the host does that
+  (`KitManager::with_unseen_opener`): an agent that reads a file changes nothing
+  in the person's window. Without that, or when no editor opens it, it answers
   `not-open`, naming the file and the kit's editor; one the editor cannot run
   answers `unavailable`. Without the flag, a kit without its executable offers
   no tools; a kit with its executable offers every tool either way.

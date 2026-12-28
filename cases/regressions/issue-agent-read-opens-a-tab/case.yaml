@@ -1,0 +1,18 @@
+format: 1
+id: regressions/issue-agent-read-opens-a-tab
+feature: sdk.agent.live-editor
+intent: >-
+  An agent that only reads a file changes nothing in the person's window. In a host that has every kit in
+  an editor and no kit's program, a call on a file no editor had open was refused with the words to open it:
+  the agent did, the file took the person's tab, and came back after the person closed it. The host may now
+  open such a file out of the person's sight (KitManager::with_unseen_opener), and the window says which
+  documents it has open for the agent alone and which of them the person had closed.
+layer: gate
+source: { kind: issue, from: articles that opened by themselves while an agent wrote another in Kition Desktop, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-kits, test: editor_only }
+  - cargo-test: { package: kition-kits, filter: a_document_open_for_the_agent_alone_says_so }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2026-12-28"

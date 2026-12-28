@@ -1509,6 +1509,7 @@ features:
       - regressions/issue-person-edit-during-agent-read
       - regressions/issue-agent-attribution-ends-with-the-step
       - regressions/issue-agent-named-read
+      - regressions/issue-agent-read-opens-a-tab
       - regressions/issue-preview-size-limit
     since: "2026-11-16"
   - id: sdk.agent.required-params
