@@ -2480,6 +2480,7 @@ features:
       - regressions/issue-viewport-negative-coordinates
       - regressions/issue-canvas-marks-before-pointer
       - regressions/issue-canvas-picture-lost-linux-webkit
+      - regressions/issue-canvas-blank-after-hidden
       - regressions/issue-live-step-replaced-at-once
     since: "2026-11-26"
   - id: sdk.editor.pages-by-hand

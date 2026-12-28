@@ -377,6 +377,18 @@ export function KitCanvas({ doc, change, repaint, tool, onView, onRender, viewMe
       placeSink.current()
     })
     observer.observe(canvas)
+    // A host hides a tab with `display: none`. WebKit keeps the size of a frame hidden so, and no resize
+    // tells the canvas it is on screen again: it renders then, for pixels it lost meanwhile.
+    let hidden = false
+    const shown = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver((entries) => {
+      let back = false
+      for (const { isIntersecting } of entries) {
+        back = hidden && isIntersecting
+        hidden = !isIntersecting
+      }
+      if (back) void viewport.render()
+    })
+    shown?.observe(canvas)
     // Heard on the whole region, so a wheel over the HTML a kit lays over the canvas (`children`:
     // a form field, a note) scrolls and zooms the document too; one a child took (default
     // prevented) or one a scrolling element in it can still scroll by stays the child's.
@@ -410,6 +422,7 @@ export function KitCanvas({ doc, change, repaint, tool, onView, onRender, viewMe
       resources()
       theme?.disconnect()
       observer.disconnect()
+      shown?.disconnect()
       region.removeEventListener('wheel', wheel)
       viewport.dispose()
       viewportRef.current = null

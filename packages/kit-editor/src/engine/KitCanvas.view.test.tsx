@@ -262,3 +262,55 @@ describe('KitCanvas backdrop', () => {
     delete document.documentElement.dataset.colorScheme
   })
 })
+
+// A host hides a tab with `display: none`. WebKit keeps the size of a frame hidden so: no resize tells
+// the canvas it is on screen again, and pixels lost meanwhile stayed lost until the next edit.
+describe('a canvas hidden with its tab and shown again', () => {
+  class FakeIntersectionObserver {
+    static instances: FakeIntersectionObserver[] = []
+    readonly disconnect = vi.fn()
+    observed: Element | null = null
+    constructor(readonly callback: (entries: Array<{ isIntersecting: boolean }>) => void) {
+      FakeIntersectionObserver.instances.push(this)
+    }
+    observe(element: Element) { this.observed = element }
+  }
+  const sees = (...shown: boolean[]) => act(async () => FakeIntersectionObserver.instances.at(-1)!.callback(shown.map((isIntersecting) => ({ isIntersecting }))))
+  const none = { name: 'none', cursor: 'default' } as unknown as KitTool
+  let render: ReturnType<typeof vi.spyOn>
+  beforeEach(() => {
+    FakeIntersectionObserver.instances = []
+    vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver)
+    render = vi.spyOn(RasterViewport.prototype, 'render').mockResolvedValue(true)
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('renders once more, with no change of size', async () => {
+    const { surface } = mount(none)
+    expect(FakeIntersectionObserver.instances.at(-1)!.observed).toBe(surface)
+    // On screen from the start: its first layout renders it, not this.
+    render.mockClear()
+    await sees(true)
+    expect(render).not.toHaveBeenCalled()
+    await sees(false)
+    expect(render).not.toHaveBeenCalled()
+    await sees(true)
+    expect(render).toHaveBeenCalledTimes(1)
+  })
+
+  it('renders when it was hidden and shown before the observer could tell', async () => {
+    mount(none)
+    await sees(true)
+    render.mockClear()
+    await sees(false, true)
+    expect(render).toHaveBeenCalledTimes(1)
+  })
+
+  it('stops watching with the canvas', () => {
+    mount(none)
+    const observer = FakeIntersectionObserver.instances.at(-1)!
+    act(() => root!.unmount())
+    root = null
+    expect(observer.disconnect).toHaveBeenCalled()
+  })
+})

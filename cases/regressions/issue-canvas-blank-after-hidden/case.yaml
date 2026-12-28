@@ -1,0 +1,16 @@
+format: 1
+id: regressions/issue-canvas-blank-after-hidden
+feature: sdk.editor.canvas-by-hand
+intent: >-
+  A canvas renders once more when it is on screen again. A person came back to a note's tab and saw a blank
+  page until the next edit. Kition hides a tab's frame with `display: none`; WebKit keeps the size of such a
+  frame, so no resize reached the canvas (in Chromium one does), and nothing drew again what it had lost.
+  How the pixels were lost is not known, so this holds the render and not the loss.
+layer: gate
+source: { kind: issue, from: a note's tab shown again in Kition Desktop on macOS, license: owned }
+input: []
+steps:
+  - exec: { cmd: [pnpm, exec, vitest, run, packages/kit-editor/src/engine/KitCanvas.view.test.tsx, -t, hidden with its tab] }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2026-12-28"
