@@ -50,7 +50,8 @@
         "model": "the table model's JSON Schema"
       },
       "absent": {
-        ".cargo": "no xtask or custom Cargo build settings since Table moved to its in-memory index"
+        ".cargo": "no xtask or custom Cargo build settings since Table moved to its in-memory index",
+        "tools": "the kit's fonts come from the resource packages: no tool of its own is left"
       }
     }
   }
