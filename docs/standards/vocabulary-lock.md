@@ -4,7 +4,7 @@ summary: The vocabulary check and its lock file: the rules S1-S7, C1-C4, X1-X2 t
 read-when: You read a finding of tools/vocabulary.mjs, change a kit's schema or command catalogue so that the check fails, or change the lock or the known list.
 rules: S1-S7, C1-C4, X1-X2, L1-L3
 checked-by: tools/vocabulary.mjs; tools/vocabulary.test.mjs; .github/workflows/vocabulary.yml
-deeper: vocabulary.md, ../development.md#the-vocabulary-gate, ../platform/sets/model.md#stored-values
+deeper: vocabulary.md
 ---
 
 # Vocabulary lock: the check that keeps the kits on one vocabulary
@@ -14,7 +14,7 @@ how `tools/vocabulary.mjs` holds the 16 kits to it: the rules it applies to stor
 command parameters and reads (C), the two sides together (X), and who may change the lists it
 reads. The principle: the rules are not kept by memory but by a check. Each kit's own check stops a
 new finding it can see alone in the commit that brings it; the findings that compare kits (S1, C1)
-show in kition-sdk's run over all kits, the next night.
+show in kition-base's run over all kits, the next night.
 
 The tool reads each kit's stored model (`model/schema.json`), the command catalogues the kit keeps
 beside its engine, the catalogues in `packages/script/kits/` and `schemas/shared-types.json`, and

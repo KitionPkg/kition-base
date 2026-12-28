@@ -1,4 +1,4 @@
-//! Colours as a project stores them, commands take them and reads answer them: kition-sdk's shared
+//! Colours as a project stores them, commands take them and reads answer them: kition-base's shared
 //! `kdm.Color` (`kition_kdm::color`). A film colour is RGB in the project's working colour space
 //! with `alpha` (0 to 1) when it is not opaque. A colour on the 8-bit grid (each channel 0 to 1 and a
 //! whole number of 255ths) is `{"rgb":"#RRGGBB"}`; any other (a channel between the grid's steps, above

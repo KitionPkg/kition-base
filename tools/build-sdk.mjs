@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// Builds @kition/sdk (packages/sdk/dist) from the ten library packages' sources, or @kition/base
-// (packages/base/dist) from the base's five, by the mapping in tools/sdk-package.mjs; the `build`
-// script of both. It reads no package's own dist/.
+// Builds a repository's merged npm package from its library packages' sources, by the mapping in
+// its merged-package.json (tools/sdk-package.mjs): @kition/base here (packages/base/dist), and
+// @kition/sdk in kition-sdk, which runs this tool from its checkout of this repository. It is the
+// package's `build` script. It reads no library package's own dist/.
 //
-//   node tools/build-sdk.mjs [sdk|base]     (default: sdk)
+//   node tools/build-sdk.mjs [base|sdk]     (default: the repository's)
 //
 // @kition/base has dist/lib and dist/types alone; the rest of what follows is in @kition/sdk:
 //
@@ -28,22 +29,21 @@
 import fs from 'node:fs'
 import { isBuiltin } from 'node:module'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 import { build } from 'vite'
 import { packageNoticeSection } from './bundled-notices.mjs'
-import { BINS, editorWorkerProblems, jsBase, mergedPackage, nodeOnlyStub, oldNamesIn, PARTS, renameOldNames, SDK, sdkBin, standaloneKitModules, subpaths, isTessera } from './sdk-package.mjs'
+import { BINS, editorWorkerProblems, jsBase, mergedPackage, nodeOnlyStub, oldNamesIn, PARTS, renameOldNames, ROOT, sdkBin, standaloneKitModules, subpaths, isTessera } from './sdk-package.mjs'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const root = ROOT
 /** The package built: its name, and the libraries it holds. */
-const merged = mergedPackage(process.argv[2] ?? 'sdk')
+const merged = mergedPackage(process.argv[2])
 const { name: PACKAGE, parts } = merged
-const sdkDir = path.join(root, 'packages', merged.dir)
+const sdkDir = merged.folder
 const dist = path.join(sdkDir, 'dist')
 const types = path.join(dist, 'types')
 const list = subpaths(merged)
 const isCode = (source) => /\.tsx?$/.test(source)
-const sourceOf = (part, source) => path.join(root, 'packages', part.dir, source)
+const sourceOf = (part, source) => path.join(part.folder, source)
 
 fs.rmSync(dist, { recursive: true, force: true })
 
@@ -133,7 +133,7 @@ const plainWorkerUrl = () => ({
 const STANDALONE = 'kition-sdk-standalone:'
 const standaloneTarget = new Map(list.filter(({ group, sdkOnly }) => group === 'standalone' && !sdkOnly).map(({ from, js }) => [from, `${STANDALONE}${js.slice('./dist/'.length)}`]))
 const standaloneNames = new Set(parts.filter((part) => part.group === 'standalone').map((part) => part.name))
-const embedServer = path.join(root, 'packages/embed-server/src/server.ts')
+const embedServer = path.join(parts.find((part) => part.dir === 'embed-server')?.folder ?? root, 'src/server.ts')
 const sdkImports = () => ({
   name: 'kition-sdk-imports',
   enforce: 'pre',
@@ -149,7 +149,7 @@ const sdkImports = () => ({
     // The embed server serves @kition/embed's dist; in @kition/sdk that is the embed subpath's folder.
     const from = "import.meta.resolve('@kition/embed')"
     if (!code.includes(from)) throw new Error(`${path.relative(root, id)} no longer finds the embed module as ${from}: update tools/build-sdk.mjs`)
-    return code.replaceAll(from, `import.meta.resolve('${SDK}/embed')`)
+    return code.replaceAll(from, `import.meta.resolve('${PACKAGE}/embed')`)
   },
   renderChunk(code, chunk) {
     if (!code.includes(STANDALONE)) return null
@@ -171,7 +171,7 @@ const sdkImports = () => ({
 const LIB = 'kition-sdk-lib:'
 const scriptPart = parts.find((part) => part.dir === 'script')
 const libKitModules = new Map(list.filter(({ group, part, source }) => group === 'lib' && part === scriptPart && /^\.\/kits\/[^/]+\.ts$/.test(source) && source !== './kits/index.ts').map(({ part, source, js }) => [sourceOf(part, source), `${LIB}${js.slice('./dist/lib/'.length)}`]))
-if (scriptPart && libKitModules.size < 16) throw new Error(`found ${libKitModules.size} kit modules of ${SDK}/script/kits in the lib group; update tools/build-sdk.mjs`)
+if (scriptPart && libKitModules.size < 16) throw new Error(`found ${libKitModules.size} kit modules of ${PACKAGE}/script/kits in the lib group; update tools/build-sdk.mjs`)
 const kitModulesOwnFiles = () => ({
   name: 'kition-sdk-kit-modules',
   enforce: 'pre',
@@ -238,7 +238,7 @@ for (const { part, key, types: declared } of list) {
   if (!part.node || !declared) continue
   const output = path.join(sdkDir, nodeOnlyStub(key))
   fs.mkdirSync(path.dirname(output), { recursive: true })
-  fs.writeFileSync(output, `// ${SDK}${key.slice(1)} is for Node only; this is what other conditions (a browser bundle) get.\nthrow new Error(${JSON.stringify(`${SDK}${key.slice(1)} runs in Node only: import it on your server; a page imports ${SDK}/embed`)})\n`)
+  fs.writeFileSync(output, `// ${PACKAGE}${key.slice(1)} is for Node only; this is what other conditions (a browser bundle) get.\nthrow new Error(${JSON.stringify(`${PACKAGE}${key.slice(1)} runs in Node only: import it on your server; a page imports ${PACKAGE}/embed`)})\n`)
 }
 
 // 5. Declarations: one program over the libraries' sources. The root tsconfig's paths (one
@@ -248,8 +248,8 @@ for (const { part, from, source } of list) if (/\.(?:tsx?|mjs)$/.test(source)) p
 const config = ts.parseJsonConfigFileContent(
   {
     extends: path.join(root, 'tsconfig.json'),
-    compilerOptions: { noEmit: false, declaration: true, emitDeclarationOnly: true, allowJs: true, checkJs: false, outDir: types, rootDir: path.join(root, 'packages'), paths, types: ['node', 'vite/client'] },
-    include: parts.flatMap((part) => [`packages/${part.dir}/src`, ...(fs.existsSync(path.join(root, 'packages', part.dir, 'kits')) ? [`packages/${part.dir}/kits`] : [])]),
+    compilerOptions: { noEmit: false, declaration: true, emitDeclarationOnly: true, allowJs: true, checkJs: false, outDir: types, rootDir: root, paths, types: ['node', 'vite/client'] },
+    include: parts.flatMap((part) => ['src', 'kits'].map((folder) => path.join(part.folder, folder)).filter((folder) => fs.existsSync(folder)).map((folder) => path.relative(root, folder))),
     exclude: ['**/*.test.*', '**/test/**', '**/fixtures/**'],
   },
   ts.sys,
@@ -261,7 +261,16 @@ if (diagnostics.length) {
   console.error(ts.formatDiagnosticsWithColorAndContext(diagnostics, { getCanonicalFileName: (file) => file, getCurrentDirectory: () => root, getNewLine: () => '\n' }))
   process.exit(1)
 }
-const emitted = program.emit()
+// A library's declarations go to dist/types/<dir>/ wherever its package is. What they import from
+// another library is a package's name, not a relative path, until the names are made relative below.
+const emitted = program.emit(undefined, (file, text) => {
+  const source = path.join(root, path.relative(types, file))
+  const part = parts.find(({ folder }) => source.startsWith(folder + path.sep))
+  if (!part) throw new Error(`${path.relative(types, file)} is of no library of ${PACKAGE}`)
+  const output = path.join(types, part.dir, path.relative(part.folder, source))
+  fs.mkdirSync(path.dirname(output), { recursive: true })
+  fs.writeFileSync(output, text)
+})
 if (emitted.emitSkipped || emitted.diagnostics.length) throw new Error('declaration emission failed')
 
 const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? walk(path.join(dir, entry.name)) : [path.join(dir, entry.name)]))

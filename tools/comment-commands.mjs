@@ -1,7 +1,7 @@
 // The one form of the seven comment commands an agent is offered in every kit (KitCommon CM-C2a,
 // docs/platform/sets/common.md), and what in a kit's catalogue differs from it. check-common.mjs
 // reads this for one kit repository (the rule CM-C2a) and, with --published, for the kit packages
-// kition-sdk registers.
+// kition-base registers.
 //
 // Only the agent's side is compared: the catalogue an agent reads, less what `kit.json`
 // `agent.editorOnly` and Kition keep for a person (writing-format.mjs `agentCatalogue`). The
@@ -137,7 +137,7 @@ function unusedOwn(kit, commands) {
   return (COMMENT_OWN[kit] ?? []).flatMap((own) => {
     const schema = commands.find((candidate) => candidate.id === own.command)?.schema ?? {}
     const gone = own.params.filter((name) => !Object.hasOwn(schema, name))
-    return gone.length ? [`has no longer what COMMENT_OWN lists of ${own.command}: take ${names(gone)} off it in tools/comment-commands.mjs of kition-sdk`] : []
+    return gone.length ? [`has no longer what COMMENT_OWN lists of ${own.command}: take ${names(gone)} off it in tools/comment-commands.mjs of kition-base`] : []
   })
 }
 
@@ -151,7 +151,7 @@ export function commentVerdict(kit, commands, { published = false, todo = COMMEN
   const listed = todo.includes(kit)
   // A list of the SDK that is out of date is said whatever else differs: nobody looks for it later.
   const stale = unusedOwn(kit, commands)
-  if (listed && !problems.length) stale.unshift('has the one form: take it off COMMENT_TODO in tools/comment-commands.mjs of kition-sdk, and out of "Departures today" in docs/platform/sets/common.md')
+  if (listed && !problems.length) stale.unshift('has the one form: take it off COMMENT_TODO in tools/comment-commands.mjs of kition-base, and out of "Departures today" in docs/platform/sets/common.md')
   const dated = published ? (COMMENT_OWN[kit] ?? []).filter((own) => own.since).map((own) => `has ${names(own.params)} of ${own.command} since ${own.since}: ${own.why}`) : []
   const status = (problems.length && !listed) || (stale.length && published) ? 'fail' : problems.length ? 'warn' : stale.length || dated.length ? 'info' : 'pass'
   return { status, messages: [...problems, ...stale, ...dated] }

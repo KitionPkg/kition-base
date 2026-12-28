@@ -20,8 +20,6 @@ steps:
   - exec:
       cmd: [cargo, test, -q, -p, kition-kits, --test, draft_compare]
   - cargo-test: { package: kition-kits, filter: review_omits_oversized_addresses_and_bounds_created_members }
-  - exec:
-      cmd: [pnpm, exec, vitest, run, packages/script/test/draft-objects.test.ts]
 expected:
   - actual: out:exec
     compare: exit

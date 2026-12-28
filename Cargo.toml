@@ -7,7 +7,7 @@ version = "0.2.2026122801"
 edition = "2024"
 license = "Apache-2.0"
 rust-version = "1.95"
-repository = "https://github.com/KitionAI/kition-sdk"
+repository = "https://github.com/KitionPkg/kition-base"
 
 # The executables a release ships (kition, kition-kits, kition-kits-mcp): smaller and a little
 # faster, at a slower build. `--release` and dev builds keep Cargo's defaults.

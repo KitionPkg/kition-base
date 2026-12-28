@@ -17,7 +17,7 @@ described in RFC 2119.
 
 | | |
 | --- | --- |
-| Status | Specified in edition 2026.11. The headless binding (Kit Process Protocol, section 8.2) is implemented by every kit built on kition-sdk (`kition-kit-server`) and by its hosts (`kition-kit-host`'s `KitFiles`, `kition-kits`); the page binding by `@kition/sdk/host`, and served for kit development by `@kition/base/dev-host`. `KitFiles 1.1` added the link grant flow (FA18, from [`KitLinks 1.0`](links.md)); `KitFiles 1.2` adds opening bytes as a new document (FA19) and how an editor runs a command with `file` parameters (section 6.1) |
+| Status | Specified in edition 2026.11. The headless binding (Kit Process Protocol, section 8.2) is implemented by every kit built on kition-base (`kition-kit-server`) and by its hosts (`kition-kit-host`'s `KitFiles`, `kition-kits`); the page binding by `@kition/sdk/host`, and served for kit development by `@kition/base/dev-host`. `KitFiles 1.1` added the link grant flow (FA18, from [`KitLinks 1.0`](links.md)); `KitFiles 1.2` adds opening bytes as a new document (FA19) and how an editor runs a command with `file` parameters (section 6.1) |
 | Bindings | [Kit UI protocol](../reference/ui-protocol.md) section 7g (`kition-kit-ui/1`); [Kit Process Protocol](../reference/kit-process-protocol.md) version 1, section 5; [`KitEmbed 1.5`](embed.md) EM21 to EM24; [`KitAgent 1.4`](agent.md) A28 to A30 |
 | Kit side | Engine rules E15 and E16 ([engine contract](../kits/engine.md)); manifest rule K15 ([manifest](../kits/manifest.md)) |
 | Host side | FA1 to FA19 below; H3 and H5 ([host contract](../kits/host.md)); LR2 |

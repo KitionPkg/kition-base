@@ -182,10 +182,24 @@ export function loadPages(root) {
     .map((file) => file.split(path.sep).join('/'))
     .filter((file) => file.endsWith('.md') && fs.statSync(path.join(docs, file)).isFile())
     .sort()
-    .map((file) => {
-      const text = fs.readFileSync(path.join(docs, file), 'utf8')
-      return { path: file, text, lines: text.split('\n'), header: parseHeader(text), headings: headings(text), rules: ruleRows(text) }
-    })
+    .map((file) => loadPage(docs, file))
+}
+
+/** The page `file` under `docs`, read and parsed. */
+function loadPage(docs, file) {
+  const text = fs.readFileSync(path.join(docs, file), 'utf8')
+  return { path: file, text, lines: text.split('\n'), header: parseHeader(text), headings: headings(text), rules: ruleRows(text) }
+}
+
+/**
+ * The page a route of `<root>/docs/routes.json` reads: one of `pages`, or, starting with `../`, one of
+ * the checkout it names (`../base/docs/standards/commands.md`: the base's, in kition-sdk); undefined when there is none.
+ */
+export function routedPage(root, pages, entry) {
+  const file = String(entry).split('#')[0]
+  if (!file.startsWith('../')) return pages.find((page) => page.path === file)
+  const docs = path.join(root, 'docs')
+  return file.endsWith('.md') && fs.existsSync(path.join(docs, file)) ? loadPage(docs, file) : undefined
 }
 
 /** The repository this tool belongs to. */

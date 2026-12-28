@@ -22,7 +22,7 @@
 // the instantiation members instantiateFormat and forkFile (K3b, TI1), and every declared extra exists. A kit runs it on its built engine from web/package.json, as a test
 // script CI runs after the engine build:
 //
-//   "test:contract": "node ../../kition-sdk/tools/check-manifest.mjs ../kit.json --module public/engine"
+//   "test:contract": "node ../../kition-base/tools/check-manifest.mjs ../kit.json --module public/engine"
 //
 // (`--module` names the folder the kit's `engine` script writes). Then it also checks the files the
 // kit brings, in `resources.lock.json` and `resources/` beside that folder (docs/standards/kit-resources.md, RS).
@@ -37,9 +37,11 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const schema = JSON.parse(fs.readFileSync(path.join(root, 'schemas', 'kit.schema.json'), 'utf8'))
 const file = process.argv[2]
 if (!file) {
-  console.error('usage: check-manifest.mjs <kit.json> [--module <dir>] [--commands <file>]')
+  console.error('usage: check-manifest.mjs <kit.json> [--module <dir>] [--commands <file>] [--typings <dir>]')
   process.exit(2)
 }
+const typingsIndex = process.argv.indexOf('--typings')
+const typingsDir = typingsIndex > 0 ? path.resolve(process.argv[typingsIndex + 1]) : null
 const moduleIndex = process.argv.indexOf('--module')
 const moduleDir = moduleIndex > 0 ? path.resolve(process.argv[moduleIndex + 1]) : null
 // --commands: a JSON file listing every command of the kit (ids, `{ id }` objects, or `{ commands }`
@@ -570,10 +572,12 @@ else notes.push('L2 needs ui and creates')
 if (levels.includes('L2') && manifest.agent) levels.push('L3')
 else if (levels.includes('L2')) notes.push('L3 needs agent')
 if (levels.includes('L3')) notes.push('L4 needs the kit published in @kition/dsh-kits (published-kits.json; not checked here)')
-// The object model's typings are generated from the schema into @kition/script's kits/ (L5).
-const typings = manifest.objectModel ? path.join(root, 'packages', 'script', 'kits', `${manifest.objectModel.namespace.toLowerCase()}.ts`) : null
-if (contract === 2 && modelSchema && typings && !fs.existsSync(typings)) {
-  notes.push(`L5 needs object model typings generated into packages/script/kits/${path.basename(typings)}`)
+// The object model's typings are generated from the schema into kition-sdk's packages/script/kits (L5):
+// --typings, else the kition-sdk this repository is a submodule of, or the one beside it.
+const typings = manifest.objectModel ? `${manifest.objectModel.namespace.toLowerCase()}.ts` : null
+const generated = typingsDir ? [typingsDir] : [path.join(root, '..'), path.join(root, '..', 'kition-sdk')].map((dir) => path.join(dir, 'packages', 'script', 'kits'))
+if (contract === 2 && modelSchema && typings && !generated.some((dir) => fs.existsSync(path.join(dir, typings)))) {
+  notes.push(`L5 needs object model typings generated into packages/script/kits/${typings}`)
 } else if (contract === 2 && modelSchema && manifest.objectModel) {
   levels.push('L5')
 } else notes.push('L5 needs engine contract 2, a KDM schema, and an object model namespace (platform K10 to K14)')

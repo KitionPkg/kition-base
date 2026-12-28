@@ -1,76 +1,70 @@
 #!/usr/bin/env node
-// The two npm packages merged from the ten TypeScript library packages, each library a subpath:
-// @kition/sdk (packages/sdk) holds all ten, @kition/base (packages/base) the five a kit is built on,
-// those tools/base-and-sdk.json puts in the base. This module is the one mapping from the ten names to
-// the subpaths; tools/build-sdk.mjs builds both packages by it, and tools/sdk-package.test.mjs checks
-// their package.json against it.
+// The one npm package a repository's TypeScript library packages are merged into, each library a
+// subpath: @kition/base here (packages/base), what a kit's editor is built on, and @kition/sdk in
+// kition-sdk, which holds the base's libraries beside its own. The repository's merged-package.json
+// is the one mapping from the libraries' names to the subpaths; tools/build-sdk.mjs builds the package
+// by it, and tools/sdk-package.test.mjs checks its package.json against it.
 //
-//   node tools/sdk-package.mjs            print the mappings (old specifier -> new specifier)
-//   node tools/sdk-package.mjs --write    write both packages' exports, bin and sideEffects
-//   node tools/sdk-package.mjs --check    exit 1 when a package.json differs from them
+//   node tools/sdk-package.mjs            print the mapping (old specifier -> new specifier)
+//   node tools/sdk-package.mjs --write    write the package's exports, bin and sideEffects
+//   node tools/sdk-package.mjs --check    exit 1 when its package.json differs from them
 //
-// The ten packages are private workspace packages, never published on their own; each subpath
+// The repository is the one this runs in: the nearest folder above the working directory with a
+// merged-package.json. kition-sdk runs these tools from its checkout of this repository (`base/`).
+//
+// The library packages are private workspace packages, never published on their own; each subpath
 // mirrors one of their exports (their publishConfig.exports).
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-
 const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'))
+const MAPPING = 'merged-package.json'
 
-/** The SDK's package, and the package a kit is built on. */
-export const SDK = '@kition/sdk'
-export const BASE = '@kition/base'
-
-/**
- * Each library package: its npm name, its folder under packages/, the subpath it becomes, and its
- * build group. `standalone` packages are built self-contained, so a page needs no bundler setup
- * (as @kition/embed does); they are built together. `lib` packages share their chunks, so a page
- * or a host app that imports @kition/sdk/kdm, /sync, /script and /extensions holds one KDM.
- * `node` marks a package for Node only. `sdkOnly` gives subpaths @kition/sdk has beyond the old
- * package's exports, each with its source and group: @kition/sdk/script/standalone is the object
- * model built self-contained (every generated kit registered) for a page without a bundler.
- */
-export const PARTS = [
-  // @kition/embed's workspace exports name its dist (its declarations are built by its own script):
-  // its source is its Vite entry.
-  { name: '@kition/embed', dir: 'embed', subpath: 'embed', group: 'standalone', sources: { '.': './src/index.ts' } },
-  { name: '@kition/embed-server', dir: 'embed-server', subpath: 'embed/server', group: 'lib', node: true },
-  { name: '@kition/sync', dir: 'sync', subpath: 'sync', group: 'lib' },
-  { name: '@kition/script', dir: 'script', subpath: 'script', group: 'lib', sdkOnly: { './standalone': { source: './src/standalone.ts', group: 'standalone', file: './dist/index.js' } } },
-  { name: '@kition/extensions', dir: 'extensions', subpath: 'extensions', group: 'lib' },
-  { name: '@kition/kdm', dir: 'kdm', subpath: 'kdm', group: 'lib' },
-  { name: '@kition/kit-editor', dir: 'kit-editor', subpath: 'editor', group: 'lib' },
-  { name: '@kition/kit-host', dir: 'kit-host', subpath: 'host', group: 'lib' },
-  { name: '@kition/kit-dev-host', dir: 'kit-dev-host', subpath: 'dev-host', group: 'lib' },
-  { name: '@kition/kit-ui-protocol', dir: 'kit-ui-protocol', subpath: 'protocol', group: 'lib' },
-]
-
-const inBase = new Set(readJson(path.join(root, 'tools/base-and-sdk.json')).base)
+/** The repository whose package is built: the nearest one above `from` with a merged-package.json. */
+export function repositoryRoot(from = process.cwd()) {
+  for (let dir = path.resolve(from); ; dir = path.dirname(dir)) {
+    if (fs.existsSync(path.join(dir, MAPPING))) return dir
+    if (dir === path.dirname(dir)) throw new Error(`no ${MAPPING} in ${from} or a folder above it`)
+  }
+}
+export const ROOT = repositoryRoot()
 
 /**
- * The merged packages: the name, the folder under packages/ and the parts of each. The functions below
- * that take one are for @kition/sdk unless told otherwise.
+ * The mapping of the repository at `root`. Each of its `parts` is a library package: its npm name, its
+ * folder (`dir`, under packages/), the subpath it becomes, and its build group. `standalone` packages are built
+ * self-contained, so a page needs no bundler setup (as @kition/embed does); they are built together.
+ * `lib` packages share their chunks, so a page or a host app that imports @kition/sdk/kdm, /sync,
+ * /script and /extensions holds one KDM. `node` marks a package for Node only. `sources` names an
+ * export's source where the workspace exports name a built file. `sdkOnly` gives subpaths the merged package has beyond the
+ * library's exports, each with its source and group. `includes` names a repository whose parts the package holds after
+ * its own, `bins` the executables it carries, `elsewhere` the libraries it does not hold, as their
+ * readers install them.
  */
-export const SDK_PACKAGE = { name: SDK, dir: 'sdk', parts: PARTS }
-export const BASE_PACKAGE = { name: BASE, dir: 'base', parts: PARTS.filter(({ dir }) => inBase.has(`packages/${dir}`)) }
-export const MERGED = [SDK_PACKAGE, BASE_PACKAGE]
-
-/** The merged package a tool is asked for by its folder (`sdk`, `base`); throws for another. */
-export function mergedPackage(dir) {
-  const merged = MERGED.find((candidate) => candidate.dir === dir)
-  if (!merged) throw new Error(`no merged package ${dir}: ${MERGED.map((candidate) => candidate.dir).join(' or ')}`)
-  return merged
+export function mapping(root = ROOT) {
+  const own = readJson(path.join(root, MAPPING))
+  const parts = own.parts.map((part) => ({ ...part, folder: path.join(root, 'packages', part.dir) }))
+  if (own.includes) parts.push(...mapping(path.join(root, own.includes)).parts)
+  return { name: own.name, dir: own.dir, folder: path.join(root, 'packages', own.dir), parts, bins: own.bins ?? {}, elsewhere: own.elsewhere ?? {} }
 }
 
-/** Executables a package carries (its package.json `bin`), with the source each is built from. */
-export const BINS = { 'kition-embed-server': { dir: 'embed-server', source: 'src/cli.ts' } }
+/** The merged package of this repository; the functions below that take one are for it unless told otherwise. */
+export const MERGED = mapping()
+export const PARTS = MERGED.parts
 
-/** The Tessera package the editor imports, an optional peer of both. */
+/** The merged package a tool is asked for by its folder (`base`, `sdk`; default this repository's); throws for another. */
+export function mergedPackage(dir = MERGED.dir) {
+  if (dir !== MERGED.dir) throw new Error(`no merged package ${dir} in ${ROOT}: it has ${MERGED.dir}`)
+  return MERGED
+}
+
+/** Executables the package carries (its package.json `bin`), with the source each is built from. */
+export const BINS = MERGED.bins
+
+/** The Tessera package the editor imports, an optional peer. */
 export const TESSERA = '@kition/tessera'
 
-/** Whether `specifier` names @kition/tessera or one of its subpaths, which both leave to the consumer's Tessera. */
+/** Whether `specifier` names @kition/tessera or one of its subpaths, which the package leaves to the consumer's Tessera. */
 export const isTessera = (specifier) => specifier === TESSERA || specifier.startsWith(`${TESSERA}/`)
 
 /** The package a bare specifier names: `@scope/name` or `name`. */
@@ -80,28 +74,29 @@ export const packageOf = (specifier) => specifier.split('/').slice(0, specifier.
 export const partOf = (name) => PARTS.find((part) => part.name === name)
 
 /**
- * `specifier` as `merged` names it (`@kition/kit-editor/styles.css` -> `@kition/sdk/editor/styles.css`,
- * a library it does not hold as @kition/sdk does), or null when it names none of the ten packages.
+ * `specifier` as `merged` names it (`@kition/kit-editor/styles.css` -> `@kition/base/editor/styles.css`,
+ * a library it does not hold as `elsewhere` says), or null when it names no library package.
  */
-export function sdkSpecifier(specifier, merged = SDK_PACKAGE) {
+export function sdkSpecifier(specifier, merged = MERGED) {
   if (typeof specifier !== 'string' || !specifier.startsWith('@kition/')) return null
-  const part = partOf(packageOf(specifier))
-  if (!part) return null
-  return `${merged.parts.includes(part) ? merged.name : SDK}/${part.subpath}${specifier.slice(part.name.length)}`
+  const name = packageOf(specifier)
+  const part = merged.parts.find((candidate) => candidate.name === name)
+  const now = part ? `${merged.name}/${part.subpath}` : merged.elsewhere[name]
+  return now ? `${now}${specifier.slice(name.length)}` : null
 }
 
-/** The ten packages' names, longest first. */
-const OLD_NAMES = PARTS.map((part) => part.name).sort((a, b) => b.length - a.length)
+/** The library packages' names, longest first. */
+const OLD_NAMES = [...PARTS.map((part) => part.name), ...Object.keys(MERGED.elsewhere)].sort((a, b) => b.length - a.length)
 
 /** A library package's name anywhere in text (a comment, a message, a usage line); a subpath after it stays. */
 const OLD_NAME = new RegExp(`@kition/(?:${OLD_NAMES.map((name) => name.slice('@kition/'.length)).join('|')})(?![\\w-])`, 'g')
 
 /**
  * `text` with every library package's name as `merged` names it (`@kition/kit-dev-host/mode-smoke`
- * -> `@kition/sdk/dev-host/mode-smoke`): what the build does to the comments, messages and
+ * -> `@kition/base/dev-host/mode-smoke`): what the build does to the comments, messages and
  * declarations it emits, by the same mapping as its specifiers (sdkSpecifier).
  */
-export function renameOldNames(text, merged = SDK_PACKAGE) {
+export function renameOldNames(text, merged = MERGED) {
   return text.replace(OLD_NAME, (name) => sdkSpecifier(name, merged))
 }
 
@@ -114,7 +109,7 @@ export function oldNamesIn(text) {
   return found
 }
 
-export const manifestOf = (part) => readJson(path.join(root, 'packages', part.dir, 'package.json'))
+export const manifestOf = (part) => readJson(path.join(part.folder, 'package.json'))
 
 /** Where a part's built JavaScript of `group` (default its own) goes, relative to the merged package's dist. */
 export function jsBase(part, group = part.group) {
@@ -140,7 +135,7 @@ export const forTests = (key) => key.startsWith('./testing/')
  * `group` its build group, `js` the built file (relative to the package) and `types` its
  * declarations (null for CSS and HTML).
  */
-export function subpaths(merged = SDK_PACKAGE) {
+export function subpaths(merged = MERGED) {
   const list = []
   const add = (part, key, source, file, group, sdkOnly) => {
     if (!file.startsWith('./dist/')) throw new Error(`${part.name}: export ${key} is published as ${file}, not under ./dist/`)
@@ -171,7 +166,7 @@ export function subpaths(merged = SDK_PACKAGE) {
 export const nodeOnlyStub = (key) => `./dist/lib/node-only/${key.slice(2).replaceAll('/', '-')}.js`
 
 /** The package.json `exports` of `merged`, in the mapping's order. No `.`: import a subpath. */
-export function sdkExports(merged = SDK_PACKAGE) {
+export function sdkExports(merged = MERGED) {
   const exports = {}
   for (const { part, key, js, types } of subpaths(merged)) {
     if (!types) exports[key] = js
@@ -182,7 +177,7 @@ export function sdkExports(merged = SDK_PACKAGE) {
 }
 
 /** The package.json `bin` of `merged`: the executables of its parts. */
-export function sdkBin(merged = SDK_PACKAGE) {
+export function sdkBin(merged = MERGED) {
   const own = Object.entries(BINS).filter(([, { dir }]) => merged.parts.some((part) => part.dir === dir))
   return Object.fromEntries(own.map(([name, { dir, source }]) => [name, `./dist/${jsBase(PARTS.find((part) => part.dir === dir))}/${path.basename(source).replace(/\.ts$/, '.js')}`]))
 }
@@ -194,11 +189,11 @@ export function sdkBin(merged = SDK_PACKAGE) {
  * object model (@kition/sdk/script/standalone registers every kit), and the embed server's command.
  * Everything else is free of side effects, so a bundler drops what a page does not use.
  */
-export function sdkSideEffects(merged = SDK_PACKAGE) {
+export function sdkSideEffects(merged = MERGED) {
   const script = merged.parts.find((part) => part.dir === 'script')
   if (!script) return ['*.css', ...Object.values(sdkBin(merged))]
-  const standalone = subpaths().filter((entry) => entry.part === script && entry.sdkOnly).map(({ js }) => js)
-  return ['*.css', `./dist/${jsBase(script)}/kits/*.js`, ...standalone, `./dist/${jsBase(script, 'standalone')}/kits/*.js`, ...Object.values(sdkBin())]
+  const standalone = subpaths(merged).filter((entry) => entry.part === script && entry.sdkOnly).map(({ js }) => js)
+  return ['*.css', `./dist/${jsBase(script)}/kits/*.js`, ...standalone, `./dist/${jsBase(script, 'standalone')}/kits/*.js`, ...Object.values(sdkBin(merged))]
 }
 
 /**
@@ -210,6 +205,7 @@ export function sdkSideEffects(merged = SDK_PACKAGE) {
  */
 export function standaloneKitModules() {
   const script = PARTS.find((part) => part.dir === 'script')
+  if (!script) return {}
   const base = `./dist/${jsBase(script)}/`
   return Object.fromEntries(
     subpaths()
@@ -230,7 +226,7 @@ const LARGE_DATA_URL = /data:[\w./+-]*;base64,[A-Za-z0-9+/]{65536}/
  * every chunk that starts it names it as a bundler recognizes a worker. [] when all is right.
  * tools/build-sdk.mjs, the pack check and tools/smoke-sdk-package.mjs ask it.
  */
-export function editorWorkerProblems(files, read, { name } = SDK_PACKAGE) {
+export function editorWorkerProblems(files, read, { name } = MERGED) {
   const workers = files.filter((file) => EDITOR_WORKER.test(file))
   if (workers.length !== 1) return [`${name} has ${workers.length} editor workers (dist/lib/assets/kitEngine.worker-*.js), not one`]
   const problems = []
@@ -249,25 +245,23 @@ export function editorWorkerProblems(files, read, { name } = SDK_PACKAGE) {
 }
 
 function main(argv) {
-  for (const merged of MERGED) {
-    if (!argv.includes('--write') && !argv.includes('--check')) {
-      for (const { from, key } of subpaths(merged)) console.log(`${from} -> ${merged.name}${key.slice(1)}`)
-      continue
-    }
-    const named = `packages/${merged.dir}/package.json`
-    const file = path.join(root, named)
-    const bin = sdkBin(merged)
-    const next = { ...readJson(file), ...(Object.keys(bin).length ? { bin } : {}), exports: sdkExports(merged), sideEffects: sdkSideEffects(merged) }
-    const text = `${JSON.stringify(next, null, 2)}\n`
-    if (argv.includes('--write')) {
-      fs.writeFileSync(file, text)
-      console.log(`wrote ${named}`)
-    } else if (fs.readFileSync(file, 'utf8') === text) {
-      console.log(`${named} is up to date`)
-    } else {
-      console.error(`${named}: exports, bin or sideEffects differ from tools/sdk-package.mjs; run node tools/sdk-package.mjs --write`)
-      process.exitCode = 1
-    }
+  if (!argv.includes('--write') && !argv.includes('--check')) {
+    for (const { from, key } of subpaths()) console.log(`${from} -> ${MERGED.name}${key.slice(1)}`)
+    return
+  }
+  const named = `packages/${MERGED.dir}/package.json`
+  const file = path.join(ROOT, named)
+  const bin = sdkBin()
+  const next = { ...readJson(file), ...(Object.keys(bin).length ? { bin } : {}), exports: sdkExports(), sideEffects: sdkSideEffects() }
+  const text = `${JSON.stringify(next, null, 2)}\n`
+  if (argv.includes('--write')) {
+    fs.writeFileSync(file, text)
+    console.log(`wrote ${named}`)
+  } else if (fs.readFileSync(file, 'utf8') === text) {
+    console.log(`${named} is up to date`)
+  } else {
+    console.error(`${named}: exports, bin or sideEffects differ from tools/sdk-package.mjs; run node tools/sdk-package.mjs --write`)
+    process.exitCode = 1
   }
 }
 

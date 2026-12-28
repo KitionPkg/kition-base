@@ -24,7 +24,7 @@ and the kit never sees a path (sections 5 and 5.3).
 
 A host in any language need not implement this protocol: `kition-kits serve`
 implements the host side and offers kits by workspace path over standard input
-and output ([hosts in any language](../../sdk/hosts.md)). This document is for
+and output ([hosts in any language](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/hosts.md)). This document is for
 kit authors, and for hosts that serve files from their own storage.
 
 The Kit Process Protocol connects Kition to kits: native executables that open and edit
@@ -32,7 +32,7 @@ one family of documents. How Kition runs kits is in Kition's
 `docs/kits.md`. Agents reach these methods through
 [`KitAgent 1.4`](../sets/agent.md) (section 8.2).
 
-Machine-readable contracts, in kition-sdk's `schemas/` (and the SDK bundle's):
+Machine-readable contracts, in kition-base's `schemas/` (and the SDK bundle's):
 
 | File | Purpose |
 | --- | --- |
@@ -161,7 +161,7 @@ runs its kits without `--sandbox`.
 default), `--idle-timeout-secs` (600), and optional `--memory-limit-mib` (Linux/macOS;
 refused elsewhere). These are host policies over the protocol defaults in section 11;
 they use the existing cancellation and progress messages in sections 4 and 9. See
-[process controls](../../sdk/process-control.md) for save/restart behaviour and limits.
+[process controls](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/process-control.md) for save/restart behaviour and limits.
 
 When the endpoint is listening, the kit writes exactly one line to standard
 output and then never writes to standard output again:
@@ -378,7 +378,7 @@ one fails as above and changes nothing. For such a document the kit answers no `
 `model.export`, `model.import`, `model.liveStart` or other `model.live*` request (`-32012`). A
 password is a credential: neither side logs it, writes it to a file or puts it in an error, and a
 host sends it only for a file that asked for it. The host keeps nothing beside such a file that
-holds its content ([document data](../../sdk/document-data.md#opening-a-document) D21).
+holds its content ([document data](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/document-data.md#opening-a-document) D21).
 
 **Conflicts.** A document is in conflict when its file changed since the kit
 read it while the document has unsaved edits. On `file.didChangeOnDisk`
@@ -660,7 +660,7 @@ A kit also answers these `model.*` methods, specified elsewhere:
 blob's current bytes, [historical blob bytes](../data-model.md#historical-blob-bytes));
 `model.reconcileComments` and `model.state` (the document data a host keeps
 beside the file, features of the same names; the host's only, refused on an
-agent's connection; [document data](../../sdk/document-data.md)); and
+agent's connection; [document data](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/document-data.md)); and
 `model.touchedObjects`, `model.liveStart`, `model.liveExport`,
 `model.liveReceive` and `model.liveAccept` ([the engine
 guide](../kits/engine.md)). `kition-kit-server` passes every `model.*`
@@ -949,7 +949,7 @@ agent's write with `basis`: for a step that names what it acts on by
 a place it refuses the write when the objects under the place are not those
 that were there at `basis`; for every step it reads `premises`, which narrow
 (or add) what the write needs of each object
-([agent tools](../../sdk/agent.md#what-others-changed)). A step that names its
+([agent tools](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/agent.md#what-others-changed)). A step that names its
 objects by id is asked too: a kit that cannot say anything for it answers
 `command_disabled` or an empty `objects`, and a by-id step's `objects` and
 `within` are not read.
@@ -1177,7 +1177,7 @@ kition-kit-conformance --kit <executable> --manifest kit.json \
 
 `kit.json` may be the Kit Harness Protocol manifest (it has a `khp`
 version; schema `contracts/kit/kit.schema.json`, a copy of
-kition-sdk's `schemas/kit.schema.json` that `node scripts/sync-kit-host.mjs`
+kition-base's `schemas/kit.schema.json` that `node scripts/sync-kit-host.mjs`
 refreshes and `pnpm check:kit-host` keeps current), whose `headless` section names the
 executable and must say `kition-kit/1`; or the package manifest below. Kit ids
 are dotted, reverse-domain style (`kit.photo`, `com.example.cad`), in both.
@@ -1195,13 +1195,13 @@ with the manifest ([conformance](../conformance.md#agent-ready-profile)).
 
 ## 15. Reference Implementation
 
-Kits: every kit's headless executable is built on kition-sdk's
+Kits: every kit's headless executable is built on kition-base's
 `kition-kit-server` (through `kition-headless`), which implements every method
 here, including section 5a. Hosts: the crates below. Both sides use one
 definition of the protocol, `kition-kit-process-protocol`, which `kition-kit-server`
 and `kition-kit-host` each re-export as `protocol`.
 
-| Crate (kition-sdk) | Contents |
+| Crate (kition-base) | Contents |
 | --- | --- |
 | `kition-kit-process-protocol` | The one definition for hosts and kits: types for every method in `schemas/kit-process-protocol.schema.json` (at the crate root), error codes, launch constants, framing, base64, and (with the `tokio` feature) the transport |
 | `kition-kit-server` | The kit side: launch, the two-way host connection, roles, and dispatch to a backend, which reads and writes through the host's `storage.*` |
@@ -1210,5 +1210,5 @@ and `kition-kit-host` each re-export as `protocol`.
 | `kition-kit-mock` | A headless reference kit for `.mocktext` documents, written apart from `kition-kit-server` |
 
 Kition keeps the conformance suite, `kition-kit-conformance`. The case
-`regressions/issue-2` in kition-sdk drives a kit with nothing but a socket and
+`regressions/issue-2` in kition-base drives a kit with nothing but a socket and
 JSON, as a host in another language does.

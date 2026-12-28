@@ -20,7 +20,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { LAYERS, SDK_ROOT, globToRegExp, loadPages } from './docs-lib.mjs'
+import { LAYERS, SDK_ROOT, globToRegExp, loadPages, routedPage } from './docs-lib.mjs'
 
 const FIND_LIMIT = 40
 
@@ -134,7 +134,7 @@ export function forPath(root, pages, target) {
   }
   if (!read.length) return { lines: [`no route for ${target}`], code: 1 }
   const lines = read.map((name) => {
-    const page = pages.find((each) => each.path === name.split('#')[0])
+    const page = routedPage(root, pages, name)
     if (!page) return `${name}  (missing page)`
     return `${name}  ${headed(page) ? page.header.fields.summary : '(no header yet)'}`
   })

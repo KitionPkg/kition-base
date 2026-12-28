@@ -1,5 +1,5 @@
 //! The Rust and TypeScript schema parsers give one verdict (SDK round 7): every case of
-//! `fixtures/schema-parity.json`, and every kit's committed schema checked out beside kition-sdk,
+//! `fixtures/schema-parity.json`, and every kit's committed schema checked out beside kition-base,
 //! is judged here as `packages/kdm/test/schema-parity.test.ts` judges it in TypeScript.
 
 use std::path::{Path, PathBuf};
@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use kition_kdm::{KdmError, SHARED_TYPES, Schema, UNITS};
 use serde_json::Value;
 
-/// The 16 kits, each a repository `kition-<kit>` beside kition-sdk.
+/// The 16 kits, each a repository `kition-<kit>` beside kition-base.
 const KITS: [&str; 16] =
     ["board", "cad", "design", "doc", "film", "html", "layout", "motion", "note", "pdf", "photo", "scene", "sheet", "slide", "table", "vector"];
 
@@ -30,7 +30,7 @@ fn case_schema(base: &Value, case: &Value) -> Value {
     schema
 }
 
-/// The committed schema of a kit checked out beside kition-sdk, where the kit keeps one.
+/// The committed schema of a kit checked out beside kition-base, where the kit keeps one.
 fn kit_schema(root: &Path, kit: &str) -> Option<PathBuf> {
     let repo = root.join(format!("kition-{kit}"));
     [

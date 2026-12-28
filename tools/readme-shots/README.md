@@ -6,8 +6,7 @@
 `web/scripts/readme-shots.mjs` that says what to open and what to show; this module does the rest.
 
 Playwright and Vite come from the kit's `web/node_modules` (its `package.json` lists both), not
-from kition-sdk, so the kit's own versions run. (`tools/readme-shots.mjs`, beside this folder,
-takes kition-sdk's own README pictures and does not use this module.)
+from kition-base, so the kit's own versions run.
 
 ## A kit's script
 
@@ -17,8 +16,8 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const web = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const sdk = path.resolve(process.env.KITION_SDK ?? path.join(web, '..', '..', 'kition-sdk'))
-const { takeShots } = await import(pathToFileURL(path.join(sdk, 'tools/readme-shots/shots.mjs')).href)
+const base = path.resolve(process.env.KITION_BASE ?? path.join(web, '..', '..', 'kition-base'))
+const { takeShots } = await import(pathToFileURL(path.join(base, 'tools/readme-shots/shots.mjs')).href)
 
 await takeShots({
   web,
@@ -39,7 +38,7 @@ node scripts/readme-shots.mjs          # every shot
 node scripts/readme-shots.mjs layers   # only the named ones
 ```
 
-It needs a kition-sdk checkout next to the kit repository, or `KITION_SDK` naming one. Set `CHROME`
+It needs a kition-base checkout next to the kit repository, or `KITION_BASE` naming one. Set `CHROME`
 to a Chrome or Chromium executable to use it instead of Playwright's browser. Run it with no HTTP
 proxy set: the browser talks to a local server.
 

@@ -5,7 +5,7 @@ intent: >-
   tools/readme-shots/shots.mjs takes every shot, or only the ones the command line names (an
   unknown or malformed name is an error that lists the shots), reports each picture's size and
   flags one over 400 KB (not one at exactly 400 KB), opens the development host in English at
-  1440 x 900, and finds Playwright and Vite in the kit's web/ node_modules only: never kition-sdk's
+  1440 x 900, and finds Playwright and Vite in the kit's web/ node_modules only: never kition-base's
   own, not even through NODE_PATH. No browser is launched.
 layer: gate
 source:

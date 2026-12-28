@@ -11,7 +11,6 @@ dimension: function
 source: { kind: synthetic, from: a font source and a server made in the tests, license: owned }
 input: []
 steps:
-  - cargo-test: { package: kition-kits-http, test: page_routes, filter: an_editor_page_is_lent_the_fonts_the_kits_are }
   - exec:
       cmd: [pnpm, exec, vitest, run, packages/kit-host/src/hostFonts.test.ts]
 expected:

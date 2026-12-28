@@ -19,7 +19,7 @@ source:
 input: []
 steps:
   - exec:
-      cmd: [pnpm, exec, vitest, run, tools/kit-npm.test.mjs, tools/kits-index.test.mjs, -t, "scope"]
+      cmd: [pnpm, exec, vitest, run, tools/kit-npm.test.mjs, -t, "scope"]
 expected:
   - actual: out:exec
     compare: exit

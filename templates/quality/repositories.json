@@ -17,6 +17,7 @@
     "kition-pdf": { "check": "cargo fmt --all -- --check", "fullChecks": "kit-ci" },
     "kition-photo": { "check": "cargo fmt --all -- --check", "fullChecks": "kit-ci" },
     "kition-scene": { "check": "cargo fmt --all -- --check", "fullChecks": "kit-ci" },
+    "kition-base": { "check": "pnpm -s typecheck && pnpm -s test && cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings", "fullChecks": "ci", "xtask": false, "cases": "tests" },
     "kition-sdk": { "check": "pnpm -s typecheck && pnpm -s test && cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings", "fullChecks": "ci", "xtask": false, "cases": "tests" },
     "kition-sheet": { "check": "cargo fmt --all -- --check", "fullChecks": "kit-ci" },
     "kition-slide": { "check": "cargo fmt --all -- --check", "fullChecks": "kit-ci" },

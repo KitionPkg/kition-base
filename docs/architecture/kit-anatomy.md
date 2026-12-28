@@ -79,9 +79,9 @@ Slide's bridge works that way (`SlideSession::record` in its `kdm-model` crate).
 maps the engine's model to objects of the kit's schema and back. The schema is
 `crates/kdm/kdm-model/model/schema.json`, named by `kit.json` `model.schema` with its
 `model.schemaVersion` (K12). It declares the kit's object types, fields and marks; shared types and
-names come from kition-sdk, never from a copy in the kit
+names come from kition-base, never from a copy in the kit
 ([vocabulary](../standards/vocabulary.md)). How the table, transactions and undo work is
-[KDM](../sdk/kdm.md).
+[KDM](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/kdm.md).
 
 Checks: `tools/check-manifest.mjs` (K10 to K14), the kit's save-and-reopen tests (Note's case
 `note.editing/save-reopen` runs `round_trip_tests::editing_commands_survive_save_and_reopen`), and
@@ -182,7 +182,7 @@ KR4). The kit's own `docs/quality.md` says how to run them.
 ## What gets published
 
 A kit version (`kit.json` `version`) is published as npm packages, written and checked by
-`tools/kit-npm-package.mjs` ([distribution](../sdk/distribution.md#kit-packages-and-the-kit-index)):
+`tools/kit-npm-package.mjs` ([distribution](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/distribution.md#kit-packages-and-the-kit-index)):
 
 | Package | Holds | Used by |
 | --- | --- | --- |
@@ -197,7 +197,7 @@ The kit index `@kition/kits` lists the published kits and versions `kition` inst
 so a document edited in a page and one edited headless give the same file, and a bug is fixed once.
 
 **The schema in the kit, the types in the SDK.** A kit owns which objects it has; the names and
-shapes of shared values come from kition-sdk, so an agent that learned one kit's colour or frame
+shapes of shared values come from kition-base, so an agent that learned one kit's colour or frame
 writes it the same way in every kit, apart from the
 [vocabulary's departures](../standards/vocabulary.md#departures-today).
 

@@ -5,7 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 
-const root = fileURLToPath(new URL('../', import.meta.url))
+import { ROOT as root } from './sdk-package.mjs'
 
 /**
  * The packages a module imports by a bare specifier (imports, re-exports, dynamic imports and

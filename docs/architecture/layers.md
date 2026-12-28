@@ -1,15 +1,15 @@
 ---
 layer: architecture
 summary: The six runtime layers one by one: what each owns, what crosses its boundary in which protocol, every crate and package placed in one, and their dependencies.
-read-when: You need to know which layer a crate or package of kition-sdk belongs to, what it may depend on, or where a kit's own crates fit.
-deeper: README.md, ../platform/data-architecture.md#9-where-the-code-is-and-which-way-dependencies-go, ../platform/reference/ui-protocol.md, ../platform/reference/kit-process-protocol.md
+read-when: You need to know which layer a crate or package of kition-base or kition-sdk belongs to, what it may depend on, or where a kit's own crates fit.
+deeper: README.md, ../platform/reference/ui-protocol.md, ../platform/reference/kit-process-protocol.md
 ---
 
 # The layers and where the code is
 
 The [map](README.md#the-runtime-stack) names six runtime layers. This page takes them one at a
 time: what each owns, what crosses its lower boundary and in which protocol, and which of
-kition-sdk's 21 crate folders and 13 packages live in it. Then it shows the dependencies between
+the crate folders and packages of kition-base and [kition-sdk](#the-base-and-the-sdk) live in it. Then it shows the dependencies between
 them, read from the `Cargo.toml` and `package.json` files, and how a kit repository's crates fall
 into the same layers.
 
@@ -59,11 +59,11 @@ its own store.
 | `packages/kit-host` (`@kition/kit-host`) | The host side of the Kit UI protocol: mounts an editor in an iframe and serves its file calls |
 | `packages/kit-dev-host` (`@kition/kit-dev-host`) | A development host with an in-memory workspace, to run and test a kit's editor without another host |
 | `packages/sdk` (`@kition/sdk`) | The published bundle: ten of the packages above and below as subpaths (`/embed`, `/script`, `/kdm`, `/sync`, `/editor`, `/host`, `/dev-host`, `/protocol`, ...), built by `tools/build-sdk.mjs` from their sources |
-| `packages/base` (`@kition/base`) | What a kit's editor is built on, as one package: `/editor`, `/protocol`, `/host`, `/dev-host` and `/kdm`, built by `tools/build-sdk.mjs base` from the same sources and [released on its own](../sdk/distribution.md#the-bases-own-release) |
+| `packages/base` (`@kition/base`) | What a kit's editor is built on, as one package: `/editor`, `/protocol`, `/host`, `/dev-host` and `/kdm`, built by `tools/build-sdk.mjs base` from the same sources and [released on its own](../development.md#the-release) |
 
 `@kition/sdk` is what a host installs, and `@kition/base` what a kit's editor installs. The mapping of
-subpaths to packages, for both, is `PARTS` in `tools/sdk-package.mjs`; which of them `@kition/base`
-holds comes from `tools/base-and-sdk.json`.
+subpaths to packages is the `merged-package.json` of each repository, read by `tools/sdk-package.mjs`;
+`@kition/sdk` holds the base's libraries beside its own.
 
 ## 3. Host protocols
 
@@ -130,7 +130,7 @@ either: after one the person's Undo takes back their own last step, what they ca
 and the host's change stays. A kit with a history of its own keeps them out of it too
 (`UndoScope` in `crates/kition-kdm/src/origin.rs`; `kition_headless::agent_ready::check` runs it for
 every kit). Which agent may undo an agent step is checked
-by the agent server's journal, not by the KDM ([KDM](../sdk/kdm.md), [data model](../platform/data-model.md)).
+by the agent server's journal, not by the KDM ([KDM](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/kdm.md), [data model](../platform/data-model.md)).
 
 What crosses into layer 6: the document's content as one canonical encoding
 (`KdmState::content_snapshot`, read back by `KdmState::load_content`), the KDM state's snapshot
@@ -215,49 +215,38 @@ script       ──► kdm, sync
 dependency: it is built from the ten packages' sources, with `@kition/tessera`, React and React DOM
 as optional peers.
 
-No crate or package here depends on a kit. A kit depends on kition-sdk through Git (Cargo) and
+No crate or package here depends on a kit. A kit depends on kition-base through Git (Cargo) and
 npm (`@kition/base`), never the other way, and no kit depends on another (map invariant 8).
 [`tools/check-kit-deps.mjs`](../development.md#the-kit-dependency-check) checks both.
 
 ## The base and the SDK
 
-The layers say what code does; the two halves say who it is for. Every crate, package and example
-is in one of them:
+The crates and packages above are in two repositories:
 
-- **The base** is what a kit is built on and tested with: the engine contract, the Kit Data Model,
-  the protocols, the headless executable, the kit manager and the agent tools (`kition-kits`), the
-  shared types, fonts and media, `packages/kit-editor` with its host packages, the host examples and
-  `schemas/`.
-- **The SDK** is what a product shows and drives kits with: the `kition` command line and its
-  gateway, the kit index (`schemas/kits-index.schema.json`), the embeds, scripts and extensions, the
-  sync client, the licence and open tokens, the published bundle and `plugins/`.
+- **The base**, [kition-base](https://github.com/KitionPkg/kition-base), this repository, is what a
+  kit is built on and tested with: the engine contract, the Kit Data Model, the protocols, the
+  headless executable, the kit manager and the agent tools (`kition-kits`), the shared types, fonts
+  and media, `packages/kit-editor` with its host packages, the host examples and `schemas/`.
+- **The SDK**, [kition-sdk](https://github.com/KitionAI/kition-sdk), is what a product shows and
+  drives kits with: the `kition` command line and its gateway, the kit index, the embeds, scripts
+  and extensions, the sync client, the licence and open tokens, and the published bundle.
 
-The base uses nothing of the SDK: no dependency (dev and build ones included), no import, no file.
-The SDK uses the base as a dependency only: it does not read the base's files by their place in the
-repository or run its programs from the shared `target` folder. Its tests take the mock kit from the
-crate `kition-kit-mock`, which builds the program (`kition_kit_mock::program`), and the kits' manifests
-from `kition-kits` with the feature `test-kits`. So the crates a kit compiles take
-nothing from the SDK, and a change of the base reaches the SDK through its crates' and packages'
-interfaces alone.
-
-The base's TypeScript libraries are one npm package of their own, `packages/base` (`@kition/base`),
-with the subpaths `@kition/sdk` has them under. It has a version and a
-[release of its own](../sdk/distribution.md#the-bases-own-release), so a change of the base alone
-releases no SDK. A kit's editor installs it, and nothing of the SDK (Table's viewer test alone opens
-Table in a page with the SDK's embed, as a product does, so `@kition/sdk` is a `devDependency`
-there). Two editors do not yet: Layout's and Vector's still install a published `@kition/sdk`. The
-crates a kit compiles come from this repository by git revision, the base's half only.
-
-[`tools/base-and-sdk.json`](../../tools/base-and-sdk.json) lists the parts of both halves;
-[`tools/check-halves.mjs`](../development.md#the-base-and-sdk-check) checks the rule.
+The base uses nothing of the SDK. The SDK has the base as a Git submodule, `base/`, at one commit, and
+uses its crates and packages as dependencies. So a change of the base releases no SDK: the SDK takes
+it when it moves that commit. A kit depends on the base alone, never on the SDK: its crates come
+from this repository by revision and its editor installs `@kition/base` (`packages/base`), which
+has a version and a [release of its own](../development.md#the-release). Table's viewer test alone
+opens Table in a page with the SDK's embed, as a product does, so `@kition/sdk` is a
+`devDependency` there. Layout and Vector do not follow yet: they take a revision of kition-sdk from before the two
+were separate.
 
 ## A kit repository on the same layers
 
-Checked on `kition-slide` and `kition-note`. Both pin every kition-sdk crate to one commit in their
+Checked on `kition-slide` and `kition-note`. Both pin every kition-base crate to one commit in their
 workspace `Cargo.toml`, and their `web/package.json` depends on `@kition/base` and
 `@kition/tessera`.
 
-| Kit folder | Layer | What it holds | kition-sdk code it uses |
+| Kit folder | Layer | What it holds | kition-base code it uses |
 | --- | --- | --- | --- |
 | `bindings/headless` (`kition-<kit>`) | 3 | The native executable: `main` builds a `kition_headless::Headless` from `include_str!` of `kit.json` | `kition-headless`; tests use `kition-kits`, `kition-kit-host`, `kition-env` |
 | `bindings/wasm` (`kition-<kit>-kit`) | 3 | The WebAssembly binding: `export_kit_document!` and `export_kit_tools!` on the kit's document | `kition-kit`; Slide's tests use `kition-convergence` |

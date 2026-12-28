@@ -13,7 +13,6 @@ source:
   license: owned
 input: []
 steps:
-  - cargo-test: { package: kition-cli, test: usage, filter: "mcp_serves_the_folder" }
   - cargo-test: { package: kition-kits, test: usage }
 expected:
   - actual: out:exit

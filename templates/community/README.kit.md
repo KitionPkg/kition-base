@@ -23,7 +23,7 @@ person, present tense, short sentences, one thing per sentence. -->
 and an AI agent work on the same file. -->
 
 <!-- The hero: the whole editor on a rich, invented sample, taken by web/scripts/readme-shots.mjs
-(kition-sdk tools/readme-shots/README.md): Classic mode, light theme, English, 1440 × 900 at
+(kition-base tools/readme-shots/README.md): Classic mode, light theme, English, 1440 × 900 at
 device scale 2, at most 400 KB. The alt is one full sentence about what the picture shows. -->
 <img src="assets/readme/hero.png" alt="The {{name}} editor on a sample file: say what it shows in one sentence." width="100%" />
 

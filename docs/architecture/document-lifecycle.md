@@ -2,7 +2,7 @@
 layer: architecture
 summary: One document through the layers: open, a person's edit, save, an agent's draft, close; the message of each step and what a failure tells whom.
 read-when: You change how a kit or a host opens, edits, saves, drafts or closes a document, or you trace a failure to the step and the layer it came from.
-deeper: layers.md, ../sdk/architecture.md#opening-editing-and-saving-a-document, ../sdk/kdm.md, ../sdk/document-data.md, ../platform/reference/ui-protocol.md, ../platform/reference/kit-process-protocol.md
+deeper: layers.md, ../platform/reference/ui-protocol.md, ../platform/reference/kit-process-protocol.md
 ---
 
 # A document from open to save
@@ -12,7 +12,7 @@ saved, changed by an agent in a draft, and closed. Each step names the layer tha
 message that carries it, and what happens when it fails. Two paths run side by side: an editor in a
 page (the Kit UI protocol, `packages/kit-ui-protocol/src/index.ts`) and a kit's executable started
 by `kition` (the Kit Process Protocol, `crates/kition-kit-process-protocol/src/methods.rs`). The
-integrator's view of the same path is [integration architecture](../sdk/architecture.md#opening-editing-and-saving-a-document);
+integrator's view of the same path is [integration architecture](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/architecture.md#opening-editing-and-saving-a-document);
 the data rules are [document data](../standards/document-data.md).
 
 ```text
@@ -44,7 +44,7 @@ what was stored:
    If the file changed outside the editor, the engine takes the file in as one `import` change
    keyed by object id (`kition_kit::session::state::take_file`), so objects keep their ids.
 3. **The comments part**, once per open, whether or not a state opened: a `home` part's threads
-   win, for a `mirror` the file's do ([KDM](../sdk/kdm.md#what-the-host-keeps-beside-the-file)).
+   win, for a `mirror` the file's do ([KDM](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/kdm.md#what-the-host-keeps-beside-the-file)).
 
 In an embedding page the host is `@kition/sdk/embed`: `ui/initialize` carries what `storage.read`
 answered, and `host/kdmStateRead` is answered from `storage.documentData` by the page's `file.id`.
@@ -67,8 +67,8 @@ document follows stored data that moved on.
 
 | Failure | Where | What happens, who is told |
 | --- | --- | --- |
-| `host/kdmStateRead` throws, the snapshot does not open, or the comments part cannot be brought in (no `reconcileComments`, or it failed) | editor | The file opens all the same. The editor sets `dataProblem` to `unreadable`, tells the person that the document's comments and history are not shown, and writes no KDM state over the stored one for the rest of the session ([when the data does not read](../sdk/document-data.md#when-the-data-does-not-read)) |
-| An answer the editor cannot use (a comments part that is not `kition-comments/1`, a KDM state that is not complete, a frame or length that does not fit, a KDM state with a blob the embed's blob store lacks) | editor | `host/kdmStateRead` fails (`-32000`, `unreadable`, with `data.comments` when the part checks on its own), so the same as above, and that part is still reconciled; the editor never commits `comments: null` for a part it did not read and take in ([when the data does not read](../sdk/document-data.md#when-the-data-does-not-read)) |
+| `host/kdmStateRead` throws, the snapshot does not open, or the comments part cannot be brought in (no `reconcileComments`, or it failed) | editor | The file opens all the same. The editor sets `dataProblem` to `unreadable`, tells the person that the document's comments and history are not shown, and writes no KDM state over the stored one for the rest of the session ([when the data does not read](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/document-data.md#when-the-data-does-not-read)) |
+| An answer the editor cannot use (a comments part that is not `kition-comments/1`, a KDM state that is not complete, a frame or length that does not fit, a KDM state with a blob the embed's blob store lacks) | editor | `host/kdmStateRead` fails (`-32000`, `unreadable`, with `data.comments` when the part checks on its own), so the same as above, and that part is still reconciled; the editor never commits `comments: null` for a part it did not read and take in ([when the data does not read](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/document-data.md#when-the-data-does-not-read)) |
 | `kition gateway`'s store entry does not read | gateway | When its comments part reads: `200`, the part alone, `Kition-Kdm-State: unreadable`; the editor reconciles it and writes nothing. When nothing reads: `500 unreadable`; the editor opens the file without the stored comments and writes nothing over them |
 | The stored entry does not read on a workspace | `kition mcp`, `kition serve` | The comments part is still read and brought in; nothing is written over the entry in that session |
 | The file does not open in the engine | kit | `file.open` answers a Kit Process Protocol error ([errors](../platform/reference/kit-process-protocol.md#10-errors)); in a page `useKitDocument` reports it as its `failure` and opens no document |
@@ -87,7 +87,7 @@ document follows stored data that moved on.
 4. **The change.** The applied transaction is one change on the document's line, with its origin
    and the inverse data undo needs. It is one undo step in the person's scope: the person's Undo
    (`KitSession::undo_in` with the person's `UndoScope`) takes back their own last step, never an
-   agent's ([undo per author](../sdk/kdm.md#undo-per-author)).
+   agent's ([undo per author](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/kdm.md#undo-per-author)).
 5. **The repaint.** `KitModel::apply` patches the engine's view from the objects that changed and
    answers the damaged area. `useKitDocument` moves its change `revision` and the canvas repaints
    that area. The editor tells the host with the notification `document/changed` (dirty, revision,
@@ -160,9 +160,9 @@ target.
 
 | Failure | What happens, who is told |
 | --- | --- |
-| The host refuses `host/write` because the file changed elsewhere | The save fails and nothing is overwritten; an embedding page hears `conflict` ([architecture](../sdk/architecture.md#opening-editing-and-saving-a-document)) |
+| The host refuses `host/write` because the file changed elsewhere | The save fails and nothing is overwritten; an embedding page hears `conflict` ([architecture](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/architecture.md#opening-editing-and-saving-a-document)) |
 | `host/kdmStateWrite` fails | The file's save stands. The editor sets `dataProblem` to `unkept` and warns the person that the document's data was not kept |
-| `host/kdmStateWrite` is refused as a conflict (an embedding page's store or `kition gateway`; another writer committed first) | Never merged; an embedding page hears `conflict`. On a save in `edit` mode the file is saved, the page has heard `saved`, and the editor's conflict notice stays (the gateway page shows its own, with Reload, for a kit that does not list `data-conflict`). Until a commit succeeds or a reload completes, a changed file does not replace the document. Keeping the edits reads the data again with the same check and commits over it, never accepting a file changed meanwhile; reloading reads the current data ([one commit, one version](../sdk/document-data.md#one-commit-one-version)) |
+| `host/kdmStateWrite` is refused as a conflict (an embedding page's store or `kition gateway`; another writer committed first) | Never merged; an embedding page hears `conflict`. On a save in `edit` mode the file is saved, the page has heard `saved`, and the editor's conflict notice stays (the gateway page shows its own, with Reload, for a kit that does not list `data-conflict`). Until a commit succeeds or a reload completes, a changed file does not replace the document. Keeping the edits reads the data again with the same check and commits over it, never accepting a file changed meanwhile; reloading reads the current data ([one commit, one version](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/document-data.md#one-commit-one-version)) |
 | A stored state was unreadable at open | Only the file is written; no KDM state goes over the stored one |
 | Headless `storage.write` fails with `-32015 file_conflict` | `file.save` answers that error and the document's `conflict` flag is set, which `file.list` shows; the failed save sends no notification. The host resolves it with `file.reload`, `file.saveAs` or `file.close` with `discardChanges` |
 | Headless comments part not kept | The file is saved and the stored data is left as it is. The reason comes back in the save's `warnings`: another writer committed since the document read, the store failed, or another application (Kition Desktop) holds `store.lock`; a kit without `comment.list` keeps no part. A save with no stored KDM state also stores the kit's own (`model.state`) beside the part |
@@ -175,7 +175,7 @@ a write in flight.
 ## A draft
 
 A draft is a fork of the document's KDM state with its own changes; the person reviews it and
-merges or discards it ([drafts](../sdk/kdm.md#drafts)).
+merges or discards it ([drafts](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/kdm.md#drafts)).
 
 **In a page.** `packages/kit-editor/src/engine/kitDraft.ts` opens a second engine in its own worker
 on a fork of the document's KDM state. The agent's `ai/run`, `ai/inspect` and `document/check` with

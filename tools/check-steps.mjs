@@ -4,7 +4,7 @@
 //
 //   node tools/check-steps.mjs [--repo <dir>] [--json]
 //
-// A repository runs it from its root: `node ../kition-sdk/tools/check-steps.mjs` (or with
+// A repository runs it from its root: `node ../kition-base/tools/check-steps.mjs` (or with
 // `--repo <dir>` from anywhere). It reads features.yaml and cases/**/case.yaml, the repository's
 // files (`git ls-files`: tracked, and untracked ones git does not ignore; the folder's files when it
 // is not a git checkout; GIT names the git executable), the Cargo manifests and the Rust,
@@ -69,7 +69,20 @@ function gitFiles(repo) {
     encoding: 'utf8',
     maxBuffer: 1 << 30,
   })
-  return git.status === 0 && git.stdout ? git.stdout.split('\0').filter(Boolean) : null
+  if (git.status !== 0 || !git.stdout) return null
+  // A submodule is listed as one entry, its folder (`base`, or `base/` before it is added): its files are those its own checkout lists.
+  const modules = submodules(repo)
+  return git.stdout.split('\0').filter(Boolean).flatMap((file) => {
+    const folder = file.replace(/\/$/, '')
+    return modules.includes(folder) ? (gitFiles(path.join(repo, folder)) ?? []).map((inside) => `${folder}/${inside}`) : [file]
+  })
+}
+
+/** The folders of the repository's submodules (.gitmodules). */
+function submodules(repo) {
+  const file = path.join(repo, '.gitmodules')
+  if (!fs.existsSync(file)) return []
+  return [...fs.readFileSync(file, 'utf8').matchAll(/^\s*path\s*=\s*(\S+)\s*$/gm)].map((match) => match[1])
 }
 
 /** The repository's files: git's, else every file but build output. */
@@ -390,9 +403,13 @@ class RustTests {
   }
 }
 
-/** The workspace's packages: name -> { dir, toml, targets: test name -> file }. */
+/**
+ * The workspace's packages: name -> { dir, toml, targets: test name -> file, member }. Those of a
+ * submodule are of its own workspace (`member` false): cargo builds one of them as a dependency, and runs no test of it.
+ */
 function cargoPackages(repo) {
   const packages = new Map()
+  const modules = submodules(repo.dir)
   for (const file of repo.files) {
     if (!file.endsWith('Cargo.toml')) continue
     if (/(^|\/)(target|vendor|node_modules)\//.test(file)) continue
@@ -424,7 +441,7 @@ function cargoPackages(repo) {
     }
     const srcPrefix = `${inDir('src')}/`
     const src = repo.files.filter((candidate) => candidate.startsWith(srcPrefix) && candidate.endsWith('.rs'))
-    packages.set(name, { name, dir, toml, targets, src, crateFiles: repo.files.filter((f) => f.endsWith('.rs') && (dir === '' ? !/^(target|vendor)\//.test(f) : f.startsWith(`${dir}/`))) })
+    packages.set(name, { name, dir, member: !modules.some((folder) => dir === folder || dir.startsWith(`${folder}/`)), toml, targets, src, crateFiles: repo.files.filter((f) => f.endsWith('.rs') && (dir === '' ? !/^(target|vendor)\//.test(f) : f.startsWith(`${dir}/`))) })
   }
   return packages
 }
@@ -612,10 +629,10 @@ export function checkSteps(dir, { cases = casesOf(dir) } = {}) {
 
   /** Checks a `cargo test` selection; returns true when it resolves. */
   function cargoTest(file, { packages: names, test, lib, filters, exact, ignoredToo, all }) {
-    const selected = all && !names.length ? [...packages.values()] : []
+    const selected = all && !names.length ? [...packages.values()].filter((pkg) => pkg.member) : []
     for (const name of names) {
       const pkg = packages.get(name)
-      if (!pkg) {
+      if (!pkg?.member) {
         bad(file, `cargo test: package ${name} is not in the workspace`)
         return false
       }

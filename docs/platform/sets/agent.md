@@ -271,7 +271,7 @@ and a harness that moves files keeps those links working
   open in its editor), `draft-required` (the call needs a draft and there is
   none), `unknown-command`, `not-allowed`, `unsupported`, `unavailable`
   (`retryable`), `conflict` (`retryable`: others changed what a write with
-  `basis` acts on, nothing ran; see the SDK's [agent guide](../../sdk/agent.md#what-others-changed)),
+  `basis` acts on, nothing ran; see the SDK's [agent guide](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/agent.md#what-others-changed)),
   `password-required` and `password-incorrect` (the file is encrypted: the message says where the
   person gives the password, and no call takes one), and `failed`; `index` is the failing step or
   operation. A step whose

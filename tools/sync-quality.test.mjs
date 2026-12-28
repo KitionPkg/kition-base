@@ -210,7 +210,7 @@ describe('sync-quality: where the checks run', () => {
     expect(readIn(dir, '.claude/hooks/quality-gate.sh')).toContain(`CHECK_COMMAND='${FMT}'\n`)
     // The sentences about the full checks.
     expect(quality).toContain(
-      "| `unit` | Not executed on its own: the case points at an existing test (`cargo-test` or `exec` step) that the full checks (the kit's CI run, see How to run) already include. kition-sdk's `tools/check-steps.mjs` checks that the test exists, so the catalogue links to it | (inside the full checks) | Not done: the kit's CI run fails; cannot merge |",
+      "| `unit` | Not executed on its own: the case points at an existing test (`cargo-test` or `exec` step) that the full checks (the kit's CI run, see How to run) already include. kition-base's `tools/check-steps.mjs` checks that the test exists, so the catalogue links to it | (inside the full checks) | Not done: the kit's CI run fails; cannot merge |",
     )
     expect(quality).toContain(
       '| `gate` | Every commit, every PR, before a task is done (the tests its `cargo-test`, `exec` and `flow` steps name, which the full checks include; all before merge) |',
@@ -241,7 +241,7 @@ describe('sync-quality: where the checks run', () => {
     expect(bare(dir).code).toBe(0)
     const quality = readIn(dir, 'docs/quality.md')
     expect(quality).not.toMatch(/`cargo xtask (ci|gate|features|eval)/)
-    expect(quality).toContain("| `eval` | Only when a maintainer starts it (kition-sdk's `tools/eval-cases.mjs`):")
+    expect(quality).toContain("| `eval` | Only when a maintainer starts it (kition-base's `tools/eval-cases.mjs`):")
     expect(quality).toContain(
       "which runs fmt,\nclippy, `cargo test --workspace`, and every `test`\nand `test:*` script of `web/` (and of the root, when it has a pnpm lockfile); its\n`cargo xtask` step is skipped, since this kit has no `tools/xtask`.\nA change",
     )
@@ -254,14 +254,14 @@ describe('sync-quality: where the checks run', () => {
   })
 
   // A kit's Stop hook also checks the kit alone against the vocabulary (Node, no cargo), from a
-  // kition-sdk checkout beside it, after the check passes; no other repository's hook does.
+  // kition-base checkout beside it, after the check passes; no other repository's hook does.
   it("a kit's Stop hook runs the vocabulary check on that kit after the check; other repositories' do not", () => {
     const kit = namedRepo('kition-design')
     expect(bare(kit).code).toBe(0)
     const hook = readIn(kit, '.claude/hooks/quality-gate.sh')
-    const vocabulary = 'node ../kition-sdk/tools/vocabulary.mjs --root .. --kits design --check'
+    const vocabulary = 'node ../kition-base/tools/vocabulary.mjs --root .. --kits design --check'
     expect(hook).toContain(`CHECK_COMMAND="$CHECK_COMMAND && ${vocabulary} >/dev/null"`)
-    expect(hook).toContain('if [[ -f "$REPO_DIR/../kition-sdk/tools/vocabulary-known.json" ]]; then')
+    expect(hook).toContain('if [[ -f "$REPO_DIR/../kition-base/tools/vocabulary-known.json" ]]; then')
     expect(hook.indexOf(`CHECK_COMMAND='${FMT}'`)).toBeLessThan(hook.indexOf(vocabulary))
     expect(hook.indexOf(vocabulary)).toBeLessThan(hook.indexOf('bash -c "$CHECK_COMMAND"'))
     expect(hook).not.toMatch(/\{\{|\}\}/)
@@ -292,7 +292,7 @@ describe('sync-quality: where the checks run', () => {
     const quality = readIn(dir, 'docs/quality.md')
     expect(quality).toContain('# Quality: kition-local\n')
     expect(quality).toContain(
-      "| `unit` | Not executed on its own: the case points at an existing test (`cargo-test` or `exec` step) that the full checks (`cargo xtask ci`, see How to run) already include. kition-sdk's `tools/check-steps.mjs` checks that the test exists, so the catalogue links to it | (inside the full checks) | Not done: `cargo xtask ci` fails; cannot merge |",
+      "| `unit` | Not executed on its own: the case points at an existing test (`cargo-test` or `exec` step) that the full checks (`cargo xtask ci`, see How to run) already include. kition-base's `tools/check-steps.mjs` checks that the test exists, so the catalogue links to it | (inside the full checks) | Not done: `cargo xtask ci` fails; cannot merge |",
     )
     expect(quality).toContain('```sh\ncargo xtask ci\n```\n\nThe task is not done until it exits 0.')
     expect(quality).toContain('This check is also the full check: the full checks and tests run on your machine, by this\ncommand.')

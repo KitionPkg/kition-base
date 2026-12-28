@@ -22,12 +22,12 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/KitionAI/kition-sdk.git",
+    "url": "git+https://github.com/KitionPkg/kition-base.git",
     "directory": "packages/kit-dev-host"
   },
-  "homepage": "https://github.com/KitionAI/kition-sdk/tree/main/packages/kit-dev-host#readme",
+  "homepage": "https://github.com/KitionPkg/kition-base/tree/main/packages/kit-dev-host#readme",
   "bugs": {
-    "url": "https://github.com/KitionAI/kition-sdk/issues"
+    "url": "https://github.com/KitionPkg/kition-base/issues"
   },
   "keywords": [
     "kition",

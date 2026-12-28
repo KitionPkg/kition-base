@@ -3,13 +3,12 @@
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { build } from 'vite'
 import ts from 'typescript'
 import { packageNoticeSection } from './bundled-notices.mjs'
-import { forTests } from './sdk-package.mjs'
+import { forTests, manifestOf, PARTS, ROOT } from './sdk-package.mjs'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const root = ROOT
 const directory = process.cwd()
 const manifest = JSON.parse(fs.readFileSync(path.join(directory, 'package.json'), 'utf8'))
 const exports = manifest.exports
@@ -81,15 +80,15 @@ if (notices.size) {
 if (manifest.name === '@kition/embed') {
   execFileSync(process.execPath, ['scripts/build-types.mjs'], { stdio: 'inherit' })
 } else if (fs.existsSync(path.join(directory, 'tsconfig.build.json'))) {
-  execFileSync(process.execPath, [path.join(root, 'tools/package-types.mjs')], { stdio: 'inherit' })
+  execFileSync(process.execPath, [path.join(import.meta.dirname, 'package-types.mjs')], { stdio: 'inherit' })
 } else {
   const paths = {}
-  for (const name of fs.readdirSync(path.join(root, 'packages'))) {
-    const dependency = JSON.parse(fs.readFileSync(path.join(root, 'packages', name, 'package.json'), 'utf8'))
+  for (const part of PARTS) {
+    const dependency = manifestOf(part)
     if (!dependency.types || dependency.name === manifest.name) continue
-    paths[dependency.name] = [path.resolve(root, 'packages', name, dependency.types)]
+    paths[dependency.name] = [path.resolve(part.folder, dependency.types)]
     for (const [key, target] of Object.entries(dependency.publishConfig?.exports ?? {})) {
-      if (key !== '.' && typeof target === 'object') paths[`${dependency.name}/${key.slice(2)}`] = [path.resolve(root, 'packages', name, target.types)]
+      if (key !== '.' && typeof target === 'object') paths[`${dependency.name}/${key.slice(2)}`] = [path.resolve(part.folder, target.types)]
     }
   }
   const config = ts.parseJsonConfigFileContent({

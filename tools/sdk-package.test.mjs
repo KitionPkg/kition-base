@@ -1,96 +1,88 @@
-// @kition/sdk: the mapping from the ten library packages to its subpaths (tools/sdk-package.mjs)
-// and its package.json.
+// @kition/base: the mapping from the library packages to its subpaths (merged-package.json, tools/sdk-package.mjs)
+// and its package.json. kition-sdk tests @kition/sdk, built by the same tools, the same way.
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { BASE_PACKAGE, BINS, PARTS, SDK, TESSERA, editorWorkerProblems, isTessera, manifestOf, oldNamesIn, renameOldNames, sdkBin, sdkExports, sdkSideEffects, sdkSpecifier, standaloneKitModules, subpaths } from './sdk-package.mjs'
+import { MERGED, PARTS, TESSERA, editorWorkerProblems, isTessera, manifestOf, mapping, oldNamesIn, renameOldNames, sdkBin, sdkExports, sdkSideEffects, sdkSpecifier, subpaths } from './sdk-package.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = (file) => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'))
-const sdk = read('packages/sdk/package.json')
+const base = read('packages/base/package.json')
 
 
-describe('@kition/sdk: one package for the ten library packages', () => {
-  it('maps each of the ten packages to one subpath, and mirrors every export and executable they have', () => {
-    expect(PARTS.map((part) => part.name).sort()).toEqual([
-      '@kition/embed', '@kition/embed-server', '@kition/extensions', '@kition/kdm', '@kition/kit-dev-host',
-      '@kition/kit-editor', '@kition/kit-host', '@kition/kit-ui-protocol', '@kition/script', '@kition/sync',
-    ])
+describe('@kition/base: one package for the library packages', () => {
+  it('maps each library package to one subpath, and mirrors every export they have', () => {
+    expect(PARTS.map((part) => part.name).sort()).toEqual(['@kition/kdm', '@kition/kit-dev-host', '@kition/kit-editor', '@kition/kit-host', '@kition/kit-ui-protocol'])
+    // Every library package of the repository is in it.
+    expect(PARTS.map((part) => part.dir).sort()).toEqual(fs.readdirSync(path.join(root, 'packages')).filter((dir) => dir !== 'base').sort())
     for (const part of PARTS) expect(manifestOf(part).name).toBe(part.name)
     const list = subpaths()
     for (const part of PARTS) {
       const manifest = manifestOf(part)
       const keys = Object.keys(manifest.publishConfig.exports)
       expect(list.filter((entry) => entry.part === part && !entry.sdkOnly).map(({ from }) => from)).toEqual(keys.map((key) => `${part.name}${key === '.' ? '' : key.slice(1)}`))
-      for (const name of Object.keys(manifest.bin ?? {})) expect(Object.keys(BINS)).toContain(name)
+      expect(manifest.bin, part.name).toBeUndefined()
     }
     const keys = list.map(({ key }) => key)
     expect(new Set(keys).size).toBe(keys.length)
     expect(keys).not.toContain('.')
   })
 
-  it('names each old specifier as a subpath of @kition/sdk', () => {
+  it('names each old specifier as a subpath of @kition/base, and a library of kition-sdk as @kition/sdk has it', () => {
+    expect(sdkSpecifier('@kition/kit-editor/styles.css')).toBe('@kition/base/editor/styles.css')
+    expect(sdkSpecifier('@kition/kit-ui-protocol')).toBe('@kition/base/protocol')
+    expect(sdkSpecifier('@kition/kit-dev-host/check-ui-ids')).toBe('@kition/base/dev-host/check-ui-ids')
+    expect(sdkSpecifier('@kition/kdm')).toBe('@kition/base/kdm')
+    expect(sdkSpecifier('@kition/kit-host')).toBe('@kition/base/host')
     expect(sdkSpecifier('@kition/embed')).toBe('@kition/sdk/embed')
-    expect(sdkSpecifier('@kition/embed-server')).toBe('@kition/sdk/embed/server')
     expect(sdkSpecifier('@kition/embed-server/callbacks')).toBe('@kition/sdk/embed/server/callbacks')
     expect(sdkSpecifier('@kition/script/kits/note')).toBe('@kition/sdk/script/kits/note')
-    expect(sdkSpecifier('@kition/kit-editor/styles.css')).toBe('@kition/sdk/editor/styles.css')
-    expect(sdkSpecifier('@kition/kit-ui-protocol')).toBe('@kition/sdk/protocol')
-    expect(sdkSpecifier('@kition/kit-dev-host/check-ui-ids')).toBe('@kition/sdk/dev-host/check-ui-ids')
-    for (const other of ['@kition/sdk/embed', '@kition/cli', '@kition/gateway-page', '@kition/tessera/ui', '@kition/note', '@kition/embedded', 'react']) expect(sdkSpecifier(other)).toBeNull()
+    for (const other of ['@kition/base/editor', '@kition/sdk/embed', '@kition/cli', '@kition/gateway-page', '@kition/tessera/ui', '@kition/note', '@kition/embedded', 'react']) expect(sdkSpecifier(other)).toBeNull()
   })
 
-  it('has package.json as the mapping writes it: exports with no root module, the Node-only server behind its condition, bin and sideEffects', () => {
-    expect(sdk.exports).toEqual(sdkExports())
-    expect(sdk.bin).toEqual(sdkBin())
-    expect(sdk.sideEffects).toEqual(sdkSideEffects())
-    expect(sdk.main).toBeUndefined()
-    expect(sdk.types).toBeUndefined()
-    expect(sdk.exports['./embed/server']).toEqual({ types: './dist/types/embed-server/src/index.d.ts', node: './dist/lib/embed-server/index.js', default: './dist/lib/node-only/embed-server.js' })
-    expect(sdk.exports['./editor/styles.css']).toBe('./dist/lib/kit-editor/styles.css')
-    expect(sdk.exports['./embed']).toEqual({ types: './dist/types/embed/src/index.d.ts', import: './dist/standalone/index.js' })
-    expect(sdk.sideEffects).toContain('*.css')
-    // The object model and the extension host are library builds, sharing the KDM with /kdm; the self-contained object model is /script/standalone, beside /embed.
-    expect(sdk.exports['./script']).toEqual({ types: './dist/types/script/src/index.d.ts', import: './dist/lib/script/index.js' })
-    expect(sdk.exports['./script/kits/note']).toEqual({ types: './dist/types/script/kits/note.d.ts', import: './dist/lib/script/kits/note.js' })
-    expect(sdk.exports['./extensions']).toEqual({ types: './dist/types/extensions/src/index.d.ts', import: './dist/lib/extensions/index.js' })
-    expect(sdk.exports['./script/standalone']).toEqual({ types: './dist/types/script/src/standalone.d.ts', import: './dist/standalone/script/index.js' })
-    expect(Object.entries(sdk.exports).filter(([, target]) => JSON.stringify(target).includes('/dist/standalone/')).map(([key]) => key)).toEqual(['./embed', './script/standalone'])
-    expect(sdk.sideEffects).toEqual(['*.css', './dist/lib/script/kits/*.js', './dist/standalone/script/index.js', './dist/standalone/script/kits/*.js', './dist/lib/embed-server/cli.js'])
-    expect(Object.keys(standaloneKitModules())).toHaveLength(16)
-    expect(standaloneKitModules()['script/kits/note']).toBe('./kits/note.ts')
-    expect(spawnSync(process.execPath, [path.join(root, 'tools/sdk-package.mjs'), '--check'], { encoding: 'utf8' }).status).toBe(0)
+  it('has package.json as the mapping writes it: exports with no root module, no bin, and sideEffects', () => {
+    expect(base.name).toBe(MERGED.name)
+    expect(base.exports).toEqual(sdkExports())
+    expect(sdkBin()).toEqual({})
+    expect(base.bin).toBeUndefined()
+    expect(base.sideEffects).toEqual(sdkSideEffects())
+    expect(base.sideEffects).toEqual(['*.css'])
+    expect(base.main).toBeUndefined()
+    expect(base.types).toBeUndefined()
+    expect(base.exports['./editor']).toEqual({ types: './dist/types/kit-editor/src/index.d.ts', import: './dist/lib/kit-editor/index.js' })
+    expect(base.exports['./editor/styles.css']).toBe('./dist/lib/kit-editor/styles.css')
+    expect(base.exports['./kdm']).toEqual({ types: './dist/types/kdm/src/index.d.ts', import: './dist/lib/kdm/index.js' })
+    expect(JSON.stringify(base.exports)).not.toContain('/dist/standalone/')
+    expect(spawnSync(process.execPath, [path.join(root, 'tools/sdk-package.mjs'), '--check'], { cwd: root, encoding: 'utf8' }).status).toBe(0)
   })
 
   it('depends on no package: React and @kition/tessera optional peers', () => {
-    for (const section of ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']) {
-      for (const name of Object.keys(sdk[section] ?? {})) expect(name.startsWith('@kition/') && name !== TESSERA, `${section}: ${name}`).toBe(false)
-    }
-    expect(sdk.dependencies).toBeUndefined()
-    expect(Object.keys(sdk.peerDependencies).sort()).toEqual([TESSERA, 'react', 'react-dom'])
-    for (const name of Object.keys(sdk.peerDependencies)) expect(sdk.peerDependenciesMeta[name], name).toEqual({ optional: true })
-    // The editor's Tessera is @kition/sdk's one peer, at the same range.
+    for (const field of ['dependencies', 'devDependencies', 'optionalDependencies']) expect(base[field], field).toBeUndefined()
+    expect(Object.keys(base.peerDependencies).sort()).toEqual([TESSERA, 'react', 'react-dom'])
+    for (const name of Object.keys(base.peerDependencies)) expect(base.peerDependenciesMeta[name], name).toEqual({ optional: true })
+    // The editor's Tessera is the package's one peer, at the same range.
     const editor = read('packages/kit-editor/package.json')
     expect(Object.keys(editor.dependencies).filter((name) => name.startsWith('@kition/tessera'))).toEqual([TESSERA])
-    expect(sdk.peerDependencies[TESSERA]).toBe(editor.dependencies[TESSERA])
-    for (const name of ['react', 'react-dom']) expect(sdk.peerDependencies[name]).toBe(editor.peerDependencies[name])
-    expect(sdk.version).toBe(read('sdk.json').version)
+    expect(base.peerDependencies[TESSERA]).toBe(editor.dependencies[TESSERA])
+    for (const name of ['react', 'react-dom']) expect(base.peerDependencies[name]).toBe(editor.peerDependencies[name])
   })
 
-  it('gives @kition/base the libraries of the base, under the subpaths @kition/sdk has them', () => {
-    const base = read('packages/base/package.json')
-    expect(BASE_PACKAGE.parts.map((part) => part.name).sort()).toEqual(['@kition/kdm', '@kition/kit-dev-host', '@kition/kit-editor', '@kition/kit-host', '@kition/kit-ui-protocol'])
-    expect(base.exports).toEqual(sdkExports(BASE_PACKAGE))
-    expect(base.sideEffects).toEqual(['*.css'])
-    expect(base.bin).toBeUndefined()
-    // A kit moves from one to the other by the name alone. The version is the base's own (public-packages.test.mjs).
-    for (const [key, target] of Object.entries(base.exports)) expect(sdk.exports[key], key).toEqual(target)
-    for (const field of ['peerDependencies', 'peerDependenciesMeta']) expect(base[field], field).toEqual(sdk[field])
-    for (const field of ['dependencies', 'devDependencies', 'optionalDependencies']) expect(base[field], field).toBeUndefined()
-    // A library it does not hold is named as @kition/sdk has it.
-    expect(renameOldNames('@kition/kit-editor/styles.css and @kition/embed', BASE_PACKAGE)).toBe('@kition/base/editor/styles.css and @kition/sdk/embed')
+  it("holds, in a repository that includes another's package, that one's libraries beside its own", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'merged-package-'))
+    const write = (file, value) => {
+      fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true })
+      fs.writeFileSync(path.join(dir, file), JSON.stringify(value))
+    }
+    write('base/merged-package.json', { name: '@kition/base', dir: 'base', parts: [{ name: '@kition/kdm', dir: 'kdm', subpath: 'kdm', group: 'lib' }], elsewhere: { '@kition/embed': '@kition/sdk/embed' } })
+    write('merged-package.json', { name: '@kition/sdk', dir: 'sdk', includes: 'base', parts: [{ name: '@kition/embed', dir: 'embed', subpath: 'embed', group: 'standalone' }] })
+    const merged = mapping(dir)
+    expect(merged.parts.map(({ name, folder }) => [name, path.relative(dir, folder)])).toEqual([['@kition/embed', path.join('packages', 'embed')], ['@kition/kdm', path.join('base', 'packages', 'kdm')]])
+    expect(sdkSpecifier('@kition/kdm', merged)).toBe('@kition/sdk/kdm')
+    expect(sdkSpecifier('@kition/embed', merged)).toBe('@kition/sdk/embed')
+    fs.rmSync(dir, { recursive: true })
   })
 
   it('leaves Tessera, the one package @kition/tessera and its subpaths, to the consumer', () => {
@@ -100,11 +92,11 @@ describe('@kition/sdk: one package for the ten library packages', () => {
   })
 
   it('renames the old package names in what it ships (comments, messages, declarations) by the same mapping', () => {
-    expect(renameOldNames("//   import { runModeSmoke } from '@kition/kit-dev-host/mode-smoke'")).toBe("//   import { runModeSmoke } from '@kition/sdk/dev-host/mode-smoke'")
+    expect(renameOldNames("//   import { runModeSmoke } from '@kition/kit-dev-host/mode-smoke'")).toBe("//   import { runModeSmoke } from '@kition/base/dev-host/mode-smoke'")
     expect(renameOldNames('throw new Error("@kition/embed is not installed next to @kition/embed-server: install it")')).toBe('throw new Error("@kition/sdk/embed is not installed next to @kition/sdk/embed/server: install it")')
-    expect(renameOldNames(" * Import `@kition/kit-editor/styles.css` once; Tessera (`@kition/tessera/ui`), `@kition/script/kits/<kit>`, @kition/kdm's changesSince")).toBe(" * Import `@kition/sdk/editor/styles.css` once; Tessera (`@kition/tessera/ui`), `@kition/sdk/script/kits/<kit>`, @kition/sdk/kdm's changesSince")
-    for (const other of ['@kition/embedded', '@kition/sdk/embed', '@kition/tessera/ui', '@kition/cli', '@kition/kit-note-ui']) expect(renameOldNames(other)).toBe(other)
-    // A client's { name, version } too: what a server sees is the @kition/sdk subpath.
+    expect(renameOldNames(" * Import `@kition/kit-editor/styles.css` once; Tessera (`@kition/tessera/ui`), `@kition/script/kits/<kit>`, @kition/kdm's changesSince")).toBe(" * Import `@kition/base/editor/styles.css` once; Tessera (`@kition/tessera/ui`), `@kition/sdk/script/kits/<kit>`, @kition/base/kdm's changesSince")
+    for (const other of ['@kition/embedded', '@kition/base/editor', '@kition/sdk/embed', '@kition/tessera/ui', '@kition/cli', '@kition/kit-note-ui']) expect(renameOldNames(other)).toBe(other)
+    // A client's { name, version } too: what a server sees is the subpath a reader installs.
     expect(renameOldNames('{ name: "@kition/sync", version: 1 }')).toBe('{ name: "@kition/sdk/sync", version: 1 }')
     expect(oldNamesIn('a\n// @kition/kit-host\nconst name = "@kition/script"')).toEqual([{ name: '@kition/kit-host', line: 2 }, { name: '@kition/script', line: 3 }])
     expect(oldNamesIn(renameOldNames('@kition/embed-server @kition/tessera/icons/react @kition/kit-ui-protocol'))).toEqual([])
@@ -125,10 +117,10 @@ describe('@kition/sdk: one package for the ten library packages', () => {
     // Library mode's worker URL, which a bundler copies as an opaque file.
     const ignored = 'new Worker(new URL(/* @vite-ignore */ "" + new URL("../assets/kitEngine.worker-AbC_1-x.js", import.meta.url).href, import.meta.url), { type: "module" })'
     expect(problems({ ...good, [editor]: `${good[editor]}${ignored}\n` })).toEqual([expect.stringMatching(/names .* 3 times, 2 of them as new Worker/)])
-    expect(problems({ ...good, [editor]: 'nothing' })).toEqual([expect.stringMatching(/no chunk of @kition\/sdk starts/)])
+    expect(problems({ ...good, [editor]: 'nothing' })).toEqual([expect.stringMatching(/no chunk of @kition\/base starts/)])
     expect(problems({ ...good, [worker.replace('AbC', 'Two')]: good[worker] })).toEqual([expect.stringMatching(/2 editor workers/)])
     // The built package, when it is there, is as the check wants it.
-    const built = path.join(root, 'packages/sdk')
+    const built = path.join(root, 'packages/base')
     if (fs.existsSync(path.join(built, 'dist/lib/assets'))) {
       const files = fs.readdirSync(path.join(built, 'dist'), { recursive: true }).map((file) => `dist/${file.split(path.sep).join('/')}`).filter((file) => /\.(?:js|wasm)$/.test(file))
       expect(editorWorkerProblems(files, (file) => fs.readFileSync(path.join(built, file), 'utf8'))).toEqual([])
@@ -136,7 +128,7 @@ describe('@kition/sdk: one package for the ten library packages', () => {
   })
 })
 
-it(`${SDK} is in the kit naming rules' list of the scope's other packages`, () => {
-  // A kit's packages are <scope>/<kit>: no kit may be named sdk.
-  expect(fs.readFileSync(path.join(root, 'tools/kit-npm.mjs'), 'utf8')).toMatch(/NOT_KIT_NAMES = \[[^\]]*'sdk'/)
+it("the merged packages are in the kit naming rules' list of the scope's other packages", () => {
+  // A kit's packages are <scope>/<kit>: no kit may be named base or sdk.
+  for (const name of ['base', 'sdk']) expect(fs.readFileSync(path.join(root, 'tools/kit-npm.mjs'), 'utf8')).toMatch(new RegExp(`NOT_KIT_NAMES = \\[[^\\]]*'${name}'`))
 })

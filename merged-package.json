@@ -1,0 +1,44 @@
+{
+  "$comment": "The one npm package this repository's library packages are merged into, each library a subpath (tools/sdk-package.mjs). elsewhere: the libraries of kition-sdk by the names their readers install.",
+  "name": "@kition/base",
+  "dir": "base",
+  "parts": [
+    {
+      "name": "@kition/kdm",
+      "dir": "kdm",
+      "subpath": "kdm",
+      "group": "lib"
+    },
+    {
+      "name": "@kition/kit-editor",
+      "dir": "kit-editor",
+      "subpath": "editor",
+      "group": "lib"
+    },
+    {
+      "name": "@kition/kit-host",
+      "dir": "kit-host",
+      "subpath": "host",
+      "group": "lib"
+    },
+    {
+      "name": "@kition/kit-dev-host",
+      "dir": "kit-dev-host",
+      "subpath": "dev-host",
+      "group": "lib"
+    },
+    {
+      "name": "@kition/kit-ui-protocol",
+      "dir": "kit-ui-protocol",
+      "subpath": "protocol",
+      "group": "lib"
+    }
+  ],
+  "elsewhere": {
+    "@kition/embed": "@kition/sdk/embed",
+    "@kition/embed-server": "@kition/sdk/embed/server",
+    "@kition/sync": "@kition/sdk/sync",
+    "@kition/script": "@kition/sdk/script",
+    "@kition/extensions": "@kition/sdk/extensions"
+  }
+}

@@ -17,7 +17,7 @@ described in RFC 2119.
 
 | | |
 | --- | --- |
-| Status | Platform feature in edition 2026.11. Implemented by kition-sdk's `kition-headless` |
+| Status | Platform feature in edition 2026.11. Implemented by kition-base's `kition-headless` |
 | Bindings | [Kit Process Protocol](../reference/kit-process-protocol.md) section 5b, `file.text`; manifest K22 ([manifest](../kits/manifest.md)) |
 | Kit side | T1 to T6; `KitDocument::text` with `kition_kit::text::TextBuilder`, checked by `kition_kit::testing::check_text` |
 | Host side | T7, T8 |
@@ -157,6 +157,6 @@ out empty blocks and their parts, counts scalar values, and sets
 | Kits, manifest | `tools/check-manifest.mjs`: `headless.capabilities` holds only known capabilities; `file.text` is not a feature | T1, K22 |
 | Hosts | Against a kit with the capability, a kit without it, and a kit whose call fails: the body comes from `file.text`, the object model, or the file name in that order | T7, T8 |
 
-`check_text` and the manifest checks run in kition-sdk today. Check 15 is
+`check_text` and the manifest checks run in kition-base today. Check 15 is
 specified in the Kit Process Protocol; the black-box `kition-kit-conformance`
 suite (in Kition) has not added it yet.

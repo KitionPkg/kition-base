@@ -1,7 +1,7 @@
 ---
 layer: guide
-summary: How to develop the SDK's packages: packing and the Tessera link, repository templates, the vocabulary gate, checked values and calls, guarded plans in Slide.
-read-when: You build or pack the SDK's npm packages, change a shared repository template or the vocabulary gate, or move a kit to a pin with new value checks.
+summary: How to develop the base: packing @kition/base and its release, repository templates, the vocabulary gate, the kits' manifests, checked values and calls.
+read-when: You build, pack or release @kition/base, change a shared repository template or the vocabulary gate, or move a kit to a pin with new value checks.
 deeper: quality.md
 ---
 
@@ -17,7 +17,7 @@ Run `pnpm install` here with `../kition-tessera` present. Root overrides keep th
 live Tessera source in agreement while package dependencies retain public semver ranges.
 The private workspace root is never packed, so registry consumers receive those ranges and
 need no sibling checkout. Tessera must be published before packages that depend on it.
-CI checks out Tessera the same way, beside the SDK: the Tessera branch with the SDK branch's name
+CI checks out Tessera the same way, beside this repository: the Tessera branch with this branch's name
 (for a pull request, its head branch; a leading `ci/` is dropped as a second try) when Tessera has
 one, else `main`. A change made in both repositories is tested together on branches of one name,
 before Tessera is released.
@@ -26,11 +26,41 @@ The pnpm version used by this checkout does not implement `pack --dry-run`. To i
 actual archive without publishing, run `pnpm pack --json --pack-destination <temporary-folder>`
 in a package directory and inspect its file list and packed `package.json`.
 
+## The packages
+
+The TypeScript libraries (`packages/kdm`, `kit-editor`, `kit-host`, `kit-dev-host`,
+`kit-ui-protocol`) are private workspace packages. `merged-package.json` maps each to a subpath of the
+one package npm has, `@kition/base` (`packages/base`): `node tools/build-sdk.mjs` builds it,
+`node tools/pack-public-packages.mjs` packs it into `target/npm-pack/`, and
+`node tools/smoke-sdk-package.mjs` and `node tools/smoke-sdk-worker.mjs` use the packed archive from
+a project outside the workspace. kition-sdk runs the same tools from its checkout of this
+repository to build `@kition/sdk`, whose own `merged-package.json` adds the SDK's libraries to these.
+
+## The release
+
+`.github/workflows/release.yml` publishes `@kition/base`, and nothing else does. Its version is the
+one in `packages/base/package.json`; the crates and the private packages are taken by revision, and
+their version is not published.
+
+```sh
+# A dry run, the default: everything is built and checked, nothing is published and nothing is tagged.
+gh workflow run release.yml -R KitionPkg/kition-base -f version=<version>
+# The release, from main.
+gh workflow run release.yml -R KitionPkg/kition-base -f version=<version> -f dry_run=false
+```
+
+The run builds the package, packs it, uses the archive from a project of its own with the newest
+published `@kition/tessera`, publishes it, waits until npm serves it, and tags the commit
+`v<version>`, the revision a kit pins the crates to. A run that stops is run again from the same
+commit: a version npm has with the same bytes counts as done, and one with other bytes stops the
+run before anything is published. It reads the organization secret `NPM_TOKEN`. No release of the SDK
+or of a kit is needed, and none is started.
+
 ## Repository templates
 
 `templates/quality/`, `templates/community/` and `templates/kit/` hold the files that Kition
 repositories share. Each tool below writes its files into one repository; a repository runs it
-from its root with no flags (`node ../kition-sdk/tools/<tool>.mjs .`), and running it again
+from its root with no flags (`node ../kition-base/tools/<tool>.mjs .`), and running it again
 changes nothing. The generated files and blocks are not edited in the target repository: change
 the template or the data here and run the tool again. In check mode (`--verify` for
 sync-quality, `--check` for the others) a tool writes nothing and exits 1 on a difference.
@@ -99,16 +129,17 @@ files (an entry with `"family": false` has none). `node tools/kition-family.mjs`
 organization profile (`templates/community/org-profile.md`: the page of `org-profile.template.md`
 beside it, where its text and pictures are edited, with the tables and the number of kits filled in
 from the data; `--org-profile <checkout>` also writes it to a checkout of `KitionAI/.github` as
-`profile/README.md`) and the generated end of each `packages/*/README.md` ("Part of the Kition SDK",
+`profile/README.md`) and the generated end of each `packages/*/README.md` ("Part of Kition Base",
 the family, the license) after the package's own text; `--check` compares without writing, and
 `tools/public-packages.test.mjs` fails when they are out of date. npm shows these READMEs away from
 GitHub, so their links are absolute. The kit packages' READMEs are written by
-`tools/kit-npm-package.mjs` from the same data ([distribution](sdk/distribution.md#kit-packages-and-the-kit-index)).
+`tools/kit-npm-package.mjs` from the same data ([distribution](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/distribution.md#kit-packages-and-the-kit-index)).
 
 ## The vocabulary gate
 
 `tools/vocabulary.mjs` reads the 16 kits' stored model (`model/schema.json`) and command catalogues
-beside this checkout (`../kition-<kit>`) and the catalogues in `packages/script/kits/`, and checks
+beside this checkout (`../kition-<kit>`) and the generated catalogues of a kition-sdk checkout there
+(`../kition-sdk/packages/script/kits/`, for the kits that commit none), and checks
 them against the vocabulary in `tools/vocabulary-concepts.json` (one name per concept, one unit per
 quantity, plain-word enum values). `tools/vocabulary-known.json` lists every finding the kits had
 when it was written; `pnpm vocabulary:check` exits 1 on any finding not in it, prints each one with
@@ -122,11 +153,11 @@ which kits use it.
 
 The workflow `.github/workflows/vocabulary.yml` runs the check every night against each kit's `main`
 (a sparse clone of only the files the tool reads), and on a push or pull request that changes the
-tool, its concepts, the known list, the shared types or the generated catalogues. A kit's commit
+tool, its concepts, the known list or the shared types. A kit's commit
 does not start it. Each kit checks itself alone against this repository's known list, with
 `--kits <kit> --check`: its Stop hook does (`templates/quality/claude/quality-gate.sh`, synced by
 `tools/sync-quality.mjs`), and so does the `Vocabulary` job of Kition's kit CI (`kit-ci.yml`),
-with kition-sdk at `main`. A kit alone has every finding the 16-kit run gives it except the rules
+with kition-base at `main`. A kit alone has every finding the 16-kit run gives it except the rules
 that compare kits (S1, C1), so the known list serves both; a new finding of those two rules shows
 here, the next night.
 
@@ -139,7 +170,7 @@ in the kit's command schema; Kition converts it to the agent's one JSON number o
 ## The kit dependency check
 
 `node tools/check-kit-deps.mjs --repo ../kition-<kit>` fails when a kit depends on another kit;
-without `--repo` it checks that kition-sdk depends on none (map invariant 8 in
+without `--repo` it checks that kition-base depends on none (map invariant 8 in
 [architecture](architecture/README.md)). It reads the repository's tracked `Cargo.toml` files (every
 dependency table, a renamed `package`, a `git` or `path` source, `[patch]`), its `Cargo.lock` files
 (so a crate that only comes in transitively counts), its `package.json` files (npm aliases,
@@ -147,30 +178,21 @@ overrides and linked checkouts included) and its `pnpm-lock.yaml` files; the kit
 `published-kits.json`. It prints each file, dependency and kit, and exits 1; a folder without a
 `Cargo.toml` or a manifest it cannot read exits 2.
 
-This repository's CI run (`.github/workflows/ci.yml`) checks kition-sdk, and Kition's kit CI
-(`kit-ci.yml`, in the `Vocabulary` job) checks each kit with kition-sdk's `main`. A finding is fixed
-by moving what the two kits share into kition-sdk, not by copying it.
+This repository's CI run (`.github/workflows/ci.yml`) checks kition-base, and Kition's kit CI
+(`kit-ci.yml`, in the `Vocabulary` job) checks each kit with kition-base's `main`. A finding is fixed
+by moving what the two kits share into kition-base, not by copying it.
 
-## The base and SDK check
+## The kits' manifests
 
-`node tools/check-halves.mjs` checks the [two halves](architecture/layers.md#the-base-and-the-sdk)
-of this repository: the base uses nothing of the SDK, and the SDK uses the base as a dependency only.
-It reads the tracked `Cargo.toml` and `package.json` files, and the strings and imports of the Rust,
-TypeScript and JavaScript sources; `tools/`, `docs/` and `cases/` belong to neither half and are not
-read. `pnpm test` runs it too.
-
-Every finding fails: take the file from the crate or package that owns it, or keep a copy that
-belongs to the half that reads it. `tools/base-and-sdk.json` holds the parts of each half; a new crate,
-package or example is added to `base` or `sdk` in the commit that creates it.
-
-What the published kits open is in `published-kit-formats.json`, which the command line and the
-DeepSeek Harness plugin are built with. `node tools/sync-kit-fixtures.mjs` writes it with the manifests.
+`node tools/sync-kit-fixtures.mjs` copies each published kit's committed `kit.json` into
+`crates/kition-kits/tests/fixtures/kits/`, which the tests here and in kition-sdk read
+(`published-kits.json` lists the kits). `--check` compares, and writes nothing.
 
 ## Checked values and calls
 
 Three checks refuse a value or a call in the wrong shape, where a kit used to store or run it
 without an error. All three are in crates a kit compiles in, so a kit gets them only when it moves
-its kition-sdk pin; nothing changes for a kit on an older pin.
+its kition-base pin; nothing changes for a kit on an older pin.
 
 **Value shapes on model writes** (`kition_kdm::batch`, since the pin that has
 `batch::SHAPE_CHECKED_ORIGINS`). A model batch whose origin is `agent` or `system` writes only
@@ -211,21 +233,3 @@ array for a struct and fills its fields by position. Put
 there. It applies to the value it reads; a struct nested inside takes its own attribute. Before you
 add it to a stored type, make sure no file holds that value as an array: migrate such files first.
 The SDK's own stored types do not use it yet, since released files may hold arrays there.
-
-## Verifying guarded plans in a linked Slide editor
-
-The linked SDK exports compiled files from `packages/sdk/dist`. Build that package
-from the intended checkout before building the Slide editor. With the existing
-Slide WASM in place, the web bundle can be rebuilt on its own.
-
-```sh
-# From the SDK checkout, with Kition and Slide in sibling directories.
-pnpm --filter @kition/sdk build
-KITION_LINK=1 KITION_SDK="$PWD" KITION_SDK_REPO="$PWD" ../kition/scripts/build-kit-ui.sh slide --ui-only
-pnpm test:editor:plan ../kition/public/kits/slide-ui
-```
-
-Run the last command on the installed editor directory to check the assets that
-will serve agent calls. It launches Chromium and exercises the worker with that
-package’s Slide WASM. With no directory argument it checks the built SDK worker
-against the engine from `@kition/slide@0.2.7`.

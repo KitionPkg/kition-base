@@ -2,7 +2,7 @@ format: 1
 id: sdk.packages.base/mapping
 feature: sdk.packages.base
 intent: >-
-  @kition/base holds exactly the TypeScript libraries tools/base-and-sdk.json gives the base, each
+  @kition/base holds exactly the TypeScript libraries of this repository (merged-package.json), each
   under the subpath @kition/sdk has it under, and nothing of the SDK's own; its package.json is what
   tools/sdk-package.mjs writes, with no dependency and React and @kition/tessera optional peers.
 layer: gate

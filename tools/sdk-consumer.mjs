@@ -8,17 +8,16 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { MERGED, mergedPackage, TESSERA } from './sdk-package.mjs'
+import { MERGED, mergedPackage, ROOT, TESSERA } from './sdk-package.mjs'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const root = ROOT
 
 /**
- * The arguments both smokes take: the package (`sdk`, the default, or `base`), --archive <its .tgz> and
+ * The arguments both smokes take: the package (`base` or `sdk`, default the repository's), --archive <its .tgz> and
  * --tessera <folder>; exits 2 when either is missing.
  */
 export function consumerInputs(tool, args) {
-  const merged = mergedPackage(MERGED.some(({ dir }) => dir === args[0]) ? args[0] : 'sdk')
+  const merged = mergedPackage(args[0] && !args[0].startsWith('--') ? args[0] : MERGED.dir)
   const flag = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined)
   const archive = path.resolve(flag('--archive') ?? path.join(root, `target/npm-pack/${merged.dir}.tgz`))
   if (!fs.existsSync(archive)) {

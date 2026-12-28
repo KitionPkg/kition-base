@@ -14,7 +14,7 @@
 //               Without it the templates name what runs instead: the kit CI's fmt, clippy and
 //               `cargo test --workspace` without the `cargo xtask ci` step (Kition's kit-ci.yml skips
 //               it), the tests a case's steps name instead of `cargo xtask gate`, a hand-kept
-//               `cases` list instead of `cargo xtask features`, kition-sdk's tools/eval-cases.mjs
+//               `cases` list instead of `cargo xtask features`, kition-base's tools/eval-cases.mjs
 //               instead of `cargo xtask eval`.
 //   cases       what the repository's cases are:
 //                 "kit"    the kit case format (the default): inputs, expected results and their

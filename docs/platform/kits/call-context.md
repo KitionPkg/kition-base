@@ -357,7 +357,7 @@ type, scoped to the owning container and actions. `structuralConsequences.on`
 now also accepts `set` in schemas with projected types, for projected scalar
 edits. A source text example is
 `[{container:"Document",on:["create","delete","move","rename","set"],fields:["text"]}]`.
-Replay must regenerate every saved-state effect. See [environment adoption](../../sdk/env.md).
+Replay must regenerate every saved-state effect. See [environment adoption](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/env.md).
 
 ### Missing Covered Objects
 
@@ -487,13 +487,13 @@ vocabulary keys and infer child types from their entries; kits validate keys
 normally. Entry removal must own exactly one object. Replay uses create/bind
 and map operations and restores required empty registers from saved snapshots.
 Nested map/JSON receipt references now use tool ids in Rust and TypeScript.
-See [environment adoption](../../sdk/env.md) for sampling limits.
+See [environment adoption](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/env.md) for sampling limits.
 
 Environment tasks carry recorded-id-to-batch-ref `bindings`; replay
 learns each allocation from the kit's existing `refs` reply and carries the id
 map through later calls, inverse setup and scoring. The trace exposes `idMap`
 and actual dispatched arguments. No deterministic id declaration is needed.
-Rust environment struct literals add the fields documented in [environment adoption](../../sdk/env.md).
+Rust environment struct literals add the fields documented in [environment adoption](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/env.md).
 
 Declare `structuralConsequences` on dependent types, naming the container
 type, actions (`create`, `delete`, `move`, `rename`) and exact stored field paths.
@@ -538,7 +538,7 @@ Missing callbacks or incomplete/evicted history still refuse `unknown`.
 Update Rust/TS schema readers together for `structuralConsequences`. Explicit
 Rust `TypeDef` literals add `structural_consequences`; environment `Task`,
 `Observation`, `Step` and `Trace` literals add the binding/map/argument fields
-listed in [environment adoption](../../sdk/env.md). Optional task `bindings`
+listed in [environment adoption](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/env.md). Optional task `bindings`
 and trace `idMap` are additive JSON fields. Stale calls refuse when an object-addressed source or place changed.
 There is no stored-document migration or deterministic creation-id hook.
 
@@ -553,7 +553,7 @@ There is no stored-document migration or deterministic creation-id hook.
 | Long text and formatting | Rust session receipts and outside rereads retain full basis strings/runs privately. `CoveredAsk.before` includes these complete values rather than public excerpts, including formatting-only edits. Custom TS servers call `withTextBasis(diff,schema,before,after)` before journalling and retain its `$text` metadata privately. Public receipts remain abbreviated. Return cannot-say if basis content is unavailable. |
 | Holder-specific derived facts | Declare `~layerItems`, `~compositionFrames`, etc. on their actual `Layer`/`Story`/`Page` holder and return that holder in per-call premises. Inputs may belong to another type and the holder need not appear in stored edits. Avoid a root fact when unrelated holders must remain independent. |
 | On-demand private facts | Declare `derived: {layerItems: {premiseOnly:true,onDemand:true}}`. In `content_at`, a `~layerItems` request has `region:null` and `before:{objects,history:[{before:{objects},after:{objects}}]}`. Compute that holder's fact for each supplied other-writer transition and answer `Some(true)` if any differs, `Some(false)` if all are equal, or `None` if unprovable. The host calls only held on-demand facts. Ordinary derived facts still use eager `derived(ids,names)`; honor its names filter. |
-| Consequential move fields | On each affected type declare `moveConsequences: ["address.slide"]` and mark the root field `position:true`. kit-env admits one structural move plus only these field paths on the moved object's owned subtree. Replay performs the move, and the kit's batch settling must regenerate the addresses. Full receipts and saved-state replay still have to agree. See [environment adoption](../../sdk/env.md). |
+| Consequential move fields | On each affected type declare `moveConsequences: ["address.slide"]` and mark the root field `position:true`. kit-env admits one structural move plus only these field paths on the moved object's owned subtree. Replay performs the move, and the kit's batch settling must regenerate the addresses. Full receipts and saved-state replay still have to agree. See [environment adoption](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/env.md). |
 
 ### Retention And Source Changes
 
@@ -682,8 +682,8 @@ journal metadata and is never returned in receipts or `others`.
 ## Nested Paths And Selector Identity
 
 Pin the SDK containing these fixes before narrowing premises or adopting
-identity hints. The [agent guide](../../sdk/agent.md) describes the refusals;
-the [environment guide](../../sdk/env.md) describes sampling and replay.
+identity hints. The [agent guide](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/agent.md) describes the refusals;
+the [environment guide](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/env.md) describes sampling and replay.
 
 1. Nested positions: after updating the SDK, replace whole-`frame` workarounds
    with `Premise::on(parent).fields([]).positions(["frame.transform"])` when

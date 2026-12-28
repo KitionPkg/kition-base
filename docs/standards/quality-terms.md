@@ -3,18 +3,18 @@ layer: standard
 summary: The words of Kition's quality system (case, layer, gating test, eval, dimension, expected result, maintainer) and the words not to use.
 read-when: You write a test, a case, a quality document, a tool or a commit message about tests and need the exact word for a thing.
 rules: T1-T6
-checked-by: tools/quality-repositories.mjs; tools/eval/cases.mjs; tools/sync-community.mjs
+checked-by: tools/quality-repositories.mjs; kition-sdk:tools/eval/cases.mjs; tools/sync-community.mjs
 deeper: ../quality.md, ../../templates/quality/quality.md
 ---
 
 # Quality terms
 
-One word, one meaning, in every repository with a `features.yaml` and `cases/`: kition-sdk, the
+One word, one meaning, in every repository with a `features.yaml` and `cases/`: kition-base, the
 16 kits and the other repositories whose `docs/quality.md` is written from
 `templates/quality/quality.md`. The rules bind names of files, folders, commands, identifiers and
 prose alike. Each thing is named for what it is.
 
-The terms are defined where they are used: kition-sdk's own [quality reference](../quality.md)
+The terms are defined where they are used: kition-base's own [quality reference](../quality.md)
 (its [layers](../quality.md#layers), [dimensions](../quality.md#five-dimensions) and
 [expected results](../quality.md#expected-results-are-protected)), and, for the terms of the kit
 case format (corpus, eval, reference, bless, waiver), the template every kit's `docs/quality.md` is
@@ -28,7 +28,7 @@ list and the words not to use.
 | T1 | **Say "expected result", never "golden".** The stored result a test compares with is an expected result (`expected/`, `conformance/expected/`, "expected preview"); a case or test is named for what it tests (`gate-...`, `corpus-...`). A format's own term (a video codec's golden frame) is not part of the quality system, and the input names of corpus folders that are never renamed, and the text of past changelog entries, keep the word. | review of names of new files, tests and cases, and of quality documents |
 | T2 | **The one who approves is a maintainer.** Changes to expected results, waivers and eval runs are approved by "a maintainer" or "the maintainers", never "the owner". | review of `docs/quality.md`, its template and case texts for the word |
 | T3 | **The gating layer is `gate`.** The layer of the gating tests is `layer: gate` (`gate_budget_s`, `target/gate/`); in prose a case of it is a "gating test", not a "gate case", "golden case" or "golden test". | `tools/quality-repositories.mjs` (the layers a repository declares); review of prose |
-| T4 | **A real-model run is an eval.** The layer is `eval` (`cargo xtask eval`; `tools/eval-cases.mjs` of kition-sdk in a kit without `tools/xtask`), never `ai`; `ai` is only the dimension of the agent abilities. | `tools/eval/cases.mjs` (an eval case's feature has the `ai` dimension); review of names |
+| T4 | **A real-model run is an eval.** The layer is `eval` (`cargo xtask eval`; `tools/eval-cases.mjs` of kition-base in a kit without `tools/xtask`), never `ai`; `ai` is only the dimension of the agent abilities. | `kition-sdk:tools/eval/cases.mjs` (an eval case's feature has the `ai` dimension); review of names |
 | T5 | **"Dimension", not "direction".** What a case tests is its `dimension`. | review of `features.yaml`, case files and quality documents for the word |
 | T6 | **Keys are spelled the American way.** Keys, identifiers, command names and parameters use American spelling (`source.license`, `color`). Prose may stay British; a README writes "License". | `tools/sync-community.mjs` (a README's `License` spelling and section); review of keys |
 

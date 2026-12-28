@@ -3,8 +3,8 @@ layer: standard
 summary: How kits name commands and parameters: namespace.action ids, shared namespaces and verbs, catalogue entries, run steps, and the steps for a new kit.
 read-when: You add, rename or review a kit command, its parameters or its catalogue entry, write run steps, or start the command set of a new kit.
 rules: I1-I8, N1-N4, A1-A4, G1-G3, P1, P2, P6, P7, P8, F1-F6, S1-S6, V1, V3, V4, V5, V7, R1-R3
-checked-by: tools/vocabulary.mjs; tools/check-common.mjs; tools/kit-vocabulary.mjs; crates/kition-kit/src/testing.rs; crates/kition-kit/src/schema.rs; crates/kition-kits/src/tools/context.rs
-deeper: vocabulary.md, ../sdk/kca.md, ../platform/sets/common.md#3-common-commands, agent-interface.md, ../platform/kits/engine.md, ../platform/sets/agent.md#11-arguments
+checked-by: tools/vocabulary.mjs; tools/check-common.mjs; kition-sdk:tools/kit-vocabulary.mjs; crates/kition-kit/src/testing.rs; crates/kition-kit/src/schema.rs; crates/kition-kits/src/tools/context.rs
+deeper: vocabulary.md, agent-interface.md, ../platform/kits/engine.md
 ---
 
 # Command naming
@@ -26,7 +26,7 @@ and units of values are [the vocabulary](vocabulary.md)'s.
 | I2 | **Each segment is lower camel case, letters and digits.** `page.insertBlank`, `view.threeD.front`; not `page_insert_blank` or `view.3d.front`. | review |
 | I3 | **The namespace is a singular noun, not abbreviated.** `effect`, `animation`, `preset`; not `effects`, `anim`. The only exceptions are the words this page lists: `prefs` and `graphics` (no singular) and `comp` (N2). | review |
 | I4 | **The namespace is the object.** Not the kit's name as a prefix for its commands, a menu, a toolbar tab or a verb: `format.bold`, `mesh.addCube`; not `home.bold`, `add.cube`, `table.fields.create`. Where the object has the kit's name (a slide, a sheet, a table), the namespace is that object. | review |
-| I5 | **The last segment starts with a verb** of the verb rules (A1-A4). The shared ids of G1-G3 and [CM3](../platform/sets/common.md#3-common-commands) keep their spelling (`format.bold`, `file.properties`). | review (`tools/kit-vocabulary.mjs` measures selected creation, deletion and change verbs per kit) |
+| I5 | **The last segment starts with a verb** of the verb rules (A1-A4). The shared ids of G1-G3 and [CM3](../platform/sets/common.md#3-common-commands) keep their spelling (`format.bold`, `file.properties`). | review (`kition-sdk:tools/kit-vocabulary.mjs` measures selected creation, deletion and change verbs per kit) |
 | I6 | **A middle segment is a part of the first.** `layer.mask.add`; not `image.adjustments.levels`, where the middle is a menu. | review |
 | I7 | **American spelling.** `color`, `center`; not `colour`, `centre`. | review for command ids; `tools/vocabulary.mjs` (banned aliases of parameter and stored names) |
 | I8 | **One id per command, no aliases.** A renamed id is gone; no second id runs the same function. | `tools/check-common.mjs` (replaced ids of the shared commands); review for others |
@@ -62,7 +62,7 @@ and units of values are [the vocabulary](vocabulary.md)'s.
 
 | # | Rule | Checked by |
 | --- | --- | --- |
-| A1 | **A verb has one meaning.** `add` puts a new thing into an existing container; `new` makes a free-standing thing (a file, a composition, a sequence); `insert` puts something at a place in an ordered whole (text, rows, pages); `delete` makes an object cease to exist; `remove` takes a thing off another (an effect, a link); `clear` empties content and keeps the object; `set` sets properties; `update` refreshes from a source; `change` swaps for another; `get` reads one object or value; `list` reads several; `inspect` reads a whole structure; `toggle` flips a state when its state parameter is left out. `show`/`hide`, `lock`/`unlock`, `enable`/`disable` are opposites: a kit has both of a pair, or one command that takes the state. Not `make`, `info`, `read`, `erase` (as delete). | review (`tools/kit-vocabulary.mjs` measures selected verbs per kit) |
+| A1 | **A verb has one meaning.** `add` puts a new thing into an existing container; `new` makes a free-standing thing (a file, a composition, a sequence); `insert` puts something at a place in an ordered whole (text, rows, pages); `delete` makes an object cease to exist; `remove` takes a thing off another (an effect, a link); `clear` empties content and keeps the object; `set` sets properties; `update` refreshes from a source; `change` swaps for another; `get` reads one object or value; `list` reads several; `inspect` reads a whole structure; `toggle` flips a state when its state parameter is left out. `show`/`hide`, `lock`/`unlock`, `enable`/`disable` are opposites: a kit has both of a pair, or one command that takes the state. Not `make`, `info`, `read`, `erase` (as delete). | review (`kition-sdk:tools/kit-vocabulary.mjs` measures selected verbs per kit) |
 | A2 | **`create` and `modify` are not verbs.** Use `add`, `new` or `insert`, and `set`. | review |
 | A3 | **Standard actions have standard ids.** When an object has the action as a command of its own, the id is `<namespace>.<action>` for `add`, `delete`, `rename`, `duplicate`, `move`, `list`, `get`, `set`, `lock`, `unlock`, `show`, `hide`: a command that renames a layer is `layer.rename`, one that sets a layer's properties `layer.set`. | review |
 | A4 | **A domain's own verb stays.** `trim`, `fillet`, `razor`, `ripple`, `kern`, and `erase` for an eraser, are kept although the table lacks them. | review |
@@ -138,7 +138,7 @@ example runner, with step fields of their own; these rules do not describe them.
 4. Name the remaining domain commands: namespace from step 1, verb from A1, a domain verb where A4 allows.
 5. Name the parameters by P1-P8 and the vocabulary: `node tools/vocabulary.mjs --find <word>`.
 6. Fill each catalogue entry (F1-F5) and run `kition_kit::testing::check_commands` from the kit's tests.
-7. From kition-sdk, run `node tools/vocabulary.mjs --check --kits <kit>` and
+7. From kition-base, run `node tools/vocabulary.mjs --check --kits <kit>` and
    `node tools/check-common.mjs --repo ../kition-<kit>`. A new kit has no entry in
    `tools/vocabulary-known.json`, so `--check` fails on every finding; `check-common.mjs` fails on
    every common rule the kit neither meets nor lists in `commonExempt`.

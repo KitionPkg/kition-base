@@ -2,7 +2,7 @@
 layer: contract
 summary: When a kit, host, server or agent harness conforms to each capability set: the per-set tests, the Agent-ready suite, khp check on a Kition kit, the report.
 read-when: You claim or verify conformance to a capability set, run the Agent-ready suite on a Kition kit or host, or write a conformance report.
-deeper: kits/levels.md, sets/agent.md#10-the-agent-ready-profile
+deeper: kits/levels.md
 ---
 
 # Conformance
@@ -190,7 +190,7 @@ khp check --kit "<sdk>/target/debug/kition-kits-mcp --workspace {workspace} --ki
   [--env NAME=VALUE]... [--no-probes] [--sandbox [--allow-read <folder>]...] [--json] [--report <file>]
 ```
 
-`<sdk>` and `<kit>` are absolute paths to the kition-sdk checkout and the
+`<sdk>` and `<kit>` are absolute paths to the kition-base checkout and the
 kit's repository: the server starts in an empty folder of `khp check`'s
 own, so a relative path in the start command resolves nowhere (`khp check`
 makes only a relative executable absolute). `--package` is the folder of
@@ -230,7 +230,7 @@ in `conformance/` beside it.
   read only the workspace, its package, the private runtime folder, its
   executable and the system's folders. `kition-kits-mcp` and the kit's
   executable live outside the kit's package, so name their folders with
-  `--allow-read` (the kition-sdk build's `target/debug` and the kit's), and
+  `--allow-read` (the kition-base build's `target/debug` and the kit's), and
   any other folder the install spans. Leave `kition-kits-mcp`'s own
   `--sandbox` out of such a start command on macOS: `sandbox-exec` cannot
   apply a profile inside another sandbox.

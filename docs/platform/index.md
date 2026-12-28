@@ -118,7 +118,7 @@ set, never for a product version.
 ## 4. One example
 
 A web application embeds Kition's Sheet and Slide kits
-([getting the SDK](getting-the-sdk.md)); every published kit works the same way:
+([getting the SDK](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/getting-the-sdk.md)); every published kit works the same way:
 
 1. The page mounts two editors with `@kition/sdk/embed` and its own storage
    (`KitEmbed 1.5`): `Q3.xlsx`, and `Q3 review.pptx`, a slide its storage
@@ -147,7 +147,7 @@ A web application embeds Kition's Sheet and Slide kits
 | `sets/` | The capability sets, one page each |
 | `reference/` | Full protocol references the sets point to: the Kit UI protocol, the Kit Process Protocol (headless), the sync protocol, the embed and object model APIs, extensions, the engine contract |
 | `kits/` | How Kition builds kits and hosts: manifest, engine and host contracts, kit editors, kit conformance levels (L1 to L5, the performance suite), implementations, [adopting call context](kits/call-context.md) |
-| [`getting-the-sdk.md`](getting-the-sdk.md) | Getting the SDK bundle, and the kits in it |
+| [`getting-the-sdk.md`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/getting-the-sdk.md) | Getting the SDK bundle, and the kits in it |
 | [`licence-format.md`](licence-format.md) | The `KITION1` licence of Kition One |
 | [`conformance.md`](conformance.md) | Conformance per set; Kition's Agent-ready release checks |
 

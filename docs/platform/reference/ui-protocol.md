@@ -125,7 +125,7 @@ MAY carry `{ reason }` with a [Kit Process Protocol](kit-process-protocol.md) re
 - `resources`, when present, is the URL of the folder in which the host keeps
   the files kits bring (their fonts), once for every kit, ending in `/`: each
   is `<kind>/<sha256>.<extension>` there, and the `resources.lock.json` of the
-  kit's package says which it may need (kition-sdk's
+  kit's package says which it may need (kition-base's
   `docs/standards/kit-resources.md`). A host that cannot have a file now
   answers `503` with why as text, and the kit asks again later. Without the
   member the kit reads `resources/` in its own package, which a kit's
@@ -544,7 +544,7 @@ answers `{ "path", "version" }`.
 - `protects` is `true` when the bytes open only with a password and the file
   they replace may not: a host that keeps the file as it was before a save does
   not keep it then
-  ([document data](../../sdk/document-data.md#opening-a-document) D21).
+  ([document data](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/document-data.md#opening-a-document) D21).
 - `path` MUST be the document's own path (`document.path` of
   `ui/initialize`); the host refuses any other path (`not-allowed`), whatever
   its extension. A read-only document refuses every `host/write`
@@ -716,7 +716,7 @@ for the host's locales; it falls back to `en-US`.
   `ui/initialize` with `error.data` `{ reason: "password-required" }`. The password
   goes to the kit's engine and nowhere else: not to the host, a log or an error.
   Nothing of such a document is kept beside its file
-  ([document data](../../sdk/document-data.md#opening-a-document) D21): the kit sends no
+  ([document data](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/document-data.md#opening-a-document) D21): the kit sends no
   `host/kdmStateWrite`, `kdmState/changed` or `asset.put` for it, refuses
   `kdmState/export` and the live messages, lists no `live-editing`,
   `touched-objects`, `draft` or `draft-model`, and lets a commenter only read.

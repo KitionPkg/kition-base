@@ -9,7 +9,6 @@ input: []
 steps:
   - cargo-test: { package: kition-media-audio-dsp }
   - cargo-test: { package: kition-media-assembly }
-  - cargo-test: { package: kition-cli, test: media_native }
 expected:
   - { actual: exit, compare: exit, value: 0 }
 since: "2026-12-13"

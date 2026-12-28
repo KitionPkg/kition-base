@@ -871,7 +871,7 @@ ZIP with these entries, in this order.
   kit names its two error codes in its format page; `damaged` is the same in
   every kit.
 
-kition-sdk's `kition-container` crate reads and writes this file for a
+kition-base's `kition-container` crate reads and writes this file for a
 format (`Format { media_type, name, kit, product, not_ours, too_new }`,
 `Format::read`, `Format::write`, `Format::is_container`).
 

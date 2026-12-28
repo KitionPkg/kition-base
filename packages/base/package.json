@@ -6,12 +6,12 @@
   "type": "module",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/KitionAI/kition-sdk.git",
+    "url": "git+https://github.com/KitionPkg/kition-base.git",
     "directory": "packages/base"
   },
-  "homepage": "https://github.com/KitionAI/kition-sdk/tree/main/packages/base#readme",
+  "homepage": "https://github.com/KitionPkg/kition-base/tree/main/packages/base#readme",
   "bugs": {
-    "url": "https://github.com/KitionAI/kition-sdk/issues"
+    "url": "https://github.com/KitionPkg/kition-base/issues"
   },
   "keywords": [
     "kition",

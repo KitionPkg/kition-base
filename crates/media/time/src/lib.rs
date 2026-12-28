@@ -7,7 +7,7 @@
 //!
 //! Timecode (SMPTE drop/non-drop, frames, feet+frames, samples) is only a *display* of ticks.
 //!
-//! A [`Tick`] is stored, read and written as kition-sdk's shared `kdm.Tick` (`KitModel` M29): a JSON
+//! A [`Tick`] is stored, read and written as kition-base's shared `kdm.Tick` (`KitModel` M29): a JSON
 //! integer within ±2^53 ticks (about 9.85 hours), nothing else; a command's time parameter also
 //! takes `{"seconds": x}` ([`Tick::from_param`]).
 //!

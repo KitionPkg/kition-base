@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Checks that a kit depends on no other kit, and kition-sdk on none (docs/architecture/README.md,
-// invariant 8). A type two kits need is defined in kition-sdk; a kit's crate or package in another
+// Checks that a kit depends on no other kit, and kition-base on none (docs/architecture/README.md,
+// invariant 8). A type two kits need is defined in kition-base; a kit's crate or package in another
 // kit's build ties the two repositories' releases and SDK revisions together.
 //
 //   node tools/check-kit-deps.mjs [--repo <dir>]...     default: this repository
@@ -12,7 +12,7 @@
 //   package.json     the dependency fields and the overrides: names, npm aliases, git and local specs
 //   pnpm-lock.yaml   the packages' keys and the local and git specs
 // The kits are published-kits.json's. The repository's own kit is its kit.json's id, published or not
-// yet; one without a kit.json (kition-sdk) may use no kit at all.
+// yet; one without a kit.json (kition-base) may use no kit at all.
 //
 // Exits 1 naming each file, dependency and kit; 2 when a folder has no Cargo.toml or a manifest
 // cannot be read. Needs Node and git only (no install): Kition's kit CI runs it from a sparse checkout.
@@ -288,7 +288,7 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import
       const who = kit ? `the ${kit} kit` : 'a repository that is no kit'
       for (const f of findings) console.error(`FAIL ${path.join(repo, f.file)}: ${f.what} is of kition-${f.kit}`)
       if (findings.length) {
-        console.error(`${repo}: ${who} depends on another kit. Move what they share into kition-sdk (docs/architecture/README.md, invariant 8).`)
+        console.error(`${repo}: ${who} depends on another kit. Move what they share into kition-base (docs/architecture/README.md, invariant 8).`)
         failed = Math.max(failed, 1)
       } else console.log(`PASS ${repo}: ${who} depends on no other kit (${files} manifests and locks)`)
     } catch (error) {

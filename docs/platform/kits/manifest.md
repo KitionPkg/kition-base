@@ -138,7 +138,7 @@ Requirements:
   own records it there. `tools/check-manifest.mjs kit.json --module <engine dir>`
   checks them on the built engine; a kit runs it as a test script of `web/`,
   which kit CI runs after the engine build:
-  `"test:contract": "node ../../kition-sdk/tools/check-manifest.mjs ../kit.json --module public/engine"`
+  `"test:contract": "node ../../kition-base/tools/check-manifest.mjs ../kit.json --module public/engine"`
   (`--module` names the folder the kit's `engine` script writes).
 - **K4** Every extension in `formats` with role `edit` is a file the kit owns:
   the host routes it to the kit and the kit saves it in place.
@@ -203,7 +203,7 @@ Requirements:
   `khp://kits/<id>/agent/guide.md` and `khp://kits/<id>/agent/checks.json`,
   and puts the guide's start section, the text between the lines
   `<!-- agent-start -->` and `<!-- /agent-start -->` (at most 8,000
-  characters), into its instructions ([agent](../../sdk/agent.md#instructions-and-kit-resources)):
+  characters), into its instructions ([agent](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/agent.md#instructions-and-kit-resources)):
 
   | File | Required | What it holds |
   | --- | --- | --- |

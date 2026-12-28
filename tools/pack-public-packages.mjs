@@ -4,11 +4,11 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { undeclaredImports } from './check-public-package-imports.mjs'
-import { editorWorkerProblems, MERGED, oldNamesIn, sdkExports, TESSERA } from './sdk-package.mjs'
+import { editorWorkerProblems, MERGED, oldNamesIn, ROOT, sdkExports, TESSERA } from './sdk-package.mjs'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+/** The repository whose packages are packed: this one, or kition-sdk when it runs this from its checkout (tools/sdk-package.mjs). */
+const root = ROOT
 const destination = path.join(root, 'target/npm-pack')
 fs.mkdirSync(destination, { recursive: true })
 const reports = []
@@ -75,9 +75,9 @@ for (const { directory, manifest } of ordered) {
       assert.equal(run('tar', ['-xOf', archive, `package/dist/${script}`], root).stdout, fs.readFileSync(path.join(root, 'install', script), 'utf8'), `${published.name}: dist/${script} is not install/${script}`)
     }
   }
-  // @kition/sdk and @kition/base carry library packages: they depend on none of them, and have every
+  // The merged package (@kition/base, @kition/sdk) carries library packages: it depends on none of them, and has every
   // subpath tools/sdk-package.mjs gives (tools/smoke-sdk-package.mjs installs and uses them).
-  const merged = MERGED.find(({ name }) => name === published.name)
+  const merged = MERGED.name === published.name ? MERGED : undefined
   if (merged) {
     for (const section of ['dependencies', 'peerDependencies', 'optionalDependencies', 'devDependencies']) {
       for (const name of Object.keys(published[section] ?? {})) assert.ok(!name.startsWith('@kition/') || name === TESSERA, `${merged.name}: ${section} names ${name}`)
@@ -85,7 +85,7 @@ for (const { directory, manifest } of ordered) {
     assert.deepEqual(published.exports, sdkExports(merged), `${merged.name}: its exports are not tools/sdk-package.mjs's`)
     assert.ok(files.includes('LICENSE'), `${merged.name}: no LICENSE at the package's top`)
     assert.equal(run('tar', ['-xOf', archive, 'package/LICENSE'], root).stdout, fs.readFileSync(path.join(root, 'LICENSE'), 'utf8'), `${merged.name}: its LICENSE is not the repository's`)
-    // No file names one of the ten library packages to its reader: comments,
+    // No file names a library package to its reader: comments,
     // messages, declarations and the client names a library sends a server say <package>/<subpath>.
     const left = []
     for (const file of files) {

@@ -3,8 +3,8 @@ layer: standard
 summary: A kit's attachments: documents hold only kition-asset references, the host keeps the bytes, and a copy sent away is one package.
 read-when: You add a way to insert, show or export a picture, video, sound or file in a kit, or write a host's attachment store or package code.
 rules: R1-R5, H1-H3, P1-P5, K1-K5, I1-I5
-checked-by: crates/kition-kdm/src/asset.rs; crates/kition-document-store/src/objects.rs; crates/kition-package/src/tests.rs; packages/kit-editor/src/assets.test.ts; packages/kit-editor/src/useKitSession.test.tsx; packages/kit-editor/src/templates.test.ts; crates/kition-headless/src/template_ready.rs; crates/kition-kits/src/template_store.rs; crates/kition-cli/tests/template.rs
-deeper: document-data.md, ../platform/sets/model.md, ../platform/reference/ui-protocol.md#7k-host-services-and-comment-anchors-capabilities-serviceid-comment-anchors, ../sdk/document-data.md#sending-a-document-to-someone-else
+checked-by: crates/kition-kdm/src/asset.rs; crates/kition-document-store/src/objects.rs; crates/kition-package/src/tests.rs; packages/kit-editor/src/assets.test.ts; packages/kit-editor/src/useKitSession.test.tsx; packages/kit-editor/src/templates.test.ts; crates/kition-headless/src/template_ready.rs; crates/kition-kits/src/template_store.rs; kition-sdk:crates/kition-cli/tests/template.rs
+deeper: document-data.md, ../platform/sets/model.md
 ---
 
 # Kit attachments
@@ -39,7 +39,7 @@ not a Kition reference.
 | H3 | **A kit calls `putAsset` (or `putAssetRef`), `getAsset` and `assetUrl` of `@kition/base/editor`**, never `host/service` for these directly. The SDK shares a read under way per host and hash, answers the files read last from memory (32 MiB a host, so a large file is read again and belongs to its caller alone), keeps one object URL per hash for the page, and asks again for a hash it did not find. | `packages/kit-editor/src/assets.test.ts` |
 
 An embedding page offers the two asset services through `KitionEmbed.mount`'s `services`; its
-`storage.blob` keeps the KDM state's blobs ([embed](../platform/reference/embed.md)).
+`storage.blob` keeps the KDM state's blobs ([embed](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/reference/embed.md)).
 
 ### The package
 
@@ -71,8 +71,8 @@ format (`.docx`, `.html`, ...) is not a package: the attachments go in as that f
 | # | Rule | Checked by |
 | --- | --- | --- |
 | I1 | **List the hashes.** An instance scans the new document it made for every `kition-asset:<hash>`, with the same scan as packing (P1); the references' members (R3) stay as they are. | `crates/kition-package/src/tests.rs`; `packages/kit-editor/src/templates.test.ts`; `crates/kition-headless/src/template_ready.rs` (run by each kit's template tests) |
-| I2 | **Skip what the store holds, copy the rest.** For each hash the new document's store does not hold and the file does not carry inside itself (K3), the bytes come from the template's side and are put; bytes that do not hash to their name are not written and count as missing. | `crates/kition-cli/tests/template.rs`; `crates/kition-kits/src/template_store.rs`; `packages/kit-editor/src/templates.test.ts` |
-| I3 | **The new document refers to its own store's objects**: the reference strings do not change, and deleting or changing the template does not touch the new document. | `crates/kition-cli/tests/template.rs` (the new document's own bytes and objects); review of the host's object clean-up for keeping objects a document refers to |
+| I2 | **Skip what the store holds, copy the rest.** For each hash the new document's store does not hold and the file does not carry inside itself (K3), the bytes come from the template's side and are put; bytes that do not hash to their name are not written and count as missing. | `kition-sdk:crates/kition-cli/tests/template.rs`; `crates/kition-kits/src/template_store.rs`; `packages/kit-editor/src/templates.test.ts` |
+| I3 | **The new document refers to its own store's objects**: the reference strings do not change, and deleting or changing the template does not touch the new document. | `kition-sdk:crates/kition-cli/tests/template.rs` (the new document's own bytes and objects); review of the host's object clean-up for keeping objects a document refers to |
 | I4 | **A missing attachment does not fail the instance.** Hashes no side holds, and objects the store did not keep under their hash, are listed in the result's `assets.missing`, those put now in `assets.copied`, each as an asset reference; an object the store held already, or that the file carries inside itself, is in neither. The editor tells the person how many are missing, and a picture that does not resolve keeps its placeholder. | `crates/kition-package/src/tests.rs`; `packages/kit-editor/src/templates.test.ts`; review of `packages/kit-editor/src/useTemplates.tsx` for the notice |
 | I5 | **The template does not change.** An instance only reads the template and its objects. | `crates/kition-kit-host/src/headless.rs` (template handles are read-only); review of other hosts |
 

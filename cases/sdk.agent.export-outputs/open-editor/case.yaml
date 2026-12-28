@@ -16,7 +16,6 @@ steps:
   - exec: { cmd: [pnpm, exec, vitest, run, packages/kit-editor/src/useKitSession.test.tsx, -t, "answers as outputs"] }
   - exec: { cmd: [pnpm, exec, vitest, run, packages/kit-editor/src/engine/kitEngine.files.test.ts] }
   - exec: { cmd: [pnpm, exec, vitest, run, packages/kit-host/src/index.test.ts, -t, "capability outputs"] }
-  - exec: { cmd: [pnpm, exec, vitest, run, packages/gateway-page/test/page.test.ts, -t, "a file a run answered"] }
 expected:
   - { actual: out:exec, compare: exit, value: 0 }
 since: "2026-12-22"

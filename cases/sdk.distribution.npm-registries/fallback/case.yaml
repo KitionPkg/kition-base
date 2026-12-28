@@ -20,7 +20,6 @@ source:
   license: owned
 input: []
 steps:
-  - cargo-test: { package: kition-cli, test: registry }
   - cargo-test: { package: kition-resources, features: [npm], filter: "registry::tests::" }
 expected:
   - actual: out:exit

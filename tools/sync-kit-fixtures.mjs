@@ -4,18 +4,19 @@
 // read the kits as they are. The kit repositories stay the only source: never edit a fixture by
 // hand.
 //
-// From the fixtures it then writes published-kit-formats.json, what each published kit opens, which the
-// kition command line and the DeepSeek Harness plugin are built with.
+// With --formats it writes what each published kit opens, from the fixtures, to a file: kition-sdk's
+// published-kit-formats.json, which the kition command line and the DeepSeek Harness plugin are built with.
 //
 //   node tools/sync-kit-fixtures.mjs [--repos <folder>]          write the fixtures
 //   node tools/sync-kit-fixtures.mjs --check [--repos <folder>]  fail when a fixture differs
+//   node tools/sync-kit-fixtures.mjs --formats <file> [--check]  the file of the formats alone
 //
 // `--repos` is the folder holding the kit repositories (kition-<kit>/), by default this
-// repository's parent; `--fixtures` the folder written, by default the crate's; `--formats` the file of
-// the formats, by default published-kit-formats.json, and none beside `--fixtures` alone. The committed
+// repository's parent; `--fixtures` the folder written, by default the crate's. `--formats` leaves the
+// fixtures as they are unless `--repos` is given too. The committed
 // manifest is read (`git show HEAD:kit.json`), never the working tree, which other sessions may
 // be editing. A kit whose repository isn't there is skipped with a note, and --check passes when
-// none is there, so it can run where only kition-sdk is checked out.
+// none is there, so it can run where only kition-base is checked out.
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -52,11 +53,12 @@ function main() {
   const check = args.includes('--check')
   const repos = option(args, '--repos', path.join(root, '..'))
   const fixtures = option(args, '--fixtures', path.join(root, 'crates/kition-kits/tests/fixtures/kits'))
-  const formats = args.includes('--formats') || !args.includes('--fixtures') ? option(args, '--formats', path.join(root, 'published-kit-formats.json')) : null
+  const formats = args.includes('--formats') ? option(args, '--formats') : null
   const kits = PUBLISHED_KITS
+  const copies = !formats || args.includes('--repos')
   let found = 0
   const differ = []
-  for (const kit of kits) {
+  for (const kit of copies ? kits : []) {
     const repo = path.join(repos, `kition-${kit}`)
     const text = fs.existsSync(repo) ? committed(repo) : null
     if (text === null) {
@@ -76,7 +78,7 @@ function main() {
     }
   }
   // Fixtures of kits no longer in the list.
-  for (const entry of fs.existsSync(fixtures) ? fs.readdirSync(fixtures) : []) {
+  for (const entry of copies && fs.existsSync(fixtures) ? fs.readdirSync(fixtures) : []) {
     if (entry.endsWith('.json') && !kits.includes(entry.slice(0, -'.json'.length))) {
       if (check) differ.push(`${path.join(fixtures, entry)} (no such kit)`)
       else fs.rmSync(path.join(fixtures, entry))
@@ -97,8 +99,12 @@ function main() {
       for (const file of differ) console.error(`  ${path.relative(root, file)}`)
       process.exit(1)
     }
+    if (!copies) {
+      console.log(`sync-kit-fixtures: ${path.basename(formats)} is what the kits' manifests say`)
+      return
+    }
     if (found === 0) {
-      console.log('sync-kit-fixtures: no kit repositories next to kition-sdk; nothing to check')
+      console.log('sync-kit-fixtures: no kit repositories next to kition-base; nothing to check')
       return
     }
     console.log(`sync-kit-fixtures: ${found} fixtures match their kits' committed kit.json`)

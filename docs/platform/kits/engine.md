@@ -178,7 +178,7 @@ The engine contract is specified member by member in
   the few faces it draws with until the first file is there; it is given those
   something needs: its package's `resources.lock.json` lists them, and
   the folder `resources/`, one for every kit, holds them by their content (what
-  belongs there is a standard of its own, kition-sdk's
+  belongs there is a standard of its own, kition-base's
   `docs/standards/kit-resources.md`).
   The engine never opens one. It names the files it needs and has not got by
   their paths in the lock (`fonts/inter/Inter-Variable.ttf`), and whoever runs it

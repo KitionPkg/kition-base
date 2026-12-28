@@ -127,7 +127,7 @@ describe('the pages', () => {
     expect(page).toMatch(/\| `rotation` \| number \|  \| rad \|  \|  \| The turn\. \|/)
     expect(page).toMatch(/\| `bounds` \|.*\| derived \|/)
     expect(page).toContain('[`office.Fill`][office.Fill]')
-    expect(page).toMatch(/^\[office\.Fill\]: https:\/\/github\.com\/KitionAI\/kition-sdk\/blob\/main\/docs\/platform\/shared-types\.md#officefill$/m)
+    expect(page).toMatch(/^\[office\.Fill\]: https:\/\/github\.com\/KitionPkg\/kition-base\/blob\/main\/docs\/platform\/shared-types\.md#officefill$/m)
     expect(page).toContain('#### Definition `Glow`')
     expect(page).toContain('[`Glow`](#definition-glow)')
   })

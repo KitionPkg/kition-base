@@ -36,8 +36,8 @@ import { fileURLToPath } from 'node:url'
 import { kitOf } from './kition-family.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-/** The platforms kits and kition are built for (packages/kition/src/platforms.json). */
-export const PLATFORM_TARGETS = Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(path.join(root, 'packages/kition/src/platforms.json'), 'utf8'))).filter(([key]) => !key.startsWith('$')))
+/** The platforms kits and kition are built for (tools/platforms.json). */
+export const PLATFORM_TARGETS = Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(path.join(root, 'tools/platforms.json'), 'utf8'))).filter(([key]) => !key.startsWith('$')))
 export const PLATFORMS = Object.keys(PLATFORM_TARGETS)
 
 /** The variable naming the npm scope kit packages and the kit index are published to and read from. */
@@ -51,7 +51,7 @@ const SCOPE_FORM = /^@[a-z0-9][a-z0-9-]*$/
  * `<scope>/<kit>-<platform>`, so a kit of one of these names would be taken for the scope's other
  * packages (`<scope>/cli`, `<scope>/cli-<platform>`, `<scope>/kits`, `<scope>/kit-editor`, ...).
  */
-export const NOT_KIT_NAMES = ['cli', 'convergence', 'embed', 'extensions', 'gateway', 'kdm', 'kit', 'kition', 'kits', 'script', 'sdk', 'sync', 'tessera']
+export const NOT_KIT_NAMES = ['base', 'cli', 'convergence', 'embed', 'extensions', 'gateway', 'kdm', 'kit', 'kition', 'kits', 'script', 'sdk', 'sync', 'tessera']
 
 /** `scope`, when it is an npm scope (`@`, then lowercase letters, digits and dashes); else throws, naming `what`. */
 export function checkScope(scope, what = 'the scope') {

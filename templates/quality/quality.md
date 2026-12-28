@@ -51,7 +51,7 @@ Every feature and every case belongs to one or more of these dimensions.
 | `layer` | Runs | Budget | Failing means |
 |---|---|---|---|
 {{#layerUnit}}
-| `unit` | Not executed on its own: the case points at an existing test (`cargo-test` or `exec` step) that the full checks ({{full}}, see How to run) already include. kition-sdk's `tools/check-steps.mjs` checks that the test exists, so the catalogue links to it | (inside the full checks) | Not done: {{full}} fails; cannot merge |
+| `unit` | Not executed on its own: the case points at an existing test (`cargo-test` or `exec` step) that the full checks ({{full}}, see How to run) already include. kition-base's `tools/check-steps.mjs` checks that the test exists, so the catalogue links to it | (inside the full checks) | Not done: {{full}} fails; cannot merge |
 {{/layerUnit}}
 {{#layerGate}}
 | `gate` | Every commit, every PR, before a task is done (the tests its {{#kitCases}}`cargo-test`, `exec` and `flow`{{/kitCases}}{{^kitCases}}`cargo-test` and `exec`{{/kitCases}} steps name, which the full checks include; all before merge) | The whole {{#kitCases}}kit{{/kitCases}}{{^kitCases}}repository{{/kitCases}} ≤ `gate_budget_s` (600) on a maintainer's machine | Not done; cannot merge |
@@ -60,7 +60,7 @@ Every feature and every case belongs to one or more of these dimensions.
 | `corpus` | Weekly, on a maintainer's machine at night | Hours | Weekly report; important failures become issues and then regression cases |
 {{/layerCorpus}}
 {{#layerEval}}
-| `eval` | Only when a maintainer starts it ({{#xtask}}`cargo xtask eval`{{/xtask}}{{^xtask}}kition-sdk's `tools/eval-cases.mjs`{{/xtask}}): never from a hook, the gate, the pre-finish check, a schedule, CI, or by an agent on its own | Tokens are recorded, not capped | Success rate per kit and model in the run's report; the matrix reads the latest maintainer run |
+| `eval` | Only when a maintainer starts it ({{#xtask}}`cargo xtask eval`{{/xtask}}{{^xtask}}kition-base's `tools/eval-cases.mjs`{{/xtask}}): never from a hook, the gate, the pre-finish check, a schedule, CI, or by an agent on its own | Tokens are recorded, not capped | Success rate per kit and model in the run's report; the matrix reads the latest maintainer run |
 {{/layerEval}}
 
 {{/catalogue}}
@@ -89,14 +89,14 @@ only after its run passes. Locally, compile only the crates you touched.
 {{#vocabularyKit}}
 
 After the check, the Stop hook (`.claude/hooks/quality-gate.sh`) also checks this kit's stored
-fields, command parameters and read outputs against the kits' one vocabulary, when a kition-sdk
+fields, command parameters and read outputs against the kits' one vocabulary, when a kition-base
 checkout is beside this one (Node only):
 
 ```sh
-node ../kition-sdk/tools/vocabulary.mjs --root .. --kits {{vocabularyKit}} --check
+node ../kition-base/tools/vocabulary.mjs --root .. --kits {{vocabularyKit}} --check
 ```
 
-It fails on a finding that kition-sdk's `tools/vocabulary-known.json` does not list, and names
+It fails on a finding that kition-base's `tools/vocabulary-known.json` does not list, and names
 the name or unit to use. The kit's CI run checks the same.
 {{/vocabularyKit}}
 {{#repoCi}}
@@ -113,8 +113,8 @@ command.
 No case runner runs the cases: a gating test is the test its case's steps name, and the full
 checks run it. To run one alone, run its step: `cargo test -p <package> --test <test> <filter>`
 for a `cargo-test` step, {{^kitCases}}or {{/kitCases}}the `cmd` of an `exec` step{{#kitCases}}, or the scenario of a `flow` step{{/kitCases}}. To check
-that every step names a test that exists, run `node <kition-sdk>/tools/check-steps.mjs` from the
-repository root (`<kition-sdk>` is your kition-sdk checkout).
+that every step names a test that exists, run `node <kition-base>/tools/check-steps.mjs` from the
+repository root (`<kition-base>` is your kition-base checkout).
 {{/catalogue}}
 
 ### Before you report a change as done
@@ -127,7 +127,7 @@ repository root (`<kition-sdk>` is your kition-sdk checkout).
 {{#repoCi}}
    After you push, report the result of the repository's CI run of your commit.
 {{/repoCi}}
-3. Run `node <kition-sdk>/tools/check-expected.mjs origin/main..HEAD` from the repository root.
+3. Run `node <kition-base>/tools/check-expected.mjs origin/main..HEAD` from the repository root.
    If it lists anything, name each entry in your report so the maintainers can review it.
 
 Claude Code runs the pre-finish check by itself, through the Stop hook in `.claude/settings.json`
@@ -396,7 +396,7 @@ Each feature:
 {{/kitCases}}
 | `target` | string | no | Reference application for this feature (`Word`) |
 | `gap` | string | no | One sentence: the difference from the target application |
-| `cases` | list<string> | yes | Case ids whose `feature` is this id. Kept by hand: add a case's id here in the commit that adds the case; kition-sdk's `tools/check-steps.mjs` checks that each one exists |
+| `cases` | list<string> | yes | Case ids whose `feature` is this id. Kept by hand: add a case's id here in the commit that adds the case; kition-base's `tools/check-steps.mjs` checks that each one exists |
 {{#kitCases}}
 | `corpus_files` | int | generated | Files in the corpus that exercise the feature (weekly run) |
 {{/kitCases}}
@@ -419,7 +419,7 @@ Rules: a `P0` feature with `status: has` needs 1–3 gating tests (requirement Q
 - New cases are listed too: a maintainer (or, if the maintainers decide, the second AI reviewer) checks that each new expected result comes from the reference the case names.
 - A bug fix starts with the failing case under `cases/regressions/issue-<n>/`: the pull request shows the case failing before the fix and passing after it.
 
-kition-sdk's `tools/check-expected.mjs` lists, for a range of commits, every added, changed or
+kition-base's `tools/check-expected.mjs` lists, for a range of commits, every added, changed or
 deleted expected result and every weakened test (deleted assertions or tests, added
 `#[ignore]`, `.skip`, `.only` or `.todo`). Reviewers run it on every candidate;
 anything it lists goes to the maintainers and is never merged automatically.
@@ -443,7 +443,7 @@ list such a file under `protected` in `features.yaml`.
 - A bug fix starts with a failing test: the pull request shows it failing before the fix and passing after it.
 {{/catalogue}}
 
-kition-sdk's `tools/check-expected.mjs` lists, for a range of commits, every added, changed or
+kition-base's `tools/check-expected.mjs` lists, for a range of commits, every added, changed or
 deleted expected result and every weakened test (deleted assertions or tests, added
 `#[ignore]`, `.skip`, `.only` or `.todo`). Reviewers run it on every candidate;
 anything it lists goes to the maintainers and is never merged automatically.

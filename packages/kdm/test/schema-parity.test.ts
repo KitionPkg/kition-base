@@ -2,7 +2,7 @@
 /**
  * The TypeScript and Rust schema parsers give one verdict (SDK round 7): every case of
  * `crates/kition-kdm/tests/fixtures/schema-parity.json`, and every kit's committed schema checked
- * out beside kition-sdk, is judged here as `crates/kition-kdm/tests/schema_parity.rs` judges it.
+ * out beside kition-base, is judged here as `crates/kition-kdm/tests/schema_parity.rs` judges it.
  * A kit editor parses its schema with this parser when its module loads.
  */
 import { existsSync, readFileSync } from 'node:fs'
@@ -44,7 +44,7 @@ function verdict(schema: unknown): { verdict: 'ok' } | { verdict: 'refused'; mes
 
 const KITS = ['board', 'cad', 'design', 'doc', 'film', 'html', 'layout', 'motion', 'note', 'pdf', 'photo', 'scene', 'sheet', 'slide', 'table', 'vector']
 
-/** The committed schema of a kit checked out beside kition-sdk, where the kit keeps one (as the Rust test finds it). */
+/** The committed schema of a kit checked out beside kition-base, where the kit keeps one (as the Rust test finds it). */
 function kitSchema(kit: string): string | undefined {
   const repo = fileURLToPath(new URL(`../../../../kition-${kit}/`, import.meta.url))
   return [`${repo}crates/kdm/kdm-model/model/schema.json`, `${repo}crates/kition-${kit}-kit/model/schema.json`, `${repo}model/schema.json`].find((path) => existsSync(path))

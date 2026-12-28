@@ -20,8 +20,6 @@ steps:
       cmd: [cargo, build, -q, -p, kition-kit-mock]
   - exec:
       cmd: [cargo, test, -q, -p, kition-kits, --test, object_model, a_failed_batch_with_a_command_changes_nothing]
-  - exec:
-      cmd: [pnpm, exec, vitest, run, packages/embed/test/agent.test.ts]
 expected:
   - actual: out:exec
     compare: exit

@@ -4,7 +4,7 @@ summary: One way to do each thing in what an agent sees of a kit: ids, closed co
 read-when: You change what a kit offers an agent (its agent manifest fields, refusals, guide or written forms), or add the one-way tests to a kit.
 rules: R1-R16, C7, C8, T1-T8
 checked-by: crates/kition-kits/src/tools.rs; crates/kition-kits/src/tools/context.rs; crates/kition-kits/src/tools/guard.rs; crates/kition-kits/src/mcp.rs; crates/kition-kit/src/schema.rs; tools/vocabulary.mjs; tools/check-manifest.mjs
-deeper: commands.md, vocabulary.md, ../sdk/kca.md, ../platform/kits/manifest.md, ../platform/sets/agent.md, ../sdk/agent.md
+deeper: commands.md, vocabulary.md, ../platform/kits/manifest.md, ../platform/sets/agent.md
 ---
 
 # Agent interface: one way per thing
@@ -57,7 +57,7 @@ lists is exactly what is accepted; a refusal names the one right form, written s
 | T7 | **The write guard holds.** For each kept write command, through the real tools with `basis`: a change by others to a member the write read refuses it as a conflict, leaves the file as it was, and names the object by its typed id; a change by others to an unrelated object lets the write through with both changes kept. An earlier write of the same connection after `basis` refuses in the same way (its answer has no `others`). Commands that share one handler and the same premises may share one test. | review (each kit's guarded-write tests) |
 | T8 | **The kit's allow-list.** Each engine command is in exactly one class: offered to agents, a listed shared command, or `agent.editorOnly`. Any other is refused, so a new engine command is closed to agents until it is offered. | review (each kit's allow-list test) |
 
-Shared parts (value types, parsing, the refusal gate, type descriptions) live in kition-sdk; when a
+Shared parts (value types, parsing, the refusal gate, type descriptions) live in kition-base; when a
 second kit needs what one kit has, it moves to the SDK.
 
 ## Why

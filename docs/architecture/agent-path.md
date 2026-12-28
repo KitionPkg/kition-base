@@ -2,7 +2,7 @@
 layer: architecture
 summary: One agent tool call from an MCP client to its receipt: kition mcp, checks before anything runs, premises, headless or live steps, rollback, drafts, save.
 read-when: You change how kition mcp, kition-kits' tools or the Kit AI bridge handle an agent's call, or need where in the code a call is checked, run or refused.
-deeper: ../standards/commands.md, ../standards/agent-interface.md, ../platform/sets/agent.md, ../sdk/agent.md, ../platform/kits/call-context.md
+deeper: ../standards/commands.md, ../standards/agent-interface.md, ../platform/sets/agent.md, ../platform/kits/call-context.md
 ---
 
 # One agent call, end to end
@@ -11,7 +11,7 @@ This page follows one `<prefix>_run` from an MCP client to the answer it gets ba
 code that checks, plans, runs, rolls back and saves the call, and the protocol message at each
 boundary. The rules the call obeys are in the [command naming](../standards/commands.md) and
 [agent interface](../standards/agent-interface.md) standards; the tool shapes and options are in
-[the agent guide](../sdk/agent.md) and [`KitAgent`](../platform/sets/agent.md).
+[the agent guide](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/agent.md) and [`KitAgent`](../platform/sets/agent.md).
 
 ## The route of one call
 
@@ -49,7 +49,7 @@ is passed over, saying so on standard error. Without one, `kition_kits::cli::mcp
 kits in this process over stdio (`mcp::serve_stdio`). When the gateway goes away, a message it never
 received is served locally; one it may have run is not sent again, and the call answers a tool
 error that says so (`relay.rs` module comment;
-[editors attached to a gateway](../sdk/agent.md#editors-attached-to-a-gateway)). While relaying,
+[editors attached to a gateway](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/agent.md#editors-attached-to-a-gateway)). While relaying,
 the gateway's kits serve: the options that choose this process's kits (`--kit`, `--kits-dir`,
 `--sandbox`, the limits, `--index`, `--no-install`) apply only when this process serves, and
 server-to-client notifications do not pass the relay.
@@ -82,7 +82,7 @@ installed kit opens it, it installs the kit from the index, one install at a tim
 to the manager and tries to send `notifications/tools/list_changed` on stdio. A kit that cannot be installed is the call's answer:
 `invalid-params` for an extension no kit opens, `not-allowed` for `--no-install` or another
 protocol, and `unavailable` for any other failure, retryable only when the index or archive could
-not be reached ([kits installed on first use](../sdk/cli.md#kits-installed-on-first-use)).
+not be reached ([kits installed on first use](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/cli.md#kits-installed-on-first-use)).
 
 ## Checks before anything runs
 
@@ -246,7 +246,7 @@ when a part was not kept), `note` when a headless run is not saved, and `tools/r
 
 A run whose last step closed the document answers that. `preview: true` adds the kit's rendered
 after-picture as an MCP image; a render that fails adds `previewError`, and a screenshot fallback
-that fails leaves the image out ([what a write changed](../sdk/agent.md#what-a-write-changed)).
+that fails leaves the image out ([what a write changed](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/agent.md#what-a-write-changed)).
 
 ## Drafts
 
@@ -261,7 +261,7 @@ mode for a kit that has no such call. Runs store their steps there. Answers name
 data changed since the fork, unless the person overwrites (changed comments only with the `versions`
 compared), and `unsaved` while the document holds work not kept; it keeps the draft when its
 comments are not kept, and answers the `versions` it left, so comparing it with them shows only its
-own changes ([drafts](../sdk/agent.md#drafts); [document data](../standards/document-data.md) D11).
+own changes ([drafts](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/agent.md#drafts); [document data](../standards/document-data.md) D11).
 
 ## The save
 
@@ -270,7 +270,7 @@ handle. Then `document_data::keep` writes the comments part of `.kition/data/<fi
 store's writer lock, over the generation the document read, with the kit's own KDM state
 (`model.state`) when none is stored. A part not kept (another writer committed since, another
 application holds the lock) comes back as `document.warnings`; a kit without `comment.list` keeps
-none ([document data](../sdk/document-data.md#on-a-workspace-folder)). `save: false` leaves the
+none ([document data](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/document-data.md#on-a-workspace-folder)). `save: false` leaves the
 edits unsaved until the next saving call, the end of the session or idle reclaim writes them, as
 the answer says ([a document from open to save](document-lifecycle.md)).
 

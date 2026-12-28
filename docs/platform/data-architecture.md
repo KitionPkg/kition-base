@@ -266,11 +266,11 @@ kit (every kit)         ──► kition-kit, kition-kdm, kition-container (the 
 kition (the command line, the gateway)  runs kits it installs from npm; it compiles no kit's code
 ```
 
-- Dependencies go one way: a kit depends on kition-sdk's crates, through git. kition-sdk depends
+- Dependencies go one way: a kit depends on kition-base's crates, through git. kition-base depends
   on no kit, and no kit depends on another.
-- `kition-office-core` depends on one other kition-sdk crate, `kition-kdm` (for the shared colour,
+- `kition-office-core` depends on one other kition-base crate, `kition-kdm` (for the shared colour,
   `kition_kdm::color`), and knows no kit.
-- A change to a shared type reaches a kit when the kit moves to the kition-sdk commit that has it.
+- A change to a shared type reaches a kit when the kit moves to the kition-base commit that has it.
 
 Inside most kits the crates follow one layout:
 

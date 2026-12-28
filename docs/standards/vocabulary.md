@@ -4,12 +4,12 @@ summary: One name, shape and unit per concept in the 16 kits, for stored fields,
 read-when: You add or rename a stored field, a command parameter, a read output member, an enum value or a unit in a kit or a shared type.
 rules: W1-W9, V1-V4
 checked-by: tools/vocabulary.mjs; tools/vocabulary-concepts.json; .github/workflows/vocabulary.yml
-deeper: vocabulary-lock.md, ../sdk/kca.md#one-vocabulary-in-16-kits, ../platform/sets/model.md#stored-values, ../platform/shared-types.md, ../development.md#the-vocabulary-gate
+deeper: vocabulary-lock.md, ../platform/shared-types.md
 ---
 
 # Vocabulary: one name per concept
 
-This standard binds every kit and every shared type in kition-sdk. It covers five places a name
+This standard binds every kit and every shared type in kition-base. It covers five places a name
 appears: a stored field (a kit's `model/schema.json`, `schemas/shared-types.json`), a command
 parameter, what `<prefix>_inspect`, `describe` and `<prefix>_query` read, the paths in receipts and
 diagnostics, and enum values in all of them. The principle: an agent that learned a name in one
@@ -31,8 +31,8 @@ vocabulary needs beyond them. How the check runs is in
 | W4 | **Enum values are plain words.** KitModel M28(b), for stored values, parameters and reads alike: lower camel case English words (`outsideEnd`, `longDash`), never a file format's abbreviation (`outEnd`, `lgDash`), a label, a capitalised word, an ordinal or a word with `_` or `-`. A file format's spelling appears only in the code that reads and writes that format. | `tools/vocabulary.mjs` (S4, C3: string enum values; a numeric enum is not checked) |
 | W5 | **One unit per quantity, declared.** KitModel M29 sets the units: a kit's length is its standard format's unit; an angle is degrees; a ratio is a fraction where 1 is 100% (its bounds are the quantity's: an opacity 0 to 1, a zoom 0.1 to 5); a timeline time is ticks in film and motion and integer milliseconds elsewhere, a position in music that follows the tempo is beat units (`kdm.Beat`), and a wall-clock interval is milliseconds in every kit; a date is ISO 8601; a colour is `kdm.Color`. The units are the same in storage, parameters and reads, and a schema and a command parameter declare each quantity's `unit`. A text position counts Unicode scalar values. A paper size is millimetres in every kit. | `tools/vocabulary.mjs` (S1, S3, C1, C4: recognised units; a missing declaration is mostly not found); `crates/kition-kdm/tests/marks.rs` (text positions); review of the schema for undeclared units |
 | W6 | **A tag is `kind`.** A member that names which variant a value is (KitModel M28(c)), an object's sort, or a category string in a read is `kind`, never `type`, `variant` or `tag`. A second-level sort, where `kind` is taken, is `<role>Kind` (V3). JSON Schema's own `type` and KitModel's schema type name are not tags. | `tools/vocabulary.mjs` (W6 in storage, C2 in commands) |
-| W7 | **Shared values use the shared types.** A colour, a fill, a stroke, a time and the other shared values use kition-sdk's types (`kdm.Color`, `office.Fill`, `office.Stroke`, `kdm.Tick`, ...); a kit defines no copy of one. | `tools/vocabulary.mjs` (S2) |
-| W8 | **A new name goes into kition-sdk first.** A new concept, name, unit or enum word is added to `tools/vocabulary-concepts.json` (and a new shared type to `schemas/shared-types.json`) before a kit uses it. A change to the concept list needs the owner's approval ([the vocabulary gate](../development.md#the-vocabulary-gate)). | review: the kition-sdk pull request that changes `tools/vocabulary-concepts.json`, for the owner's approval |
+| W7 | **Shared values use the shared types.** A colour, a fill, a stroke, a time and the other shared values use kition-base's types (`kdm.Color`, `office.Fill`, `office.Stroke`, `kdm.Tick`, ...); a kit defines no copy of one. | `tools/vocabulary.mjs` (S2) |
+| W8 | **A new name goes into kition-base first.** A new concept, name, unit or enum word is added to `tools/vocabulary-concepts.json` (and a new shared type to `schemas/shared-types.json`) before a kit uses it. A change to the concept list needs the owner's approval ([the vocabulary gate](../development.md#the-vocabulary-gate)). | review: the kition-base pull request that changes `tools/vocabulary-concepts.json`, for the owner's approval |
 | W9 | **A name carries no unit.** `duration`, not `durationMs`, `sizePt` or `startSeconds` (KitModel M29); the unit is in the schema's or the parameter's `unit`. | `tools/vocabulary.mjs` (S3, C1: `unitInName`, a fixed pattern of unit suffixes) |
 | V1 | **A value with several parts is an object with named members.** The only tuples are a point or a vector (`[x, y]`, `[x, y, z]`), a colour's own components (`cmyk`, `lab`, `rgbFloat`) and a cubic Bezier's two control points (`[x1, y1, x2, y2]`, `kdm.Easing`). Member names are whole words (`column`, not `col`). This is narrower than M28(e). | `tools/vocabulary.mjs` (S5: tuples classified by name, description and shape; S6: a fixed list of abbreviations) |
 | V2 | **A film or motion time is ticks in the schema, seconds to the agent.** A kit's command schema declares a composition or sequence time as an integer `"unit": "tick"` (or `x-khp-type` `kdm.Tick`, `kdm.TimeRange`, `kdm.Keys`) and offers no other form (`{seconds}`, `{frames}`, a frame number, a timecode); Kition shows it to an agent as one JSON number of seconds (KitModel M29). A position in music is declared `"unit": "beat"` (or `kdm.Beat`, `kdm.MusicMap`) and is one JSON number of quarter notes to the agent, by the same conversion. The `unit` of a list is that of the numbers in it. The `motion_media` tool converts as a run does. A time is the command's own parameter: an agent's step never sets `at.time`. | `crates/kition-kit-process-protocol/src/seconds.rs` (conversion, other forms refused); `crates/kition-kits/src/tools/context.rs` (`at.time` refused); `tools/vocabulary.mjs` (S3, C1: `time`; C2: a member named `seconds`); `crates/kition-kdm/src/tick.rs`; `crates/kition-kdm/src/beat.rs` |
@@ -41,7 +41,7 @@ vocabulary needs beyond them. How the check runs is in
 
 ## Looking a word up
 
-Before you add or rename a name, ask the tool, from the kition-sdk root with the kits checked out
+Before you add or rename a name, ask the tool, from the kition-base root with the kits checked out
 beside it:
 
 ```sh
@@ -86,7 +86,7 @@ number mean two sizes. Ticks keep every frame rate and sample rate exact in stor
 seconds leaves the agent nothing to convert.
 
 **W7, W8, V4.** A copy of a shared type drifts from it, and a name invented in one kit becomes the
-second name of a concept. Putting every new word and every exception in one file in kition-sdk
+second name of a concept. Putting every new word and every exception in one file in kition-base
 makes each such decision visible once, with its reason.
 
 ## Examples

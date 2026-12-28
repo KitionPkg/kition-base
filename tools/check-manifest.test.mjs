@@ -123,12 +123,12 @@ describe('check-manifest engine contract 2 (platform K10 to K14)', () => {
     capabilities: [...(example.capabilities ?? []), 'kdm'],
     model: { schema: 'model/schema.json', schemaVersion: 3 },
     collaboration: { merge: ['grid'], leases: ['cell:{objectId}', '*'], serverValidation: false },
-    // A namespace with generated typings in packages/script/kits/ (L5).
+    // A namespace with generated typings in kition-sdk's packages/script/kits/ (L5).
     objectModel: { namespace: 'Note' },
   }
 
   it('accepts a contract 2 manifest under KHP 202612 and reports platform level L5', () => {
-    const result = checkFolder(v2, { 'model/schema.json': schema })
+    const result = checkFolder(v2, { 'model/schema.json': schema, 'kits/note.ts': '' }, ['--typings', '$DIR/kits'])
     expect(result.out).toContain('PASS example.grid 0.1.0: KHP 202612 manifest, tier basic claimed')
     expect(result.code).toBe(0)
     expect(result.out).toMatch(/PLATFORM LEVELS L1 .*L5\b/)
@@ -201,7 +201,7 @@ describe('check-manifest engine contract 2 (platform K10 to K14)', () => {
   })
 
   it('needs generated typings for L5', () => {
-    const result = checkFolder({ ...v2, objectModel: { namespace: 'Grid' } }, { 'model/schema.json': schema })
+    const result = checkFolder({ ...v2, objectModel: { namespace: 'Grid' } }, { 'model/schema.json': schema, 'kits/note.ts': '' }, ['--typings', '$DIR/kits'])
     expect(result.code).toBe(0)
     expect(result.out).toContain('L5 needs object model typings generated into packages/script/kits/grid.ts')
   })

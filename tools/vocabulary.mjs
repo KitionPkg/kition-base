@@ -11,7 +11,7 @@
 //
 //   node tools/vocabulary.mjs [--root <workspace>] [--kits a,b] [--json] [--findings <file>]
 //        [--write-lock [<file>]] [--catalogue <dir> [--id-map <dir>]] [--check [--known <file>] [--lock <file>]]
-//        [--write-known <file>] [--find <word>] [--sdk <kition-sdk checkout>]
+//        [--write-known <file>] [--find <word>] [--sdk <kition-base checkout>]
 //
 // Inputs, per kit (`<root>/kition-<kit>`): the stored model at `crates/kdm/kdm-model/model/schema.json`
 // (or the first other `model/schema.json` in the repository); command catalogues, freshest first:
@@ -43,11 +43,11 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const SDK = path.resolve(here, '..')
+const BASE = path.resolve(here, '..')
 export const DEFAULT_CONCEPTS = path.join(here, 'vocabulary-concepts.json')
-export const DEFAULT_LOCK = path.join(SDK, 'schemas/vocabulary.lock.json')
+export const DEFAULT_LOCK = path.join(BASE, 'schemas/vocabulary.lock.json')
 export const DEFAULT_KNOWN = path.join(here, 'vocabulary-known.json')
-export const KITS = Object.freeze(JSON.parse(fs.readFileSync(path.join(SDK, 'published-kits.json'), 'utf8')))
+export const KITS = Object.freeze(JSON.parse(fs.readFileSync(path.join(BASE, 'published-kits.json'), 'utf8')))
 
 const KEY = /^[a-z][a-zA-Z0-9]*$/
 const RULES = ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'C1', 'C2', 'C3', 'C4', 'X1', 'W1', 'W3', 'W6']
@@ -439,7 +439,7 @@ export function loadKit(root, kit, options = {}) {
     for (const [id, entry] of cat.commands) fill(id, entry, label, { create: true })
   }
   // 2. the SDK's generated catalogue
-  const tsFile = path.join(options.sdk ?? SDK, 'packages/script/kits', `${kit}.ts`)
+  const tsFile = path.join(options.sdk ?? path.join(root, 'kition-sdk'), 'packages/script/kits', `${kit}.ts`)
   if (fs.existsSync(tsFile)) {
     const text = fs.readFileSync(tsFile, 'utf8')
     const origin = tsCatalogueOrigin(text)
@@ -1530,7 +1530,8 @@ export function loadConcepts(file = DEFAULT_CONCEPTS) {
 }
 
 /** Loads and walks the kits and the shared types. */
-export function buildModel({ root, kits = KITS, catalogues = [], idMap = null, catalogueDate = null, sdk = SDK } = {}) {
+export function buildModel({ root, kits = KITS, catalogues = [], idMap = null, catalogueDate = null, sdk: catalogue = null } = {}) {
+  const sdk = catalogue ?? BASE
   const shared = readJson(path.join(sdk, 'schemas/shared-types.json'))
   const sharedFile = path.join(sdk, 'schemas/shared-types.json')
   const parts = []
@@ -1543,7 +1544,7 @@ export function buildModel({ root, kits = KITS, catalogues = [], idMap = null, c
   const sharedShapes = new Map(Object.entries(shared.types).map(([name, t]) => [name, { keys: membersOf(t), members: memberNodes(t) }]).filter(([, info]) => info.keys.length))
   const loaded = []
   for (const kit of kits) {
-    const k = loadKit(root, kit, { catalogues, idMap, catalogueDate, sdk })
+    const k = loadKit(root, kit, { catalogues, idMap, catalogueDate, sdk: catalogue ?? undefined })
     loaded.push(k)
     if (k.schema) parts.push({ kit, side: 'storage', file: k.schemaFile, schema: k.schema, ...walkStorage(kit, k.schema, k.schemaFile) })
     const params = collector()
@@ -1617,12 +1618,12 @@ export function buildLock(model, concepts) {
   const lock = {
     format: 1,
     status: 'draft: step 1 of the vocabulary lock (measure only); the owner approves every change',
-    generator: 'kition-sdk tools/vocabulary.mjs',
+    generator: 'kition-base tools/vocabulary.mjs',
     concepts: Object.fromEntries(concepts.concepts.map((c) => [c.name, { concept: c.concept, ...(c.value ? { value: c.value } : {}), ...(c.unit ? { unit: c.unit } : {}), banned: c.banned, ...(c.review ? { review: c.review } : {}) }])),
     units: { perKit: concepts.kitUnits, shared: concepts.units },
     enumAbbreviations: concepts.enumAbbreviations,
     sources: {
-      shared: { file: 'kition-sdk schemas/shared-types.json', commit: model.sharedGit.commit, date: model.sharedGit.date },
+      shared: { file: 'kition-base schemas/shared-types.json', commit: model.sharedGit.commit, date: model.sharedGit.date },
       kits: Object.fromEntries(model.loaded.map((k) => [k.kit, {
         schema: k.schemaFile ? { file: `kition-${k.kit} ${path.relative(k.repo, k.schemaFile)}`, commit: k.schemaGit?.commit, date: k.schemaGit?.date } : null,
         commands: k.sources.map((s) => ({ source: s.source, ...(s.package ? { package: s.package } : {}), commit: s.commit ?? null, date: s.date ?? null, commands: s.commands, ...(s.partial ? { partial: true } : {}), ...(s.olderThanSchema ? { olderThanSchema: true } : {}) })),
@@ -1693,7 +1694,7 @@ export function buildReport(model, concepts, findings = analyze(model, concepts)
   for (const f of findings) ((grouped[f.rule] ??= {})[f.kit] ??= []).push(f)
   return {
     format: 1,
-    generator: 'kition-sdk tools/vocabulary.mjs',
+    generator: 'kition-base tools/vocabulary.mjs',
     sources: buildLock(model, concepts).sources,
     lockGaps: LOCK_GAPS,
     measures: measures(model, concepts),
@@ -1774,7 +1775,7 @@ export function staleKnown(known, findings, { kits, all = KITS, present = kits }
 }
 
 function parseArgs(argv) {
-  const o = { sdk: SDK, root: path.resolve(SDK, '..'), kits: null, json: false, findings: null, writeLock: null, catalogues: [], idMap: null, catalogueDate: null, check: false, known: DEFAULT_KNOWN, lock: null, writeKnown: null, find: null, concepts: DEFAULT_CONCEPTS }
+  const o = { sdk: null, root: path.resolve(BASE, '..'), kits: null, json: false, findings: null, writeLock: null, catalogues: [], idMap: null, catalogueDate: null, check: false, known: DEFAULT_KNOWN, lock: null, writeKnown: null, find: null, concepts: DEFAULT_CONCEPTS }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     const next = () => { const v = argv[++i]; if (v === undefined) throw new Error(`${a} needs a value`); return v }

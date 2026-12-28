@@ -128,7 +128,7 @@ check is in force (`kition-kits` enforces it); the rest of the five are
   Both programs expose `--call-timeout-secs` (120), `--idle-timeout-secs` (600), and optional
   `--memory-limit-mib` beside `--sandbox`. These host policies bound each request, save before
   idle reclaim, isolate documents in independent workers, and forward MCP stdio progress and
-  cancellation. [Process controls](../../sdk/process-control.md) describes enforcement and gaps.
+  cancellation. [Process controls](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/process-control.md) describes enforcement and gaps.
 - **H14a** *Launch environment.* A host MUST start a kit process in a
   private, empty folder of its own, never its own current folder, the
   workspace, or the person's home, and never one another kit process

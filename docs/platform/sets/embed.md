@@ -2,7 +2,6 @@
 layer: contract
 summary: KitEmbed rules EM1 to EM34 for a kit editor in another product's page: the page's storage and identity, files, links, shortcuts, and what is implemented.
 read-when: You change what the embed package promises an integrator's page, or check whether a KitEmbed member is implemented.
-deeper: ../reference/embed.md
 ---
 
 # `KitEmbed 1.10`: a kit editor in any web page
@@ -13,7 +12,7 @@ For integrators who put a kit's editor into their own web page, with their own s
 the page brings its storage and identity, the embed is the Kit UI protocol
 ([ui-protocol.md](../reference/ui-protocol.md)) host. The reference implementation is
 `@kition/sdk/embed`, which serves `KitEmbed 1.3` and, of the later
-versions, EM25's opening, EM28, EM29, EM30, EM31, EM32, EM33 and EM34; [the embed reference](../reference/embed.md)
+versions, EM25's opening, EM28, EM29, EM30, EM31, EM32, EM33 and EM34; [the embed reference](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/reference/embed.md)
 documents it member by member, with every option, provider member, editor
 member, and event and its TypeScript type. EM1 to EM5 are `KitEmbed 1.0`; `KitEmbed 1.1` adds EM7 to
 EM12, `KitEmbed 1.2` adds EM13 and EM14, `KitEmbed 1.3` adds
@@ -56,7 +55,7 @@ unchanged with a newer embed.
   and web addresses through `host/open` and `host/openUrl` (EM25 to EM27)
   and writes files only through the storage (EM21 to EM24). Embeds before
   1.5 granted `allow-downloads allow-popups`; the reference implementation
-  still does (`FRAME_SANDBOX`, [the embed reference](../reference/embed.md))
+  still does (`FRAME_SANDBOX`, [the embed reference](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/reference/embed.md))
   until its next release. The integrator serves the package with the content security policy
   of UI-H3 ([Kit UI protocol](../reference/ui-protocol.md) section 6).
 - **EM5** The identity and the storage stay in the page. The

@@ -39,19 +39,18 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 import { build } from 'vite'
 import { importedPackages, packageFolderImports } from './check-public-package-imports.mjs'
 import { consumerInputs, installSdk, kitViteConfig } from './sdk-consumer.mjs'
-import { EDITOR_WORKER, editorWorkerProblems, SDK_PACKAGE, subpaths, TESSERA } from './sdk-package.mjs'
+import { EDITOR_WORKER, editorWorkerProblems, ROOT, subpaths, TESSERA } from './sdk-package.mjs'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const root = ROOT
 const args = process.argv.slice(2)
 const { merged, archive, tessera } = consumerInputs('smoke-sdk-package', args)
 const { name: PACKAGE } = merged
 /** Whether this is @kition/sdk: what embeds, scripts and extends is in it alone. */
-const isSdk = merged === SDK_PACKAGE
+const isSdk = PACKAGE === '@kition/sdk'
 
 /** A schema error of the KDM (packages/kdm/src/schema.ts): once in each copy of the KDM's code. */
 const KDM_MARKER = 'a prefix has at most 32 characters'

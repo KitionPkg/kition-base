@@ -22,9 +22,6 @@ steps:
   - cargo-test: { package: kition-resources, test: fetches, filter: a_kinds_folder_that_is_a_link_is_not_followed }
   - cargo-test: { package: kition-resources, test: fetches, filter: a_file_that_changed_since_it_was_given_is_looked_through_again }
   - cargo-test: { package: kition-resources, test: fetches, filter: only_a_file_as_long_as_the_lock_says_is_read }
-  - cargo-test: { package: kition-cli, filter: "resources::tests::" }
-  - cargo-test: { package: kition-kits-http, filter: "resources::tests::bytes_are_answered_as_a_file_that_never_changes" }
-  - cargo-test: { package: kition-kits-http, filter: "resources::tests::a_file_is_served_with_the_bytes_its_name_says_alone" }
 expected:
   - { actual: "out:cargo-test", compare: exit, value: 0 }
 timeout_s: 600

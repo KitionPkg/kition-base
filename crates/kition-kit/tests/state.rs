@@ -1,5 +1,5 @@
 //! `take_file` and `write_state`: a file's state written over the KDM state a host stored for the
-//! same document, keyed by object id (kition-sdk data model 7.3). A file holds no history, so it is
+//! same document, keyed by object id (kition-base data model 7.3). A file holds no history, so it is
 //! always taken in by its state: the stored KDM state keeps its own history.
 
 use std::sync::Arc;

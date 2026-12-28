@@ -15,7 +15,8 @@
 //   missing-rule:<id>              a header's `rules:` names an id its page defines in no table row
 //   unchecked-rule:<id>            a rule of a standard page with no Checked by (`review` is one)
 //   missing-checker:<path>         a `checked-by:` entry or a Checked by cell names a repository
-//                                  path that does not exist
+//                                  path that does not exist (`<repository>:<path>` names a test of
+//                                  another repository, which is not looked for here)
 //   broken-link:<page>-><target>   a relative link or image whose file or anchor does not exist
 //                                  (outside docs/, only the file is checked)
 //   private-reference:<page>:<s>   a page names a private repository or the runner pools
@@ -27,7 +28,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { LAYERS, SDK_ROOT, anchors, codeLines, expandRules, loadPages } from './docs-lib.mjs'
+import { LAYERS, SDK_ROOT, anchors, codeLines, expandRules, loadPages, routedPage } from './docs-lib.mjs'
 
 const BUDGET = { map: 150, architecture: 300, standard: 300 }
 const README_BUDGET = 80
@@ -179,7 +180,7 @@ export function checkDocs(root) {
     const lines = text.split('\n')
     for (const route of routes) {
       for (const entry of route.read ?? []) {
-        if (byPath.has(String(entry).split('#')[0])) continue
+        if (routedPage(root, pages, entry)) continue
         const index = lines.findIndex((line) => line.includes(`"${entry}"`))
         add(`bad-route:${entry}`, 'routes.json', index + 1 || 1, `${route.match} reads ${entry}, which does not exist`)
       }

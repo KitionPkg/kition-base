@@ -1,6 +1,6 @@
 // tools/readme-shots/shots.mjs: the parts that need no browser. Which shots a command line takes,
 // the size report and its 400 KB flag, the development host's address, and how Playwright and
-// Vite are found in the kit's web/ rather than in kition-sdk.
+// Vite are found in the kit's web/ rather than in kition-base.
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -105,8 +105,8 @@ describe('moduleEntry', () => {
     expect(moduleEntry(web, 'plain').endsWith(path.join('plain', 'index.js'))).toBe(true)
   })
 
-  it('does not fall back to kition-sdk\'s own packages: a package the kit has not installed is an error', () => {
-    // kition-sdk's root has vite installed, and vitest's pnpm bin puts kition-sdk's store on NODE_PATH;
+  it('does not fall back to kition-base\'s own packages: a package the kit has not installed is an error', () => {
+    // kition-base's root has vite installed, and vitest's pnpm bin puts kition-base's store on NODE_PATH;
     // the kit's web/ here has none.
     expect(() => moduleEntry(project(), 'vite')).toThrow('vite is not installed in')
   })

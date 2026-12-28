@@ -1,7 +1,7 @@
 {
-  "$comment": "Data for tools/sync-community.mjs, by repository directory name. Defaults: docs https://developer.kition.ai (docsName \"Kition for Developers\"), developerLink true, quality true (the repository has docs/quality.md, and its check command comes from templates/quality/repositories.json, else cargo xtask ci; with quality false, give check here), changelog true, keep []. Kits also default to hasWeb true, linksTessera true (KITION_LINK=1 links kition-sdk and kition-tessera; false: kition-sdk only), fonts false (pnpm engine copies fonts from a kition-resources checkout), uses [rust, wasm32, wasm-pack, node, pnpm], the scope rows and the build commands below under kitDefaults. keep lists generated paths the repository owns itself (a trailing /* keeps a directory). Markdown links in the data are relative to the repository root; the tool rewrites them for the files in .github/.",
+  "$comment": "Data for tools/sync-community.mjs, by repository directory name. Defaults: docs https://developer.kition.ai (docsName \"Kition for Developers\"), developerLink true, quality true (the repository has docs/quality.md, and its check command comes from templates/quality/repositories.json, else cargo xtask ci; with quality false, give check here), changelog true, keep []. Kits also default to hasWeb true, linksTessera true (KITION_LINK=1 links kition-base and kition-tessera; false: kition-base only), fonts false (pnpm engine copies fonts from a kition-resources checkout), uses [rust, wasm32, wasm-pack, node, pnpm], the scope rows and the build commands below under kitDefaults. keep lists generated paths the repository owns itself (a trailing /* keeps a directory). Markdown links in the data are relative to the repository root; the tool rewrites them for the files in .github/.",
   "family": {
-    "$comment": "The Kition family, the one source of the family section tools/kition-family.mjs renders: the \"## The Kition family\" section of every repository's README (written by tools/sync-community.mjs between kition-family markers, before \"## License\"; an entry with family false has none, and a kit with it is in no product line yet), the npm READMEs of the kit packages (tools/kit-npm-package.mjs) and of the SDK's packages, and the organization profile (templates/community/org-profile.md). Products in order: id, name, line (one line), links ([label, URL], absolute), repo (the repositories entry it lives in, if one), soon (true: not released yet; the organization profile marks it \"coming soon\"). Kits by product line in order, each the entry kition-<kit> (its title, github and description; its short line is the description without \"Kition <Name>: \" and \", for people and AI agents\"). Public products only, no social links.",
+    "$comment": "The Kition family, the one source of the family section tools/kition-family.mjs renders: the \"## The Kition family\" section of every repository's README (written by tools/sync-community.mjs between kition-family markers, before \"## License\"; an entry with family false has none, and a kit with it is in no product line yet), the npm READMEs of the kit packages (tools/kit-npm-package.mjs) and of the packages of kition-base and kition-sdk, and the organization profile (templates/community/org-profile.md). Products in order: id, name, line (one line), links ([label, URL], absolute), repo (the repositories entry it lives in, if one), soon (true: not released yet; the organization profile marks it \"coming soon\"). Kits by product line in order, each the entry kition-<kit> (its title, github and description; its short line is the description without \"Kition <Name>: \" and \", for people and AI agents\"). Public products only, no social links.",
     "tagline": "Kition: the open pro suite for AI.",
     "org": "https://github.com/KitionAI",
     "products": [
@@ -11,6 +11,7 @@
       { "id": "cli", "name": "`kition` command line", "line": "Install kits on demand and run them for your agent: `npx @kition/cli`", "links": [["developer.kition.ai", "https://developer.kition.ai"], ["Guide", "https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/cli.md"]] },
       { "id": "one", "name": "Kition One", "soon": true, "line": "A self-hosted team workspace built on Kition's kits, with real-time co-editing; in development", "links": [["one.kition.ai", "https://one.kition.ai"]] },
       { "id": "khp", "name": "Kit Harness Protocol (KHP)", "line": "The open protocol by which an AI agent uses a kit", "links": [["GitHub", "https://github.com/kitharness/kitharness"], ["kitharness.org", "https://kitharness.org"]] },
+      { "id": "base", "name": "Kition Base", "repo": "kition-base", "line": "What Kition's kits are built on: the engine contract, the data model, the protocols and the editor", "links": [["GitHub", "https://github.com/KitionPkg/kition-base"]] },
       { "id": "tessera", "name": "Kition Tessera", "repo": "kition-tessera", "line": "The design system for kits", "links": [["GitHub", "https://github.com/KitionAI/kition-tessera"], ["tessera.kition.ai", "https://tessera.kition.ai"]] },
       { "id": "universe", "name": "Kition Universe", "repo": "kition-universe", "line": "A 3D map of the kits and what they make", "links": [["GitHub", "https://github.com/KitionAI/kition-universe"], ["universe.kition.ai", "https://universe.kition.ai"]] },
       { "id": "resources", "name": "Kition Resources", "repo": "kition-resources", "line": "The open fonts and the recordings of instruments the editors use", "links": [["GitHub", "https://github.com/KitionAI/kition-resources"]] }
@@ -34,7 +35,7 @@
       ["`crates/`", "The engine (Rust), compiled to WebAssembly for the editor"],
       ["`bindings/wasm`", "The engine behind Kition's `KitDocument` contract"],
       ["`bindings/headless`", "The headless kit executable for Kition's agent"],
-      ["`web/`", "The kit's editor (React, on kition-sdk's `@kition/base/editor`)"],
+      ["`web/`", "The kit's editor (React, on kition-base's `@kition/base/editor`)"],
       ["`kit.json`", "The kit manifest (KHP)"],
       ["`tools/xtask`", "The repository's tasks: `cargo xtask ci`, the check every change passes, and the others"]
     ],
@@ -93,7 +94,7 @@
         ["`crates/kition-html-engine`", "The renderer (Blitz and Vello CPU), with JavaScript in Boa"],
         ["`crates/kition-html-kit`", "The shared WASM engine behind Kition's `KitDocument` contract"],
         ["`apps/kition-html`", "The native executable: `render`, `preview`, and the headless KHP server"],
-        ["`web/`", "The kit's editor (on kition-sdk's `@kition/base/editor`)"],
+        ["`web/`", "The kit's editor (on kition-base's `@kition/base/editor`)"],
         ["`conformance/`", "The engine tests' expected values, the bundled fonts, and the KHP conformance fixtures"],
         ["`tools/`", "The WASM checks, the glyph-table generator, and the WebAssembly build scripts"],
         ["`kit.json`", "The kit manifest (KHP)"]
@@ -213,6 +214,31 @@
       "description": "Kition Vector: a vector graphics editor, for people and AI agents",
       "fonts": true
     },
+    "kition-base": {
+      "profile": "project",
+      "title": "Kition Base",
+      "github": "KitionPkg/kition-base",
+      "description": "What Kition's kits are built on: the engine contract, the data model, the protocols and the editor",
+      "hasWeb": true,
+      "uses": ["rust", "wasm32", "wasm-pack", "node", "pnpm"],
+      "scope": [
+        ["`crates/`", "The Rust crates a kit compiles: the `KitDocument` contract, the Kit Data Model, the headless executable, the document store, fonts and media"],
+        ["`packages/`", "The TypeScript libraries of `@kition/base`: the editor, its host packages, the protocol and the data model"],
+        ["`docs/`", "The architecture (`docs/architecture/`), the standards every kit follows (`docs/standards/`), the platform contracts (`docs/platform/`), and the development and quality references"],
+        ["`examples/`", "The grid example kit, the smallest complete one"],
+        ["`schemas/`", "JSON Schemas: the kit manifest, the Kit Process Protocol, the shared types, the kits service"],
+        ["`tools/`", "The checks and generators every kit runs"],
+        ["`templates/`", "The quality, community and kit files that `tools/sync-quality.mjs`, `tools/sync-community.mjs` and `tools/sync-kit.mjs` write into Kition repositories"]
+      ],
+      "build": [
+        "pnpm install --frozen-lockfile",
+        "cargo build -p kition-kit-mock   # host tests launch the mock kit's executable",
+        "cargo test",
+        "pnpm typecheck",
+        "pnpm test"
+      ],
+      "notes": "The workspace links Kition Tessera, so clone [kition-tessera](https://github.com/KitionAI/kition-tessera) beside this repository before `pnpm install`. [docs/development.md](docs/development.md) covers building and packing `@kition/base`."
+    },
     "kition-sdk": {
       "profile": "project",
       "title": "Kition SDK",
@@ -221,15 +247,16 @@
       "hasWeb": true,
       "uses": ["rust", "wasm32", "wasm-pack", "node", "pnpm"],
       "scope": [
-        ["`crates/`", "The Rust crates: the `KitDocument` contract, the Kit Data Model, the headless host, and `kition-kits`"],
-        ["`packages/`", "The npm packages under the `@kition` scope"],
-        ["`docs/`", "The SDK guide (`docs/sdk/`), the platform contracts (`docs/platform/`), and the development and quality references"],
-        ["`examples/`", "The grid example kit, the embed app, scripts, and the agent example"],
-        ["`schemas/`", "JSON Schemas: the kit manifest, the Kit Process Protocol, the kits service, the MCP tools"],
-        ["`tools/`", "The repository's checks and generators, and the container image (`tools/container/`)"],
-        ["`templates/`", "The quality and community files that `tools/sync-quality.mjs` and `tools/sync-community.mjs` write into Kition repositories"]
+        ["`base/`", "[Kition Base](https://github.com/KitionPkg/kition-base), what the kits are built on, as a Git submodule: change it in its own repository"],
+        ["`crates/`", "The Rust crates: the `kition` command line and its gateway, the sync protocol, the license and open tokens"],
+        ["`packages/`", "The npm packages: the libraries of `@kition/sdk` (embeds, scripts, extensions, the sync client) and the launcher of `@kition/cli`"],
+        ["`docs/`", "The SDK guide (`docs/sdk/`), and the development and quality references"],
+        ["`examples/`", "The embed app, the viewer, scripts, and the agent example"],
+        ["`plugins/`", "The kits in Claude Code and in DeepSeek Harness"],
+        ["`tools/`", "The checks, the generators and the release, and the container image (`tools/container/`)"]
       ],
       "build": [
+        "git submodule update --init",
         "pnpm install --frozen-lockfile",
         "cargo build -p kition-kit-mock   # host tests launch the mock kit's executable",
         "cargo test",

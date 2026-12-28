@@ -62,7 +62,7 @@ On a person's machine the same folder is `~/.kition/resources/`.
 1. Decide whether it is one (RS5 to RS7) and take its kind, an existing one where it fits.
 2. Take its group in kition-resources, or add one there with its licence and its `resource.json`.
    Name the group in `resources` of `kit.json`, run
-   `node tools/resources.mjs lock --kit <repo>` in kition-sdk, and name it in `NOTICE`.
+   `node tools/resources.mjs lock --kit <repo>` in kition-base, and name it in `NOTICE`.
 3. Have the engine know what it needs to choose the file without reading it: for a font its
    description (`kition_fontbook::PackagedFont`), for anything else a small table in the code.
 4. Name the files a document needs in `KitDocument::package_resources` or

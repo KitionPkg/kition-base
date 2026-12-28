@@ -1,4 +1,4 @@
-//! # kition-sdk
+//! # kition-base
 //!
 //! The Kition SDK makes an engine editable inside Kition. A kit compiles its engine to
 //! WebAssembly: the engine runs in a Web Worker and renders pixels, and Kition draws the editor

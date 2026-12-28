@@ -8,10 +8,10 @@
 // the kit lists in `commonExempt` (CM2) is reported as exempt.
 //
 //   node tools/check-common.mjs --repo <kit repository> [--module <engine dir>] [--commands <file>] [--json]
-//   node tools/check-common.mjs --published [--kits <dir>]
+//   node tools/check-common.mjs --published --modules <dir> [--kits <dir>]
 //
 // `--published` compares the seven comment commands of the kits kition-sdk registers with their one
-// form (CM-C2a, comment-commands.mjs): the package each module of packages/script/kits names,
+// form (CM-C2a, comment-commands.mjs): the package each module of `--modules` (kition-sdk's packages/script/kits) names,
 // downloaded from npm, or read from <dir>/<kit>-ui/. It fails when a kit that is not on the list of
 // those to be changed differs, and when one that does not is still on it.
 //
@@ -29,7 +29,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-import { download, parseModule, readTarball } from './check-kit-registry.mjs'
+import { download, parseModule, readTarball } from './kit-package-files.mjs'
 import { COMMENT_COMMANDS, COMMENT_TODO, commentVerdict } from './comment-commands.mjs'
 import { PUBLISHED_KITS } from './published-kits.mjs'
 import { agentCatalogue } from './writing-format.mjs'
@@ -763,8 +763,6 @@ function print(report) {
   console.log(`${report.failed} rule(s) fail${report.declared ? '' : ' (not declared: exit 0)'}`)
 }
 
-const MODULES = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'packages', 'script', 'kits')
-
 /** Writes the engine and the kit.json of the editor package `name@version` of `kit` into `to`. */
 async function unpackEngine(kit, { name, version }, to) {
   const from = `package/${kit}-ui/`
@@ -779,13 +777,13 @@ async function unpackEngine(kit, { name, version }, to) {
 
 /**
  * Compares the comment commands of the kits kition-sdk registers with their one form (CM-C2a).
- * Answers `[{ kit, source, status, messages }]`. `kits` is a folder of `<kit>-ui/` packages to read
- * instead of npm.
+ * Answers `[{ kit, source, status, messages }]`. `modules` is the folder of the kits' modules; `kits` one of
+ * `<kit>-ui/` packages to read instead of npm, with no need of the modules.
  */
-export async function checkPublished({ kits, modules = MODULES } = {}) {
+export async function checkPublished({ kits, modules } = {}) {
   const reports = []
   for (const kit of PUBLISHED_KITS) {
-    const { source } = parseModule(fs.readFileSync(path.join(modules, `${kit}.ts`), 'utf8'))
+    const source = modules ? parseModule(fs.readFileSync(path.join(modules, `${kit}.ts`), 'utf8')).source : null
     const unpacked = kits ? null : fs.mkdtempSync(path.join(os.tmpdir(), `kition-${kit}-`))
     const dir = unpacked ?? path.join(path.resolve(kits), `${kit}-ui`)
     try {
@@ -812,8 +810,13 @@ if (invoked) {
     const index = args.indexOf(flag)
     return index >= 0 ? args[index + 1] : undefined
   }
+  const usage = () => {
+    console.error('usage: check-common.mjs --repo <kit repository> [--module <engine dir>] [--commands <file>] [--json]\n       check-common.mjs --published --modules <dir> [--kits <dir>]')
+    process.exit(2)
+  }
   if (args.includes('--published')) {
-    const reports = await checkPublished({ kits: value('--kits') })
+    if (!value('--modules') && !value('--kits')) usage()
+    const reports = await checkPublished({ kits: value('--kits'), modules: value('--modules') && path.resolve(value('--modules')) })
     for (const { source, status, messages } of reports) {
       console.log(`${status.toUpperCase().padEnd(9)} ${source}`)
       for (const message of messages) console.log(`          ${message}`)
@@ -823,10 +826,7 @@ if (invoked) {
     process.exit(count('fail') ? 1 : 0)
   }
   const repo = value('--repo')
-  if (!repo || !fs.existsSync(path.join(repo, 'kit.json'))) {
-    console.error('usage: check-common.mjs --repo <kit repository> [--module <engine dir>] [--commands <file>] [--json]\n       check-common.mjs --published [--kits <dir>]')
-    process.exit(2)
-  }
+  if (!repo || !fs.existsSync(path.join(repo, 'kit.json'))) usage()
   const report = await checkCommon(path.resolve(repo), { module: value('--module'), commands: value('--commands') })
   if (args.includes('--json')) console.log(JSON.stringify(report, null, 2))
   else print(report)

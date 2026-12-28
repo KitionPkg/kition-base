@@ -133,6 +133,14 @@ describe('check-docs', () => {
     expect(found).toContain('private-reference:sdk/leak.md:KitionCI')
     expect(found).toContain('bad-route:gone.md#a')
     expect(found).not.toContain('bad-route:standards/data.md')
+    // A page of another checkout in this one, as kition-sdk has the base's.
+    const other = ids(repo({
+      ...clean,
+      'base/docs/rules.md': '# Rules\n',
+      'docs/routes.json': JSON.stringify({ routes: [{ match: 'x/**', read: ['../base/docs/rules.md#a', '../base/docs/gone.md'], why: 'w' }] }),
+    }))
+    expect(other).toContain('bad-route:../base/docs/gone.md')
+    expect(other).not.toContain('bad-route:../base/docs/rules.md#a')
   })
 
   it('compares with the known list, which only gets shorter', () => {

@@ -9,7 +9,7 @@ import { checkRepository, parseToml } from './check-kit-deps.mjs'
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 const tool = path.join(root, 'tools/check-kit-deps.mjs')
-const SDK = 'https://github.com/KitionAI/kition-sdk'
+const SDK = 'https://github.com/KitionPkg/kition-base'
 const REV = 'a'.repeat(40)
 
 const made = []
@@ -36,7 +36,7 @@ const crate = (deps) => `[package]\nname = "kition-motion-interchange"\n\n${deps
 const findings = (files, kit) => checkRepository(repository(files, kit)).findings
 
 describe('check-kit-deps', () => {
-  it('passes a kit that depends on kition-sdk, on its own crates and on other packages', () => {
+  it('passes a kit that depends on kition-base, on its own crates and on other packages', () => {
     const files = {
       'crates/interchange/Cargo.toml': crate(
         '[dependencies]\nkition-motion-project = { path = "../project" }\nkition-kit = { workspace = true }\nserde = "1"\nkition-document-store = "1"',
@@ -99,7 +99,7 @@ describe('check-kit-deps', () => {
     expect(findings({ 'crates/x/Cargo.toml': text })).toEqual([])
   })
 
-  it('lets no kit into a repository that is no kit (kition-sdk)', () => {
+  it('lets no kit into a repository that is no kit (kition-base)', () => {
     const files = { 'crates/x/Cargo.toml': '[dependencies]\nkition-motion-project = "1"\n' }
     expect(findings(files, null).map((f) => f.kit)).toEqual(['motion'])
   })

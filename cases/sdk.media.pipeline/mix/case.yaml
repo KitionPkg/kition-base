@@ -8,7 +8,6 @@ source: { kind: synthetic, from: Generated tones and solid frames, license: owne
 input: []
 steps:
   - cargo-test: { package: kition-media-assembly, test: assembly }
-  - cargo-test: { package: kition-cli, test: media_native }
 expected:
   - { actual: exit, compare: exit, value: 0 }
 since: "2026-12-13"

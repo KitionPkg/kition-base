@@ -33,7 +33,7 @@ describe('format page', () => {
     expect(page).toContain('### `Deck`')
     expect(page.indexOf('### `Deck`')).toBeLessThan(page.indexOf('### `Slide`'))
     expect(page).toContain('| `slides` | list | `Slide` |  |')
-    expect(page).toContain('| `fill` | [`office.Fill`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officefill) |  |  |  |')
+    expect(page).toContain('| `fill` | [`office.Fill`](https://github.com/KitionPkg/kition-base/blob/main/docs/platform/shared-types.md#officefill) |  |  |  |')
     expect(page).toContain('| `kind` | one of `shape`, `textBox` |  | `"shape"` |  |')
     expect(page).toContain('| `size` | after | number | points |')
     expect(page).toContain('| `bold` | after | **not described** |  |')

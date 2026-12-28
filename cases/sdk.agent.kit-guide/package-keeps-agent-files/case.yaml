@@ -12,7 +12,6 @@ input: []
 steps:
   - exec:
       cmd: [pnpm, exec, vitest, run, tools/kit-npm.test.mjs, -t, agent/guide.md]
-  - cargo-test: { package: kition-cli, test: kits, filter: add_and_pack_keep_the_kits_agent_files_and_mcp_serves_them }
 expected:
   - { actual: exit, compare: exit, value: 0 }
 since: "2026-12-06"

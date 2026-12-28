@@ -16,7 +16,6 @@ on:
       - tools/vocabulary-concepts.json
       - tools/vocabulary-known.json
       - schemas/shared-types.json
-      - packages/script/kits/**
       - published-kits.json
       - .github/workflows/vocabulary.yml
   pull_request:
@@ -25,7 +24,6 @@ on:
       - tools/vocabulary-concepts.json
       - tools/vocabulary-known.json
       - schemas/shared-types.json
-      - packages/script/kits/**
       - published-kits.json
       - .github/workflows/vocabulary.yml
 permissions:
@@ -37,16 +35,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          path: kition-sdk
+          path: kition-base
       - uses: actions/setup-node@v4
         with:
           node-version: '24.22.1'
       # Only the files the tool reads: the stored model (model/schema.json) and the command
       # catalogues a kit keeps beside its engine. A sparse, blobless clone of `main` skips the
       # rest of each kit (test corpora, editors).
-      - name: Check out the kits beside the SDK
+      - name: Check out the kits beside this repository
         run: |
-          for kit in $(node -p "require('./kition-sdk/published-kits.json').join(' ')"); do
+          for kit in $(node -p "require('./kition-base/published-kits.json').join(' ')"); do
             for attempt in 1 2 3; do
               rm -rf "kition-$kit"
               if git clone --quiet --depth 1 --filter=blob:none --sparse --branch main \
@@ -65,12 +63,17 @@ jobs:
             done
             echo "kition-$kit $(git -C "kition-$kit" rev-parse --short HEAD)"
           done
+      # The generated catalogues of the kits that commit none of their own are in kition-sdk.
+      - name: Check out the generated catalogues
+        run: |
+          git clone --quiet --depth 1 --filter=blob:none --sparse --branch main https://github.com/KitionAI/kition-sdk kition-sdk
+          git -C kition-sdk sparse-checkout set --no-cone '/packages/script/kits/*.ts'
       # The tool reads the date of the commit a catalogue was generated from; a commit outside the
       # shallow clone is left undated instead of fetched.
       - name: No new vocabulary finding
         env:
           GIT_NO_LAZY_FETCH: '1'
-        run: node kition-sdk/tools/vocabulary.mjs --root "$GITHUB_WORKSPACE" --check --findings vocabulary-findings.json
+        run: node kition-base/tools/vocabulary.mjs --root "$GITHUB_WORKSPACE" --check --findings vocabulary-findings.json
       - name: Keep the findings
         if: always()
         uses: actions/upload-artifact@v4

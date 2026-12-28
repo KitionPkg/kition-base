@@ -220,6 +220,26 @@ describe('check-steps', () => {
     expect(withGit(() => checkSteps(dir)).findings).toEqual([{ file: 'features.yaml', message: 'feature x.a: path made/out.ts matches no file' }])
   })
 
+  it("reads a submodule's files, whose crates are built from here and tested in their own repository", () => {
+    const inside = Object.fromEntries(Object.entries(crate).map(([file, text]) => [`base/${file}`, text]))
+    const dir = repo({
+      ...inside,
+      'base/tools/check.mjs': '',
+      '.gitmodules': '[submodule "base"]\n\tpath = base\n\turl = https://example.com/base.git\n',
+      'features.yaml': features(feature('x.a', { cases: ['x.a/one'], paths: ['base/tools/check.mjs'] })),
+      'cases/x.a/one/case.yaml': kase('x.a/one', [
+        '{ exec: { cmd: [cargo, build, -p, eng] } }',
+        '{ exec: { cmd: [node, base/tools/check.mjs] } }',
+        '{ cargo-test: { package: eng } }',
+      ]),
+    })
+    const findings = () => checkSteps(dir).findings.map(({ message }) => message)
+    const only = ['cargo test: package eng is not in the workspace']
+    expect(findings()).toEqual(only)
+    for (const at of [path.join(dir, 'base'), dir]) expect(spawnSync(git, ['init', '--quiet', at]).status).toBe(0)
+    expect(withGit(findings)).toEqual(only)
+  })
+
   it('reads no script, no test target and no included source that git ignores', () => {
     const dir = repo({
       ...crate,

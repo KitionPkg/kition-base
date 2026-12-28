@@ -33,8 +33,8 @@ same thing in the same place on the next. Part of the page is generated from the
 ## Generating the page
 
 ```sh
-node <kition-sdk>/tools/format-page.mjs <kit-repository>            # writes docs/format.md
-node <kition-sdk>/tools/format-page.mjs <kit-repository> --check    # exits 1 when it is out of date
+node <kition-base>/tools/format-page.mjs <kit-repository>            # writes docs/format.md
+node <kition-base>/tools/format-page.mjs <kit-repository> --check    # exits 1 when it is out of date
 ```
 
 The tool reads the kit's schema (`model/schema.json` or `crates/kdm/kdm-model/model/schema.json`,

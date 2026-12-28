@@ -2,7 +2,7 @@
 layer: architecture
 summary: The hosts of a kit: who runs the engine, who stores the file and its document data, which services each offers a kit, and which guide covers it.
 read-when: You choose a host for an integration, change one of the SDK's hosts, or need to know which host services a kit can count on where.
-deeper: ../platform/kits/host.md, ../sdk/architecture.md, ../sdk/hosts.md, ../sdk/document-data.md, ../platform/reference/ui-protocol.md, ../platform/reference/kit-process-protocol.md
+deeper: ../platform/kits/host.md, ../platform/reference/ui-protocol.md, ../platform/reference/kit-process-protocol.md
 ---
 
 # The hosts and what each provides
@@ -19,12 +19,12 @@ the [host contract](../platform/kits/host.md).
 
 | Host | Engine | The file | Document data | Services offered to a kit | People | Guide |
 | --- | --- | --- | --- | --- | --- | --- |
-| A page with `@kition/sdk/embed` | WebAssembly in the kit's iframe | the page's `storage`, by file id | `storage.documentData`, `viewState`, `blob` when given | what the page passes and the document's permissions allow: links, `people.*`, `asset.*` and other host services; identity when given | one person per editor | [embed.md](../sdk/embed.md) |
-| URL embed server | WebAssembly in the kit's iframe | the integrator's server, by signed callbacks | the integrator's server, `/files/{file}/data` | the file and document data through the page's providers; identity from the open token; no other host services | one person per URL | [url.md](../sdk/url.md) |
-| `kition gateway` and its page | WebAssembly in the page's iframe; native executables for files no editor has open | the workspace folder | `.kition/data/<fileId>/`; view state in the Kition home | files and grants, lent files, KDM state, view state | one person per editor, and agents | [gateway-page.md](../sdk/gateway-page.md), [cli.md](../sdk/cli.md#the-gateway) |
-| `kition serve` | native executables | the workspace folder | `.kition/data/<fileId>/` (comments part on save) | on the host connection: files by handle (`storage`), history blobs | one program | [hosts.md](../sdk/hosts.md) |
-| `kition mcp` | native executables, or the gateway's when it relays | the workspace folder | `.kition/data/<fileId>/` (comments part on save, drafts) | as `kition serve`; none on the agent connection | one agent per connection | [agent.md](../sdk/agent.md) |
-| A script with `@kition/sdk/script/node` | WebAssembly in Node (`openKitPackage`), or `kition serve` (`openHeadless`) | the script's own bytes, or the workspace folder | none in process | none in process | one script | [script.md](../sdk/script.md) |
+| A page with `@kition/sdk/embed` | WebAssembly in the kit's iframe | the page's `storage`, by file id | `storage.documentData`, `viewState`, `blob` when given | what the page passes and the document's permissions allow: links, `people.*`, `asset.*` and other host services; identity when given | one person per editor | [embed.md](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/embed.md) |
+| URL embed server | WebAssembly in the kit's iframe | the integrator's server, by signed callbacks | the integrator's server, `/files/{file}/data` | the file and document data through the page's providers; identity from the open token; no other host services | one person per URL | [url.md](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/url.md) |
+| `kition gateway` and its page | WebAssembly in the page's iframe; native executables for files no editor has open | the workspace folder | `.kition/data/<fileId>/`; view state in the Kition home | files and grants, lent files, KDM state, view state | one person per editor, and agents | [gateway-page.md](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/gateway-page.md), [cli.md](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/cli.md#the-gateway) |
+| `kition serve` | native executables | the workspace folder | `.kition/data/<fileId>/` (comments part on save) | on the host connection: files by handle (`storage`), history blobs | one program | [hosts.md](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/hosts.md) |
+| `kition mcp` | native executables, or the gateway's when it relays | the workspace folder | `.kition/data/<fileId>/` (comments part on save, drafts) | as `kition serve`; none on the agent connection | one agent per connection | [agent.md](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/agent.md) |
+| A script with `@kition/sdk/script/node` | WebAssembly in Node (`openKitPackage`), or `kition serve` (`openHeadless`) | the script's own bytes, or the workspace folder | none in process | none in process | one script | [script.md](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/script.md) |
 | The development host | WebAssembly in the kit's iframe | an in-memory workspace in the page | in memory, for the page load, when asked | files, links, assets, host actions, identity; some always on, others when a test or query asks | one person; others played by tests | [levels.md](../platform/kits/levels.md), [kit editors](../platform/kits/ui.md) |
 | Kition Desktop | WebAssembly in a Web Worker | the workspace folder | `.kition/data/<fileId>/`, in the SDK's store (`kition-document-store`) | printing and other host actions; no sharing, no version history (as this repository's pages state) | one person | [host-actions.md](../platform/sets/host-actions.md) |
 
@@ -53,10 +53,10 @@ gave (`packages/embed/src/handlers.ts`).
   (before any read, only over data `read` confirms absent; after a read that failed, none);
   with `storage.blob` as well, the KDM state's blobs are kept by hash; with `storage.viewState`,
   the capability `view-state`. Each is absent when the page leaves it out
-  ([document data](../sdk/document-data.md)).
+  ([document data](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/document-data.md)).
 - **Links.** `open-file` when the page gives `storage.resolveLink` and `storage.open`, `open-url`
   when it gives `storage.openUrl`; both only from a person's gesture
-  ([links](../sdk/embed.md#links-web-addresses-and-your-shortcuts)).
+  ([links](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/embed.md#links-web-addresses-and-your-shortcuts)).
 - **Host services.** Each id of `HOST_SERVICES` (`packages/kit-ui-protocol/src/index.ts`) the
   page passes in `services` and the document's permissions allow, offered as `service:<id>`:
   `people.mention`, `people.notify`, `asset.put`, `asset.get`, `file.rename` and the rest.
@@ -90,7 +90,7 @@ fixed set of providers.
   the page's `mount` passes none of them.
 
 The page tells its parent `ready` and `saved` by `postMessage`. One URL is one person on one file
-([url.md](../sdk/url.md)); two people with two URLs on one file meet only as version conflicts.
+([url.md](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/url.md)); two people with two URLs on one file meet only as version conflicts.
 
 ## `kition gateway` and its page
 
@@ -99,7 +99,7 @@ workspace on loopback, behind `kition-http-guard`. Its routes are `kition-kits-h
 (`src/lib.rs`, `src/gateway.rs`); its editor page is `packages/gateway-page`, built into the
 binary. The gateway is the one process that holds the workspace's kits: editors attach to its Kit
 AI bridge, and a `kition mcp` started for the same workspace relays to it
-([agent.md](../sdk/agent.md#editors-attached-to-a-gateway)).
+([agent.md](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/agent.md#editors-attached-to-a-gateway)).
 
 - **The engine.** The page frames the kit's editor package (WebAssembly) for an open file; a call
   on a file no editor has open runs in the gateway's headless kit (the native executable).
@@ -115,7 +115,7 @@ AI bridge, and a `kition mcp` started for the same workspace relays to it
   headless save, a draft's merge) committed since, the `PUT` is refused (`409`, `conflict`) and
   the page turns it into the editor's data conflict, with a notice and Reload of its own for a kit
   that does not list `data-conflict`
-  ([one commit, one version](../sdk/document-data.md#one-commit-one-version)). While another
+  ([one commit, one version](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/document-data.md#one-commit-one-version)). While another
   process holds the lock, states are read, a write answers `409` (`read-only`), and the editor
   warns the person that the data was not kept. No checkpoints are kept.
 - **View state.** `/api/v1/kits/view-state` keeps the person's view state in the gateway's own folder for
@@ -129,7 +129,7 @@ AI bridge, and a `kition mcp` started for the same workspace relays to it
   (`KITION_GATEWAY_HOST_TOKEN`) may run commands on a file as itself: `POST /api/v1/mcp/kits` with
   the launch token, its own token in `Kition-Host-Token`, and `origin: "system"` in
   `Kition-Mcp-Options`. A system write cannot be a draft, a `<prefix>_batch`, or an undo or redo
-  ([a desktop app on the gateway](../sdk/hosts.md#a-desktop-app-on-the-gateway)).
+  ([a desktop app on the gateway](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/hosts.md#a-desktop-app-on-the-gateway)).
 
 ## `kition serve`
 
@@ -145,7 +145,7 @@ Protocol's host side.
   KDM state when none is stored, over the generation its document read when it opened; a part not
   kept comes back in the save's `warnings` (another writer committed since, or another application
   holds the writer lock) and the stored data stays, and a kit without `comment.list` keeps no part
-  ([on a workspace folder](../sdk/document-data.md#on-a-workspace-folder)). Idle reclaim and
+  ([on a workspace folder](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/document-data.md#on-a-workspace-folder)). Idle reclaim and
   shutdown keep it the same way.
   A fresh open builds the KDM state from the file and reconciles the stored part; reopening a file
   the kit holds unchanged, or with unsaved edits, answers the document it has without reconciling
@@ -221,16 +221,16 @@ also read in Desktop's own code.
 - Files are a workspace folder; the file id is the workspace index's
   ([document-data standard](../standards/document-data.md) D17). Document data is the same
   `.kition/data/<fileId>/` layout, written by the SDK's `kition-document-store`, and attachments are in
-  `.kition/objects/` ([KDM](../sdk/kdm.md)). While it holds the store's writer lock, `kition mcp`
+  `.kition/objects/` ([KDM](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/kdm.md)). While it holds the store's writer lock, `kition mcp`
   and `kition serve` do not write the comments part, and their saves say so in `warnings`
-  ([on a workspace folder](../sdk/document-data.md#on-a-workspace-folder)).
+  ([on a workspace folder](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/document-data.md#on-a-workspace-folder)).
 - It serves the host actions: printing to a chosen printer, signing, mail, scanning, conversion
   ([`KitHostActions 1.0`](../platform/sets/host-actions.md)). Its File menu has no sharing and no
   version history ([`KitCommon`](../platform/sets/common.md)).
 - It is for one person ([data model](../platform/data-model.md)); several people on one document
   is [co-editing](../platform/sets/collab.md), not a host on this page.
 - Its loopback endpoint `POST /api/v1/mcp/kits` edits files open in its editors live
-  ([agent.md](../sdk/agent.md)).
+  ([agent.md](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/agent.md)).
 
 ## Why it is built this way
 
@@ -243,7 +243,7 @@ a handler.
 a store of Kition's: the embed asks the page, the URL embed server calls the integrator back, and
 the command-line hosts write the workspace folder. Moving a document between hosts on one
 workspace needs no conversion, because they keep the same parts
-([document data](../sdk/document-data.md)).
+([document data](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/document-data.md)).
 
 **Headless hosts offer less, on purpose.** A headless kit has no person to pick a file, mention
 someone or choose a printer, so `kition serve` and `kition mcp` serve files by handle and little

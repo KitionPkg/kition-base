@@ -3,8 +3,8 @@
 // shot, at device scale 2. A kit's web/scripts/readme-shots.mjs calls takeShots(); README.md here
 // says how, and the rules the pictures follow.
 //
-// Playwright and Vite are not kition-sdk's: they are resolved from the kit's web/ (its
-// node_modules), so the kit's own versions run, and kition-sdk needs nothing installed for it.
+// Playwright and Vite are not kition-base's: they are resolved from the kit's web/ (its
+// node_modules), so the kit's own versions run, and kition-base needs nothing installed for it.
 //
 //   cd web && pnpm install && pnpm engine          # the engine (and fonts) in public/
 //   node scripts/readme-shots.mjs [name ...]       # every shot, or only the named ones
@@ -61,7 +61,7 @@ export function sizeLines(report, limit = MAX_PICTURE_BYTES) {
  * The ES module entry of package `name` as the project at `dir` (a folder with a package.json)
  * has it installed: its exports' "import" (or "node", "default") target for ".", else its module
  * or main field. Only the node_modules folders of `dir` and its parents are searched, not NODE_PATH
- * (a pnpm bin sets it to its own store, which would hand over kition-sdk's packages). Throws when
+ * (a pnpm bin sets it to its own store, which would hand over kition-base's packages). Throws when
  * the package is not installed there.
  */
 export function moduleEntry(dir, name) {

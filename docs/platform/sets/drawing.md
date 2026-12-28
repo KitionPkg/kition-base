@@ -178,7 +178,7 @@ changes nothing.
   objects keep their order among themselves, the new order MUST be what
   `drawing.describe` lists (bottom to top) and what saving writes, and an
   object the kit cannot place in a stack (Word's inline pictures) fails with
-  `unsupported`. kition-sdk's `kition_office_core::arrange` computes the order.
+  `unsupported`. kition-base's `kition_office_core::arrange` computes the order.
 
 - **DR23** (1.4) A `fill` MAY be `{ "gradient": { "stops", "angle", "path"? } }`:
   two to ten stops `{ pos, color }` in order (`pos` 0 to 1 along the
@@ -206,7 +206,7 @@ changes nothing.
   gluing it to the sites named or else to the nearest pair. `drawing.reconnect`
   glues one end of a connector to another site, or frees it; dragging an end
   with the pointer SHOULD snap to a site in reach and run it on release, one
-  undo step. kition-sdk's `kition_office_core::connect` computes sites and frames
+  undo step. kition-base's `kition_office_core::connect` computes sites and frames
   (`EndDrag` for the drag).
 
 - **DR22** (1.4) `drawing.group` MUST make one object of kind `group` whose
@@ -333,7 +333,7 @@ shorter layer. A member the description does not name is refused.
   `fixedValue`, `percentage`, `standardDeviation`, `standardError`, both ways
   on its values; a `percentage` is a ratio, 0.05 for 5%). `seriesFormat` sets
   them (the whole description) and `null` removes them; a pie, doughnut or
-  radar series refuses them as `unsupported`. kition-sdk's
+  radar series refuses them as `unsupported`. kition-base's
   `kition_office_core::chart::trend` fits the curves and measures the bars, so
   every kit draws the same ones; standard deviation bars stand around the
   series' mean, as Office draws them.
