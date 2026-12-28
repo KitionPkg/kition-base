@@ -1,6 +1,6 @@
 ## Platform rules
 
-This kit follows the standards of the [Kition SDK](https://github.com/KitionPkg/kition-base), which
+This kit follows the standards of [Kition Base](https://github.com/KitionPkg/kition-base), which
 bind all 16 kits. Each rule has an id and names the check that enforces it; read the one page your
 change needs, not all of them.
 
