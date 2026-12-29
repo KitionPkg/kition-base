@@ -476,6 +476,12 @@ describe('host shortcuts on a keyboard', () => {
     // A key that is no letter stays the sign it types.
     expect(matchesShortcut('Cmd+,', press(',', 'Comma'), true)).toBe(true)
     expect(matchesShortcut('Cmd+.', press(',', 'Comma'), true)).toBe(false)
+    // French: the comma is where a US keyboard has M, and M where it has the semicolon.
+    expect(matchesShortcut('Cmd+,', press(',', 'KeyM'), true)).toBe(true)
+    expect(matchesShortcut('Cmd+M', press(',', 'KeyM'), true)).toBe(false)
+    expect(matchesShortcut('Cmd+M', press('m', 'Semicolon'), true)).toBe(true)
+    // Option types a sign in the letter's place, also a plain one (`@` where a German keyboard has L).
+    expect(matchesShortcut('Cmd+Alt+L', press('@', 'KeyL', { altKey: true }), true)).toBe(true)
     expect([typedLetter(press('Z', 'KeyW')), typedLetter(press('ц', 'KeyW')), typedLetter(press('5', 'Digit5')), typedLetter({ key: 'Tab' })]).toEqual(['z', 'w', null, null])
   })
 })

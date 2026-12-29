@@ -4,7 +4,7 @@ feature: sdk.ui.host-services
 intent: >-
   A host's Cmd+W, Cmd+N and other letter shortcuts work inside a kit on a keyboard whose layout
   types no Latin letters (Russian): the key's place says the letter. On a layout that moves the
-  letters (French) the letter the key types counts.
+  letters (French) the letter the key types counts, and Cmd+, works where the comma has the place of M.
 layer: gate
 source:
   kind: issue

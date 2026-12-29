@@ -588,9 +588,10 @@ kit answered.
 `{ "key", "code", "meta", "ctrl", "shift", "alt" }`: a key press inside the
 kit that is one of the host's `shortcuts`. The kit MUST NOT act on it itself
 and MUST forward it, because keys pressed in the frame never reach the host. The
-letter of a shortcut is the one the key types; on a layout that types no Latin
-letter there it is the key's letter on a US keyboard (`code`). A host matches the
-keys it hears itself the same way (`typedLetter`, `matchesShortcut`).
+letter of a shortcut is the one the key types; a key that types neither a Latin
+letter nor, without Alt, an ASCII sign is its letter on a US keyboard (`code`). A
+host matches the keys it hears itself the same way (`typedLetter`,
+`matchesShortcut`).
 
 ## 4. Theme and locale
 

@@ -16,8 +16,9 @@ by revision; the commit a version was built from has the tag `v<version>`.
   that a kit with undo labels of its own follows the steps a batch of live editing makes one or
   parts.
 - The host's letter shortcuts follow the keyboard layout inside a kit: `matchesShortcut` takes the
-  letter the key types, else the key's place. `@kition/kit-ui-protocol` exports the rule as
-  `typedLetter`.
+  letter the key types, else, unless the key types an ASCII sign without Alt, the letter of its
+  place on a US keyboard, and any other key by the sign it types. `@kition/kit-ui-protocol` exports
+  the rule as `typedLetter`.
 - `KdmState::take_back_to` in live editing also takes the version read before the first change
   that waits for the server.
 - An agent's edit or delete of a comment with a `basis` is refused when another connection changed
