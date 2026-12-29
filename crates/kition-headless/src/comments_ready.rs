@@ -203,6 +203,22 @@ impl<D: KitDocument + Send + 'static> CommentKit for Opened<'_, D> {
         }
     }
 
+    fn describe(&mut self) -> Result<Option<Value>, String> {
+        match self.kit.model("model.describe", json!({ "documentId": self.id })) {
+            Ok(described) => Ok(Some(described)),
+            Err(error) if error.code == RpcError::METHOD_NOT_FOUND => Ok(None),
+            Err(error) => Err(said(&error)),
+        }
+    }
+
+    fn batch(&mut self, ops: Value) -> Result<Value, CommentRefusal> {
+        let request = json!({ "documentId": self.id, "ops": ops, "origin": { "kind": "agent", "principal": "person:local" } });
+        self.kit.model("model.batch", request).map_err(|error| {
+            let code = error.data.as_ref().and_then(|data| data["model"]["code"].as_str()).unwrap_or("failed").to_owned();
+            CommentRefusal { code, words: said(&error) }
+        })
+    }
+
     fn state(&mut self) -> Result<Value, String> {
         let info = self.kit.document(&self.id).map_err(|error| said(&error))?;
         let doc = self.document()?;

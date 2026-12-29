@@ -46,6 +46,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
+use kition_kdm::comment;
 use serde_json::{Map, Value, json};
 
 use super::context::Acts;
@@ -2875,6 +2876,21 @@ impl From<()> for ContractError {
     }
 }
 
+/// What of a document's comments the raw operation `op` writes, on an object of the type `ty` (a new
+/// one, for `create`), as its refusal names it. `None`: no comment, and no list of them.
+fn comments_written(name: &str, ty: &str, def: &Value, op: &Value) -> Option<String> {
+    if comment::is_comment_type(ty) {
+        return Some(if name == "create" {
+            format!("no new `{ty}` is made here")
+        } else {
+            format!("`{}` is a `{ty}`", id_text(&op["target"]).unwrap_or_default())
+        });
+    }
+    let field = op["field"].as_str()?;
+    def["fields"][field]["of"].as_str().filter(|of| comment::is_comment_type(of))?;
+    Some(format!("`{ty}.{field}` holds comments"))
+}
+
 /// Resolve the kit's declared premise contract without writing to the source document.
 pub(crate) async fn batch_contract(kits: &KitManager, view: Reader<'_>, ops: &[Value]) -> Result<Vec<Value>, ContractError> {
     let described = view.described(kits).await.ok_or(())?;
@@ -2986,6 +3002,12 @@ pub(crate) async fn batch_contract(kits: &KitManager, view: Reader<'_>, ops: &[V
         }
         let mut def = &described["types"][&ty];
         if def["readOnly"] == true || mapped_op["field"].as_str().is_some_and(|field| def["fields"][field]["readOnly"] == true) {
+            // Comments: said at once. That another changed one is no reason to read it and try again.
+            if let Some(what) = comments_written(name, &ty, def, &mapped_op) {
+                let error =
+                    super::KitToolError::new(super::ErrorCode::Batch(kition_kdm::batch::BatchErrorCode::ReadOnly), comment::batch_refusal(&what));
+                return Err(ContractError::Invalid(error.at(Some(index))));
+            }
             guarded.push(op.clone());
             continue;
         }

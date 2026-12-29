@@ -157,6 +157,32 @@ async fn shared_comment_batches_match_commands_and_refuse_deleted_reply_targets(
     }
 }
 
+/// A raw operation on comments is refused as read-only before anything runs and whoever wrote them
+/// since: without a `basis`, after a command in the same batch, and for a new thread. The refusal names
+/// the operation and the comment commands, and a batch of those runs.
+#[tokio::test]
+async fn shared_comment_writes_are_the_comment_commands_in_a_batch_too() {
+    let env = "KITION_KIT_MOCK_ORDER=list KITION_KIT_MOCK_COMMENTS=1 KITION_KIT_MOCK_BATCH=commands";
+    let f = Fixture::new("commentbatches", env, "new").expect("build mock");
+    let resolve = json!({"op":"command","id":"comment.resolve","params":{"target":"held"}});
+    let author = json!({"op":"set","target":"held-comment","field":"author","value":"bob"});
+    let thread = json!({"op":"create","type":"CommentThread","fields":{"anchor":{"ids":["root-comments"]}}});
+    let moved = json!({"op":"list.move","target":"held","field":"comments","from":0,"to":1});
+    let before = f.read();
+    for (ops, index) in
+        [(json!([author]), 0), (json!([thread]), 0), (json!([moved]), 0), (json!([resolve, author]), 1), (json!([resolve, thread]), 1)]
+    {
+        let error = f.refused(ME, "batch", json!({"ops":ops})).await;
+        assert_eq!((&error["error"]["code"], &error["error"]["index"]), (&json!("read-only"), &json!(index)), "{ops}: {error}");
+        let message = error["error"]["message"].as_str().unwrap_or_default();
+        assert!(message.contains("`comment.edit`") && message.contains("check who may change them"), "{ops}: {error}");
+        assert_eq!(f.read(), before, "{ops}");
+    }
+    f.ok(ME, "batch", json!({"ops":[resolve]})).await;
+    assert_ne!(f.read(), before);
+    f.shutdown().await;
+}
+
 /// Runs one comment write as `agent`; the id it answers.
 async fn act(f: &Fixture, agent: &str, command: &str, params: Value) -> String {
     let basis = f.revision(agent).await;

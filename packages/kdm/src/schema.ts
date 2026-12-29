@@ -1,5 +1,6 @@
 import { isAssetRef } from './asset'
 import { compareKeys, setKey } from './canonical'
+import { isCommentType } from './comment'
 import { errors } from './errors'
 import { toJson, type JsonValue } from './value'
 
@@ -1130,7 +1131,26 @@ export function parseSchema(input: string | object): Schema {
   }
   const schema = readSchema(raw)
   checkSchema(schema)
+  keepComments(schema)
   return schema
+}
+
+/**
+ * Makes the comment types read-only for the object model, and every list of them in another type
+ * (rule OM8), as the Rust `Schema::parse`: a kit's schema says the same or nothing.
+ */
+function keepComments(schema: Schema): void {
+  for (const [ty, def] of Object.entries(schema.types)) {
+    if (isCommentType(ty)) {
+      def.readOnly = true
+      delete def.readOnlyWhen
+      delete def.batchOps
+      continue
+    }
+    for (const field of Object.values(def.fields)) {
+      if (field.of !== undefined && isCommentType(field.of) && (isContainer(field.kind) || field.owns)) field.readOnly = true
+    }
+  }
 }
 
 export function typeDef(schema: Schema, ty: string): TypeDef {

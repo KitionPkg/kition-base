@@ -11,12 +11,25 @@ use crate::snapshot::Snapshot;
 /// changed field set (`text.set` for a text field), each move a `list.move` in its list or a
 /// `list.remove` and `list.insert` into another, each created object created where it was put
 /// (with the values the object model writes), each deleted object deleted. A value shown as an
-/// excerpt (a text longer than a change set shows) cannot be replayed.
+/// excerpt (a text longer than a change set shows) cannot be replayed, nor can a comment: a batch
+/// writes none, and a change set names no comment command.
 pub fn ops_for(changes: &Value, snapshot: &Snapshot) -> Result<Vec<Value>, String> {
     replay_for(changes, snapshot).map(|(ops, _)| ops)
 }
 
+/// The first comment or thread of comments among `changes`.
+fn comment_changed(changes: &Value, snapshot: &Snapshot) -> Option<String> {
+    ["created", "changed", "moved", "deleted"].into_iter().flat_map(|which| list(changes, which)).find_map(|change| {
+        let id = change["id"].as_str().unwrap_or_default();
+        let ty = change["type"].as_str().or_else(|| snapshot.type_of(id))?;
+        kition_kdm::comment::is_comment_type(ty).then(|| id.to_owned())
+    })
+}
+
 pub(crate) fn replay_for(changes: &Value, snapshot: &Snapshot) -> Result<(Vec<Value>, crate::replay::Bindings), String> {
+    if let Some(id) = comment_changed(changes, snapshot) {
+        return Err(format!("`{id}` is a comment: a batch only reads comments, and a change set does not say which comment command wrote it"));
+    }
     if let Some(primary) = crate::structural::primary(changes, snapshot) {
         return replay_for(&primary, snapshot);
     }

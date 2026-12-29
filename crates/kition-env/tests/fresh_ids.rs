@@ -28,6 +28,29 @@ async fn replayed_forward_moves_reach_the_end_gap() {
     assert_eq!(ops[0]["to"], 3);
 }
 
+/// A receipt of what comment commands did is no batch: comments are read-only there. The replay says
+/// so for each of its lists, and makes no operation.
+#[tokio::test]
+async fn a_receipt_of_comments_is_not_replayed_as_a_batch() {
+    let name = "envcommentreplay";
+    let file = format!("pages.{name}");
+    let f = Fixture::with_env(name, "KITION_KIT_MOCK_ORDER=list KITION_KIT_MOCK_COMMENTS=1", &[(&file, "new")]).expect("build mock");
+    let snapshot = kition_env::read_snapshot(&f.kit, &file, b"new").await.unwrap();
+    let at = json!({"parent":"held","field":"comments","index":0});
+    for (which, change) in [
+        ("created", json!({"id":"answer","type":"Comment","at":at,"values":{"author":"agent","body":"Reply"}})),
+        ("changed", json!({"id":"held","type":"CommentThread","edits":[{"field":"resolved","before":false,"after":true}]})),
+        ("changed", json!({"id":"held-comment","type":"Comment","edits":[{"field":"body","before":"Question","after":"Edited"}]})),
+        ("moved", json!({"id":"held-comment","type":"Comment","from":at,"to":{"parent":"other","field":"comments","index":0}})),
+        ("deleted", json!({"id":"held","type":"CommentThread"})),
+    ] {
+        let mut receipt = json!({"created":[],"changed":[],"moved":[],"deleted":[]});
+        receipt[which] = json!([change]);
+        let refused = kition_env::ops_for(&receipt, &snapshot).expect_err(&format!("{receipt}"));
+        assert!(refused.contains("is a comment") && refused.contains("comment command"), "{which}: {refused}");
+    }
+}
+
 #[tokio::test]
 async fn generated_moves_never_resample_an_adjacent_noop() {
     let start = json!({"items":[{"id":"A","name":"Alpha"},{"id":"B","name":"Beta"},{"id":"C","name":"Gamma"}],"other":[]}).to_string();

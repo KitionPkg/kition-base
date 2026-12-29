@@ -171,10 +171,15 @@ the same fixtures; `@kition/sdk/script` is the scripting library over them
   `model.batch` lists both in `capabilities.features` of `kit.initialize`, and
   its manifest lists them in `headless.features` (manifest rule K9, [manifest](../kits/manifest.md)).
   `kition-kit-server` adds them for every backend that serves `model.*`.
-- **OM8** Read-only content: content a kit keeps verbatim but does not model
+- **OM8** Read-only content: what the object model reads but never writes. It
+  is of two kinds. One is content a kit keeps verbatim but does not model
   (a shape it only preserves, a package part it keeps byte for byte, kept
-  OLE or VML) is marked in the KDM schema, and the object model reads it but
-  never writes it. A field takes `"readOnly": true`; a type takes
+  OLE or VML), marked in the KDM schema. The other is what only its own
+  commands write: comments, whose commands check who may change what
+  ([`KitCommon`](common.md) CM-C12). The types `CommentThread` and `Comment`
+  and every list of them (a document's list of its threads) are read-only in
+  every kit, marked or not; the refusal names the comment commands, and a
+  batch runs them as `command` operations. A field takes `"readOnly": true`; a type takes
   `"readOnly": true` (every object of it) or `"readOnlyWhen": { "field",
   "values" }` (the objects whose enum `field` holds one of `values`; `field`
   is an enum field of the type, `values` some of its values, and the two
@@ -186,8 +191,9 @@ the same fixtures; `@kition/sdk/script` is the scripting library over them
   `delete` an object from the list of a read-only object or field. The check
   comes before the operation's own arguments. Placing a read-only object in a
   writable list or tree (`list.insert`, `list.move`, `list.remove`,
-  `tree.*` on the writable owner) is allowed, and so are writes to a writable
-  object held by a read-only one. Loads answer read-only content as any
+  `tree.*` on the writable owner) is allowed, but for comments, whose lists
+  are read-only too, and so are writes to a writable object held by a
+  read-only one. Loads answer read-only content as any
   other. Commands still go through the kit, and the kit's own transactions
   (import, its commands) write it. The marks change nothing in
   the stored document: adding or removing them needs no new schema version

@@ -325,7 +325,10 @@ and reads `time` in seconds, as every time.
   `setCommentRole` when the document opens; `edit` by default, as for a
   headless session, which the host opens only for one who may edit). A
   refusal for someone else's comment is `invalid-params: … only its author …`,
-  and every write of one who may only view is `read-only`. The editor's
+  and every write of one who may only view is `read-only`. A `model.batch`
+  writes no comment itself: both comment types are read-only there
+  ([`KitObjectModel`](object-model.md) OM8), and a batch runs the comment
+  commands as its `command` operations, with their rule. The editor's
   panel shows only what the rule allows (Edit on their own comments, Delete
   on any for `edit`, on their own for `comment`). An agent's role is bounded
   by the role of the person it acts for: it never may do more. A host may
@@ -748,8 +751,8 @@ for an `anchor`, a time in ticks): that is between the two, and no agent's call 
 `kition_kit::comments` is the one implementation of the seven: a kit gives its anchor (`Anchors`:
 the anchor parameter's schema, its notation, and the check of an anchor against the document) and
 lists `commands(&anchors)` in its catalogue. `kition_kit::testing::check_comments` is their
-contract as a test: each answer, the refusals, the rights of CM-C12, a save and an open, an undo, a
-thread whose place is gone; and after every refusal that the document is as it was. A kit runs it as
+contract as a test: each answer, the refusals, the rights of CM-C12, a batch that writes comments
+past them, a save and an open, an undo, a thread whose place is gone; and after every refusal that the document is as it was. A kit runs it as
 its agent (`kition_headless::comments_ready::check`), whether it has the one implementation or not,
 and gives it what only the kit knows: two places as an agent writes and reads them, how a person
 selects them, and the commands that delete one of them. A page, a row or a cell that is deleted takes

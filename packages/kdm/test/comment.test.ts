@@ -42,6 +42,32 @@ describe('comments', () => {
     expect(undescribed(schema())).toEqual(['CommentThread.anchor'])
   })
 
+  it('takes comments and lists of them as read-only for a batch, whatever the schema declares (OM8)', () => {
+    const own = { batchOps: { '*': { direct: true } } }
+    const { readOnly: _thread, ...thread } = COMMENT_THREAD_TYPE_DEF as Record<string, unknown>
+    const { readOnly: _comment, ...comment } = COMMENT_TYPE_DEF as Record<string, unknown>
+    for (const declared of [own, {}]) {
+      const { types } = parseSchema({
+        kdm: 1,
+        kit: 'kit.test',
+        schemaVersion: 1,
+        root: 'Doc',
+        types: {
+          Doc: { fields: { threads: { kind: 'list', of: 'CommentThread' }, first: { kind: 'ref', of: 'CommentThread', optional: true } }, ...own },
+          CommentThread: { ...thread, ...declared },
+          Comment: { ...comment, ...declared },
+        },
+      })
+      for (const type of [types.CommentThread, types.Comment]) {
+        expect(type.readOnly).toBe(true)
+        expect(type.batchOps).toBeUndefined()
+      }
+      expect(types.Doc.fields.threads.readOnly).toBe(true)
+      expect(types.Doc.fields.first.readOnly).toBeUndefined()
+      expect(types.Doc.batchOps).toEqual(own.batchOps)
+    }
+  })
+
   it('reads threads oldest first, with their live comments in order', () => {
     const anchor = { ids: ['root'], field: 'body', range: { start: 2, end: 5 }, quote: 'llo', page: 'p1', label: 'Page 1' }
     const doc = KdmState.load(

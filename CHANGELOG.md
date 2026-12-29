@@ -21,6 +21,10 @@ by revision; the commit a version was built from has the tag `v<version>`.
   the rule as `typedLetter`.
 - `KdmState::take_back_to` in live editing also takes the version read before the first change
   that waits for the server.
+- Comments are read-only in `model.batch` in every kit: both comment types and every list of them,
+  whatever a kit's schema declares (`COMMENT_THREAD_TYPE_JSON` and `COMMENT_TYPE_JSON` say
+  `readOnly`). A batch runs the comment commands, which check who may change what, and the refusal
+  names them. `check_comments` checks it (`CommentKit::describe` and `batch`).
 - An agent's edit or delete of a comment with a `basis` is refused when another connection changed
   whom the comment mentions since, in a kit whose comment ids name objects of the shared type
   `Comment` with `mentions`.
