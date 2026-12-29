@@ -2991,8 +2991,8 @@ features:
     dimension: [ai]
     priority: P1
     status: has
-    paths: [crates/kition-kits/src/tools.rs, crates/kition-kits/src/tools/model.rs, crates/kition-kits/src/mcp.rs]
-    cases: [regressions/issue-unified-tool-texts]
+    paths: [crates/kition-kits/src/tools.rs, crates/kition-kits/src/tools/model.rs, crates/kition-kits/src/mcp.rs, crates/kition-kits/tests/unified_run_context.rs]
+    cases: [regressions/issue-unified-tool-texts, regressions/issue-unified-tool-arguments]
     since: "2026-12-28"
   - id: sdk.agent.late-launch
     title: A kit that did not start in time ends the call, which says so and that it can be made again, instead of going on without what it reads first

@@ -1,0 +1,18 @@
+format: 1
+id: regressions/issue-unified-tool-arguments
+feature: sdk.agent.unified-tools
+intent: >-
+  A unified tool (`--unified`) takes what any of the server's kits takes, whichever kit comes first, and an
+  argument that not every kit takes says which do. The arguments were the first kit's alone: where that kit
+  takes no run context, a step's `on` was in no tool's schema for any file. A call goes to the kit of the
+  file, which runs it, or refuses what it does not take, before anything runs.
+layer: gate
+source: { kind: issue, from: review of Kition Desktop before a release, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-kits, filter: a_unified_tool_takes_what_every_kits_own_tool_takes }
+  - cargo-test: { package: kition-kits, filter: a_union_takes_both_ways_to_give_a_value_and_says_which_kit_each_is_for }
+  - cargo-test: { package: kition-kits, test: unified_run_context }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2026-12-29"

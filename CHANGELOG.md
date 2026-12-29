@@ -20,6 +20,8 @@ by revision; the commit a version was built from has the tag `v<version>`.
   the check of `@kition/base` does not use.
 - A host names the files no agent may have opened, with the reason (`KitManager::with_refused_files`), such as one
   that a person has to open first: every kit tool refuses one before a kit's program or an editor is asked.
+- A unified tool (`--unified`) takes what any of the server's kits takes, whichever kit comes first, and says of an
+  argument that not every kit takes which do.
 
 ## 0.2.2026122821
 
