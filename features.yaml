@@ -3058,7 +3058,7 @@ features:
     priority: P1
     status: partial
     paths: [crates/kition-kit/src/comments.rs, crates/kition-kdm/src/comment.rs, crates/kition-kit/src/testing/comments.rs, crates/kition-headless/src/comments_ready.rs, crates/kition-kit-mock/src/comments/shared.rs, docs/platform/sets/common.md, tools/check-common.mjs]
-    cases: [sdk.kit.comments/one-way, sdk.kit.comments/contract, regressions/issue-comment-navigation, regressions/issue-undo-of-a-comment-took-the-replies, regressions/issue-deleting-a-thread-with-an-unread-reply, regressions/issue-reply-lost-with-the-last-comment]
+    cases: [sdk.kit.comments/one-way, sdk.kit.comments/contract, regressions/issue-comment-navigation, regressions/issue-undo-of-a-comment-took-the-replies, regressions/issue-deleting-a-thread-with-an-unread-reply, regressions/issue-reply-lost-with-the-last-comment, regressions/issue-comment-mentions-changed-since]
     since: "2026-12-11"
   - id: sdk.kit.comment-quote
     title: "Experimental: comment.add and comment.move take an anchor named by its quoted text, resolved once in the SDK to the anchor a selection makes, refusing an ambiguous or missing quote with the candidates"

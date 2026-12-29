@@ -724,6 +724,9 @@ for a person) in every kit with comments. Design and Music have none yet (`COMME
   The words do not go into the thread that is there: its author has not been asked.
 - `comment.delete` with a comment's id deletes that comment alone, the thread's first one too: the
   other comments stay. A thread goes with its last comment, or whole by its own id.
+- Where a comment's id names an object of the shared type `Comment` with `mentions`, an agent's edit or
+  delete of it with a `basis` rests on its words and on whom it mentions: it is refused as a conflict
+  when another connection changed them since.
 - `comment.list`'s `resolved` keeps the threads that are resolved (`true`) or open (`false`), and
   `author` those with a comment by that principal. The filter by place is of the kit's own kind of
   place: `page`, `sequence`, `comp`, `space`.

@@ -5,6 +5,9 @@ by revision; the commit a version was built from has the tag `v<version>`.
 
 ## Unreleased
 
+- An agent's edit or delete of a comment with a `basis` is refused when another connection changed
+  whom the comment mentions since, in a kit whose comment ids name objects of the shared type
+  `Comment` with `mentions`.
 - A document that took in its file or its stored comments beside changes of its own has nothing
   unsaved once those are undone and no save is under way, where what it took in can be written on
   what the file held (`SavedState::took_in_beside`, `took_in_comments`).

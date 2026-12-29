@@ -1576,6 +1576,20 @@ fn held_ids(value: &Value) -> Vec<String> {
     }
 }
 
+/// Adds whom a comment mentions to what its edit or its delete holds, beside its words, which Kition states of its
+/// `id` alone (`kition_kit::comments::premise`): only the document's schema tells whether the shared type `Comment`
+/// keeps that. An object of another type that a kit names by a comment's id has no field of that name to hold.
+fn hold_mentions(described: &Described, command: &str, declared: &mut BTreeMap<String, Need>) {
+    if !matches!(command, "comment.edit" | "comment.delete") || described.field("Comment", "mentions").is_none() {
+        return;
+    }
+    for (_, need) in declared.iter_mut().filter(|(id, _)| id.starts_with("comment:")) {
+        if let Some(fields) = need.fields.as_mut().filter(|fields| fields.contains("body")) {
+            fields.insert("mentions".to_owned());
+        }
+    }
+}
+
 /// The ids each field [`follow`] read names (`None`: it cannot be read), and how many more fields it
 /// may read.
 struct Followed {
@@ -4196,6 +4210,7 @@ async fn conflicts_at(
                 add_need(&mut declared, id, Need::of_premise(premise));
             }
         }
+        hold_mentions(&described, &step.ask.command, &mut declared);
         ids.extend(declared);
         for (id, need) in ids {
             add_need(&mut targets, id, need);

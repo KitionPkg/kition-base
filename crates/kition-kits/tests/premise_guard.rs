@@ -157,17 +157,66 @@ async fn shared_comment_batches_match_commands_and_refuse_deleted_reply_targets(
     }
 }
 
+/// Runs one comment write as `agent`; the id it answers.
+async fn act(f: &Fixture, agent: &str, command: &str, params: Value) -> String {
+    let basis = f.revision(agent).await;
+    let answer = f.ok(agent, "run", json!({"basis":basis,"steps":[{"command":command,"params":params}]})).await;
+    answer["completed"][0]["result"]["id"].as_str().unwrap_or_default().to_owned()
+}
+
+/// The id of the first comment of `thread`, as `comment.list` gives it.
+async fn first_comment(f: &Fixture, thread: &str) -> String {
+    let view = f.native.open(kition_kits::Caller::Agent, &f.path()).await.unwrap();
+    let listed = f.native.execute(kition_kits::Caller::User, view.kit_id, &view.document_id, "comment.list", Default::default()).await.unwrap();
+    let listed = listed.result.unwrap_or_default();
+    let threads = listed["threads"].as_array().unwrap_or_else(|| panic!("{listed}"));
+    let found = threads.iter().find(|listed| listed["id"] == thread).unwrap_or_else(|| panic!("no {thread}: {listed}"));
+    found["comments"][0]["id"].as_str().unwrap().to_owned()
+}
+
+/// Whom a comment mentions is part of what its delete takes away and its edit writes over, in a kit that keeps that in
+/// the shared type.
+#[tokio::test]
+async fn a_comments_mentions_are_held_by_its_delete() {
+    let env = "KITION_KIT_MOCK_ORDER=list KITION_KIT_MOCK_COMMENTS=shared KITION_KIT_MOCK_COMMENT_MENTIONS=1";
+    for changed in [false, true] {
+        let f = Fixture::new("commentmentions", env, "").expect("build mock");
+        let mention = |person: &str| json!([{"person":person,"name":"Bo","start":0,"length":3}]);
+        let added = json!({"anchor":{"ids":["circle"]},"body":"@Bo right?","mentions":mention("u_7")});
+        let thread = act(&f, OTHER, "comment.add", added).await;
+        let comment = first_comment(&f, &thread).await;
+        let basis = f.revision(ME).await;
+        if changed {
+            act(&f, OTHER, "comment.edit", json!({"id":comment,"body":"@Bo right?","mentions":mention("u_8")})).await;
+        }
+        let before = f.read();
+        if changed {
+            let edit = json!({"command":"comment.edit","params":{"id":comment,"body":"@Bo wrong?"}});
+            let refused = f.refused(ME, "run", json!({"basis":basis,"steps":[edit]})).await;
+            assert_conflict(&refused);
+            assert_eq!(conflict(&refused, &comment)["reason"], "changed", "{refused}");
+            assert_eq!(f.read(), before, "nothing is edited");
+        }
+        let result = f.call(ME, "run", json!({"basis":basis,"steps":[{"command":"comment.delete","params":{"id":comment}}]})).await;
+        if changed {
+            let refused = result.expect_err("a comment that asks another person now must refuse its delete");
+            assert_conflict(&refused);
+            assert_eq!(conflict(&refused, &comment)["reason"], "changed", "{refused}");
+            assert_eq!(f.read(), before, "nothing is deleted");
+        } else {
+            assert!(result.is_ok(), "{result:?}");
+            assert_ne!(f.read(), before, "the comment is gone");
+        }
+        f.shutdown().await;
+    }
+}
+
 /// `comment.delete` of a whole thread takes every comment in it, so it holds them: one written or
 /// changed since the agent read the thread refuses it, and nothing is deleted. What happens in
 /// another thread does not. The premise is the one Kition states for every kit
 /// (`kition_kit::comments::premise`).
 #[tokio::test]
 async fn deleting_a_thread_holds_the_comments_in_it() {
-    async fn act(f: &Fixture, agent: &str, command: &str, params: Value) -> String {
-        let basis = f.revision(agent).await;
-        let answer = f.ok(agent, "run", json!({"basis":basis,"steps":[{"command":command,"params":params}]})).await;
-        answer["completed"][0]["result"]["id"].as_str().unwrap_or_default().to_owned()
-    }
     for change in ["none", "reply", "edit", "unrelated"] {
         let f = Fixture::new("commentthreads", "KITION_KIT_MOCK_ORDER=list KITION_KIT_MOCK_COMMENTS=shared", "").expect("build mock");
         let held = act(&f, ME, "comment.add", json!({"anchor":{"ids":["circle"]},"body":"Why a circle?"})).await;
