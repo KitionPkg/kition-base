@@ -2973,7 +2973,11 @@ pub(crate) async fn batch_contract(kits: &KitManager, view: Reader<'_>, ops: &[V
                     Err(ContractError::Missing)
                 };
                 let _ = view.context(kits, "plan", Map::from_iter([("action".into(), json!("end")), ("token".into(), json!(token))])).await;
-                guarded.extend(result?);
+                // The operation was looked at alone: its refusal names its place in the batch.
+                guarded.extend(result.map_err(|refused| match refused {
+                    ContractError::Invalid(error) => ContractError::Invalid(error.at(Some(index))),
+                    ContractError::Missing => ContractError::Missing,
+                })?);
                 continue;
             }
             guarded.push(op.clone());

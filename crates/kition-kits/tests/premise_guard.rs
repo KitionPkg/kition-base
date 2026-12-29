@@ -184,6 +184,22 @@ async fn shared_comment_writes_are_the_comment_commands_in_a_batch_too() {
     f.shutdown().await;
 }
 
+/// A later operation on a thread the batch made itself, by its name, is refused at its own place.
+#[tokio::test]
+async fn shared_comment_writes_through_a_name_are_refused_at_their_own_place() {
+    let env = "KITION_KIT_MOCK_ORDER=list KITION_KIT_MOCK_COMMENTS=shared KITION_KIT_MOCK_BATCH=commands";
+    let f = Fixture::new("commentnames", env, "").expect("build mock");
+    let add = json!({"op":"command","id":"comment.add","ref":"$t","params":{"anchor":{"ids":["circle"]},"body":"Why?"}});
+    let resolved = json!({"op":"set","target":"$t","field":"resolved","value":true});
+    let before = f.read();
+    for (ops, index) in [(json!([add, resolved]), 1), (json!([add, {"op":"command","id":"shape.delete","params":{"id":"square"}}, resolved]), 2)] {
+        let error = f.refused(ME, "batch", json!({"ops":ops})).await;
+        assert_eq!((&error["error"]["code"], &error["error"]["index"]), (&json!("read-only"), &json!(index)), "{ops}: {error}");
+        assert_eq!(f.read(), before, "{ops}");
+    }
+    f.shutdown().await;
+}
+
 /// Runs one comment write as `agent`; the id it answers.
 async fn act(f: &Fixture, agent: &str, command: &str, params: Value) -> String {
     let basis = f.revision(agent).await;
