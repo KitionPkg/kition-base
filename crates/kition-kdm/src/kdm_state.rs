@@ -1089,6 +1089,15 @@ impl KdmState {
         self.undo.get(scope).undo.last().map_or(0, Step::number)
     }
 
+    /// The undo steps `scope` holds, the oldest first, each by the numbers it was made with
+    /// ([`KdmState::undo_step`]): one, or several when a batch that live editing agreed to made them
+    /// one ([`KdmState::accept_live`]). A group whose transactions were agreed to in two batches is
+    /// two steps of the same number. A kit that keeps an undo label of its own per step notes the
+    /// step's number with it, and puts its labels together, and apart, by this after such a batch.
+    pub fn undo_steps(&self, scope: UndoScope) -> Vec<Vec<u64>> {
+        self.undo.get(scope).undo.iter().map(Step::numbers).collect()
+    }
+
     /// Takes back the step `step` of `scope` ([`KdmState::undo_step`]), keeping the changes made
     /// since, and forgets it: it is not left to redo. For an edit whose next value takes its place,
     /// such as a preview's, or that is given up. Answers whether it did: `false`, with nothing
@@ -2358,6 +2367,13 @@ impl Step {
     /// became one in live editing keep each their own.
     fn number(&self) -> u64 {
         self.parts.last().map_or(0, |part| part.step)
+    }
+
+    /// The numbers of the steps that became this one, in their order.
+    fn numbers(&self) -> Vec<u64> {
+        let mut numbers: Vec<u64> = self.parts.iter().map(|part| part.step).collect();
+        numbers.dedup();
+        numbers
     }
 }
 

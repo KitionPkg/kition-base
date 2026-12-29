@@ -5,6 +5,9 @@ by revision; the commit a version was built from has the tag `v<version>`.
 
 ## Unreleased
 
+- `KdmState::undo_steps(scope)` (and `KitSession`'s) answers the numbers of every undo step, so
+  that a kit with undo labels of its own follows the steps a batch of live editing makes one or
+  parts.
 - The host's letter shortcuts follow the keyboard layout inside a kit: `matchesShortcut` takes the
   letter the key types, else the key's place. `@kition/kit-ui-protocol` exports the rule as
   `typedLetter`.

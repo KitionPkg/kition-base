@@ -459,7 +459,10 @@ D9): one Undo gives back the exact state before, one Redo the exact repaired
 state. An engine that keeps an undo label of its own per step keeps as many as
 `KitSession::undo_depth(scope)` (`KdmState::undo_depth`) answers after each
 command, batch, merge, undo and redo: a `model/batch` is one step, the commands
-in it included (`in_undo_group()` is true while it runs). `restoreState(snapshot, origin)` writes
+in it included (`in_undo_group()` is true while it runs). In live editing it
+notes `undo_step(scope)` with each label and, once a batch is agreed to
+(`accept_live`), makes one label of those `undo_steps(scope)` answers as one step
+(rule L8), and two of one that is in two. `restoreState(snapshot, origin)` writes
 a checkpoint's state over the document as one change (Kit UI protocol
 `kdmState/restore`), and `changesSince(since)` answers a write's receipt,
 `{ changes }`, or `{ changes: null, unavailable }` when the KDM state's log does
