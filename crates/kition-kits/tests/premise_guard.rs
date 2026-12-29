@@ -114,33 +114,34 @@ async fn shared_comment_batches_match_commands_and_refuse_deleted_reply_targets(
                 let basis = f.revision(ME).await;
                 let target = if command == "comment.edit" { "held-comment" } else { "held" };
                 let changed = if change == "unrelated" { "other" } else { "held" };
-                let op = match change {
-                    "deleted" => json!({"op":"delete","target":target}),
-                    _ if command == "comment.edit" => {
-                        json!({"op":"text.insert","target":format!("{changed}-comment"),"field":"body","index":0,"text":"Theirs "})
-                    }
-                    _ if command == "comment.reply" => json!({"op":"list.remove","target":changed,"field":"comments","index":0}),
-                    _ => json!({"op":"set","target":changed,"field":"resolved","value":true}),
+                // The other's change is a comment command too: the thread deleted with its comments, the
+                // same comment edited, another answer, the thread resolved.
+                let (theirs, on) = match change {
+                    "deleted" => ("comment.delete", "held".to_owned()),
+                    _ if command == "comment.edit" => ("comment.edit", format!("{changed}-comment")),
+                    _ if command == "comment.reply" => ("comment.reply", changed.to_owned()),
+                    _ => ("comment.resolve", changed.to_owned()),
                 };
                 if change != "fresh" {
-                    f.ok(OTHER, "batch", json!({"ops":[op]})).await;
+                    f.ok(OTHER, "run", json!({"steps":[{"command":theirs,"params":{"target":on}}]})).await;
                 }
                 let before = f.read();
                 let mut input = comment_write(command, target, raw);
                 input["basis"] = json!(basis);
                 let result = f.call(ME, if raw { "batch" } else { "run" }, input).await;
-                if matches!(change, "fresh" | "unrelated") || command == "comment.delete" && change == "held" {
+                // A target that is gone has no type to be read-only, and is said to be deleted; a reply makes
+                // its comment first, which is refused before its thread is looked at.
+                if raw && (change != "deleted" || command == "comment.reply") {
+                    // Read-only comes before what others changed: reading again would not help.
+                    let error = result.expect_err("a batch writes no comment");
+                    assert_eq!(error["error"]["code"], "read-only", "{command}/{change}: {error}");
+                    assert_eq!(f.read(), before);
+                } else if matches!(change, "fresh" | "unrelated") || command == "comment.delete" && change == "held" {
                     assert!(result.is_ok(), "{command}/{raw}/{change}: {result:?}");
                     assert_ne!(f.read(), before);
                 } else {
                     let error = result.expect_err("changed comment premise must refuse");
-                    let reason = if change == "deleted" {
-                        "deleted"
-                    } else if raw && command == "comment.reply" {
-                        "relocated"
-                    } else {
-                        "changed"
-                    };
+                    let reason = if change == "deleted" { "deleted" } else { "changed" };
                     assert!(
                         error["conflicts"]
                             .as_array()
