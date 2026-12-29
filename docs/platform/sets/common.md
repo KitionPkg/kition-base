@@ -700,7 +700,8 @@ A kit conforms to `KitCommon 1.0` when:
 ## 11. One form of the comment commands (CM-C2a)
 
 The seven commands have one form for an agent (Kition's tools, a script, a page that runs commands
-for a person) in every kit:
+for a person) in every kit with comments. Design and Music have none yet (`COMMENT_NONE` in
+`tools/comment-commands.mjs`); any other published kit that offers none of the seven fails the check:
 
 | Command | Parameters | Answers |
 | --- | --- | --- |

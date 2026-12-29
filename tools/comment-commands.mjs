@@ -54,6 +54,13 @@ export const COMMENT_OWN = {
  */
 export const COMMENT_TODO = ['slide', 'pdf']
 
+/**
+ * The published kits that have no comments yet: the rule is for a kit with comments. A kit of this
+ * list that offers any of the seven commands is held to all of them; one that is not on it and offers
+ * none has lost its comments, and fails.
+ */
+export const COMMENT_NONE = ['design', 'music']
+
 /** What an answer of each kind declares, as the messages say it. */
 const ANSWERS = { threads: '{ threads: [...] }', id: '{ id }', empty: '{}' }
 
@@ -146,7 +153,8 @@ function unusedOwn(kit, commands) {
  * `published`: it is the package kition-sdk registers, whose lists here are then out of date when
  * they say otherwise; a kit's own repository cannot change them, so there that is information.
  */
-export function commentVerdict(kit, commands, { published = false, todo = COMMENT_TODO } = {}) {
+export function commentVerdict(kit, commands, { published = false, todo = COMMENT_TODO, none = COMMENT_NONE } = {}) {
+  if (none.includes(kit) && !commands.some((command) => Object.hasOwn(COMMENT_COMMANDS, command.id))) return { status: 'info', messages: ['has no comments yet (COMMENT_NONE)'] }
   const problems = commentProblems(kit, commands)
   const listed = todo.includes(kit)
   // A list of the SDK that is out of date is said whatever else differs: nobody looks for it later.

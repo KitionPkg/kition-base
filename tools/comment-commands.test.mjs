@@ -5,7 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import { checkCommon, checkPublished } from './check-common.mjs'
-import { COMMENT_COMMANDS, COMMENT_OWN, COMMENT_TODO, commentProblems, commentVerdict } from './comment-commands.mjs'
+import { COMMENT_COMMANDS, COMMENT_NONE, COMMENT_OWN, COMMENT_TODO, commentProblems, commentVerdict } from './comment-commands.mjs'
 import { PUBLISHED_KITS } from './published-kits.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -162,6 +162,14 @@ describe('the one form of the comment commands (CM-C2a)', () => {
     // The kit's own repository cannot change the SDK's list: it is told, and passes.
     expect(commentVerdict('sample', right(), { todo: ['sample'] }).status).toBe('info')
     expect(commentVerdict('sample', right(), { published: true, todo: [] })).toEqual({ status: 'pass', messages: [] })
+  })
+
+  it('passes a kit known to have no comments, and holds one that offers any of them, or lost them all, to the seven', () => {
+    const other = [{ id: 'layer.add' }]
+    expect(commentVerdict('sample', other, { published: true, none: ['sample'] })).toEqual({ status: 'info', messages: ['has no comments yet (COMMENT_NONE)'] })
+    expect(commentVerdict('sample', right().slice(0, 1), { published: true, none: ['sample'] }).status).toBe('fail')
+    expect(commentVerdict('sample', other, { published: true, none: [] }).messages).toHaveLength(Object.keys(COMMENT_COMMANDS).length)
+    expect(COMMENT_NONE.filter((kit) => !PUBLISHED_KITS.includes(kit) || COMMENT_TODO.includes(kit) || COMMENT_OWN[kit])).toEqual([])
   })
 
   it('lists the same kits as the page does under "Departures today"', () => {
