@@ -324,8 +324,14 @@ async function fontsWithin(fonts: Promise<void>, ms: number) {
   await within(fonts, ms)
 }
 
-/** Waits for the fonts on their way what is left of `FONTS_NEXT_MS`; fonts that need no reading are in then. */
-const fontsSoon = (fonts: Promise<void>) => fontsWithin(fonts, Math.max(0, settlingSince + FONTS_NEXT_MS - Date.now()))
+/**
+ * Waits for the fonts on their way what is left of `FONTS_NEXT_MS`; fonts that need no reading are in then.
+ * With nothing left it sets no timer: a browser makes one of no time take five milliseconds, for each request.
+ */
+async function fontsSoon(fonts: Promise<void>) {
+  const left = settlingSince + FONTS_NEXT_MS - Date.now()
+  if (left > 0) await fontsWithin(fonts, left)
+}
 
 /** The refusal of what needs files of the kit that did not come; `state` says what became of the document. */
 function resourcesRefusal(missing: readonly { path: string; why: string }[], state: string): KitEngineRefusal {

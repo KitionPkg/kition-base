@@ -179,6 +179,16 @@ describe('a worker with an engine that takes a drawn font', () => {
     arrive()
   })
 
+  it('holds no request back once the moment for them is over: a page asks dozens of things after one edit', async () => {
+    await opened('kit.interimQuick', '\u4e09A')
+    await new Promise((resolve) => setTimeout(resolve, 250))
+    const timers = vi.spyOn(globalThis, 'setTimeout')
+    for (let at = 0; at < 5; at++) await ask({ method: 'info' })
+    // A browser makes a timer of no time take some milliseconds.
+    expect(timers.mock.calls.filter(([, ms]) => ms === 0)).toEqual([])
+    arrive()
+  })
+
   it('has a file that is written, and an agent, wait for the real ones', async () => {
     const { files } = await opened('kit.interimWrites', '\u4e09')
     const written = ask({ method: 'execute', command: 'file.export', params: { text: '' } })
