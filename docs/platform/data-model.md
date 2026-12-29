@@ -682,7 +682,8 @@ in the log (P2). A KDM state loaded from a snapshot starts its log at the
 snapshot's version, so a KDM state that must tell what changed since a version
 is loaded before that version, and keeps its log: one whose change was refused
 where it was sent takes it back (`take_back_to(version)`) instead of loading
-again.
+again. A live editor takes the changes that wait back so, to any version since
+what the server agreed to, that one included.
 
 ## 7. Storage
 

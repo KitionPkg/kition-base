@@ -5,6 +5,8 @@ by revision; the commit a version was built from has the tag `v<version>`.
 
 ## Unreleased
 
+- `KdmState::take_back_to` in live editing also takes the version read before the first change
+  that waits for the server.
 - An agent's edit or delete of a comment with a `basis` is refused when another connection changed
   whom the comment mentions since, in a kit whose comment ids name objects of the shared type
   `Comment` with `mentions`.

@@ -959,12 +959,14 @@ impl KdmState {
     /// changes go. For a KDM state whose changes were refused where they were sent (a scratch
     /// KDM state whose change the engine did not take): its log up to `version` stays, so
     /// [`KdmState::changes_since`] an earlier version still answers, as it would not on a KDM state
-    /// loaded again. Refuses ([`KdmError::HistoryMissing`]) a version on another line, ahead of
-    /// this KDM state, or older than its log; then nothing changes. Answers the objects whose state
-    /// changed.
+    /// loaded again. In live editing that is any version since what the server agreed to, also the
+    /// one before the first change that waits, which is on the server's line. Refuses
+    /// ([`KdmError::HistoryMissing`]) a version on another line, ahead of this KDM state, or older
+    /// than its log; then nothing changes. Answers the objects whose state changed.
     pub fn take_back_to(&mut self, version: &Version) -> Result<BTreeSet<ObjectId>> {
         let Some((lineage, seq)) = version.0 else { return Err(KdmError::HistoryMissing(VERSION_NOT_HELD.into())) };
-        if lineage != self.lineage || seq > self.seq || self.live.is_some_and(|live| seq < live.agreed) {
+        let agreed = self.live.is_some_and(|live| lineage == live.lineage && seq == live.agreed);
+        if !agreed && (lineage != self.lineage || seq > self.seq || self.live.is_some_and(|live| seq < live.agreed)) {
             return Err(KdmError::HistoryMissing(VERSION_NOT_HELD.into()));
         }
         if !self.log.covers(seq) {

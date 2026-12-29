@@ -1,0 +1,20 @@
+format: 1
+id: regressions/issue-take-back-to-the-agreed-version
+feature: sdk.model.live-co-editing
+intent: >-
+  In live editing, changes that wait for the server are taken back (`KdmState::take_back_to`) to
+  the version read before the first of them, as to one between them: the state and the version are
+  what they were then, and the undo steps of what was taken back are gone. Before the first, nothing
+  waits. A version from before what the server agreed to is refused.
+layer: gate
+source:
+  kind: issue
+  from: "a review of the open problems, 2026-12-29"
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-kdm, test: live_editing, filter: changes_that_wait_are_taken_back_to_the_version_before_the_first }
+expected:
+  - { actual: "out:cargo-test", compare: exit, value: 0 }
+since: "2026-12-29"
+timeout_s: 900

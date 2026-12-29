@@ -572,6 +572,35 @@ fn a_group_the_server_has_agreed_to_is_not_cancelled() {
     assert_eq!(a.snapshot().unwrap(), b.snapshot().unwrap());
 }
 
+/// Changes that wait are taken back to the version read before the first of them, as to one between them; what the
+/// server agreed to stays.
+#[test]
+fn changes_that_wait_are_taken_back_to_the_version_before_the_first() {
+    let Document { line, page, shape, .. } = document();
+    let (mut a, mut b) = (editor(&line, 2), editor(&line, 3));
+    let title = |r: &mut KdmState, title: &str| r.transact(&person(), |tx| tx.set(&page, "title", json!(title))).unwrap();
+    let start = a.version();
+    title(&mut b, "theirs");
+    submit(&mut b, &mut a, 1);
+    let (before, state) = (a.version(), a.snapshot().unwrap());
+    title(&mut a, "A");
+    let between = a.version();
+    a.transact(&person(), |tx| tx.set(&shape, "x", json!(5))).unwrap();
+    assert_eq!(a.take_back_to(&between).unwrap(), [shape.clone()].into());
+    assert_eq!(a.get(&page, "title").unwrap(), json!("A"));
+    assert_eq!(a.take_back_to(&before).unwrap(), [page.clone()].into());
+    assert_eq!((a.version(), a.snapshot().unwrap()), (before.clone(), state));
+    assert_eq!(count(&pending(&a)), 0);
+    assert!(!a.undo().unwrap().is_done(), "the steps go with the changes");
+    // Nothing waits: there is nothing to take back, and nothing before it is.
+    assert!(a.take_back_to(&before).unwrap().is_empty());
+    title(&mut a, "B");
+    assert!(matches!(a.take_back_to(&start), Err(kition_kdm::KdmError::HistoryMissing(_))));
+    assert_eq!(a.get(&page, "title").unwrap(), json!("B"));
+    submit(&mut a, &mut b, 2);
+    assert_eq!(a.snapshot().unwrap(), b.snapshot().unwrap());
+}
+
 /// A change may put an object in a list before it makes it. The entry stays when others changed the
 /// document meanwhile, whichever came first and whether one change does both or two.
 #[test]
