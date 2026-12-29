@@ -1,0 +1,21 @@
+format: 1
+id: sdk.engine.package-resources/interim
+feature: sdk.engine.package-resources
+intent: >-
+  A text whose font is still on its way is drawn with a font of the system. The engine names the characters
+  each font to come is needed for; the page draws them on a canvas and follows their outlines (ink one way, holes
+  the other, a corner only where they turn), a few hundred at a time and each once; the engine gets a font with
+  those shapes and the measures of the font to come, whose glyphs keep their places when more are drawn, until the
+  file takes its place. A document with such an engine opens without waiting for its files, the page is told when
+  they came, and a file that is written waits for them.
+layer: gate
+dimension: performance
+source: { kind: synthetic, from: fonts made in code (kition-fontbook testing), license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-fontbook, test: interim }
+  - exec:
+      cmd: [pnpm, exec, vitest, run, packages/kit-editor/src/engine/interimFont.test.ts]
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2026-12-28"

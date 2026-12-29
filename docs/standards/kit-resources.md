@@ -67,7 +67,8 @@ On a person's machine the same folder is `~/.kition/resources/`.
    description (`kition_fontbook::PackagedFont`), for anything else a small table in the code.
 4. Name the files a document needs in `KitDocument::package_resources` or
    `background_resources`, with `kition_kit::resources::paths`, and take them in
-   `add_package_resource`.
+   `add_package_resource`. For a font, also say which characters it is for in `interim_text`, and draw
+   with what the page drew of them until the file came (`kition_fontbook::Package` keeps both).
 5. Give the headless executable the lock (`KitInfo::with_resources`), so it has the same files (RS8).
 6. Test the binding: a document that needs the file names it, one that does not names nothing, and
    with the file taken nothing is named any more.
@@ -90,7 +91,8 @@ more than the file.
 **RS9-RS11.** An engine that opened files itself would need a different way in a page, in a worker
 and in a process, and could stall a page while it waited. With names only, one way works in all
 three. If a document looked different while a file is on its way, it would be saved with positions
-that are wrong on the next machine.
+that are wrong on the next machine. That is also why the text a page draws until its fonts came has
+the widths and the line height of the real ones, and is never written into a file.
 
 ## Examples
 

@@ -6,6 +6,7 @@
 
 import type { AxisMove, KitionComments } from '@kition/kit-ui-protocol'
 import { PackageResources, nameOf, parseLock, parseResources, type AddPackageResource, type LockedFile } from './packageResources'
+import { InterimFonts, drawInterim, type AddInterimGlyphs, type DrawInterim } from './interimFont'
 import type { KitFontHooks } from './lentFonts'
 
 /** One engine command, as the editor's menus and shortcuts show it. */
@@ -135,6 +136,12 @@ export interface KitModuleDocument {
    * as a JSON array of their paths there (`fonts/Inter-Variable.ttf`, engine contract E9c); optional.
    */
   packageResources?(): string
+  /**
+   * The characters of its text whose fonts are among those files, as JSON
+   * `[{ path, family, weight, italic, characters }]`: the page draws them with the fonts of its system until the
+   * files came (engine contract E9c); optional.
+   */
+  interimText?(): string
   /** Those nothing it draws depends on, such as a song's recorded instruments: read in the background; optional. */
   backgroundResources?(): string
   /**
@@ -400,6 +407,8 @@ type KitModuleClass = {
   packageResourcesToOpen?: (name: string, bytes: Uint8Array) => string
   /** Takes a file of the package's `resources/` folder, empty when it could not be read (engine contract E9c). */
   addPackageResource?: AddPackageResource
+  /** Takes characters the page drew for a font of that folder that did not come yet (engine contract E9c). */
+  addInterimGlyphs?: AddInterimGlyphs
 }
 
 function documentClassOf(module: KitModuleExports, manifest: KitModuleManifest) {
@@ -434,6 +443,21 @@ export async function kitModuleResources(module: KitModuleExports, manifest: Kit
   let resources = packaged.get(key)
   if (!resources) packaged.set(key, (resources = new PackageResources(lock, folder, documentClass.addPackageResource.bind(documentClass))))
   return resources
+}
+
+/** The fonts drawn for each engine class of this worker. */
+const interim = new WeakMap<object, InterimFonts>()
+
+/**
+ * What draws text until the fonts of the package came (engine contract E9c); null for an engine that takes no drawn font, and where
+ * nothing can be drawn. `draw`: for the tests.
+ */
+export function kitModuleInterim(module: KitModuleExports, manifest: KitModuleManifest, draw: DrawInterim | null = typeof OffscreenCanvas === 'function' ? drawInterim : null): InterimFonts | null {
+  const documentClass = module[manifest.documentClass] as KitModuleClass | undefined
+  if (!draw || typeof documentClass?.addInterimGlyphs !== 'function') return null
+  let fonts = interim.get(documentClass)
+  if (!fonts) interim.set(documentClass, (fonts = new InterimFonts(documentClass.addInterimGlyphs.bind(documentClass), draw)))
+  return fonts
 }
 
 /** The address of a file the kit brings, for the page's own use; null when the package's lock does not list it. */
