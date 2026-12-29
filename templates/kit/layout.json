@@ -31,7 +31,7 @@
   "docs": ["architecture.md", "attribution.md", "development.md", "gaps.md", "parity", "quality.md", "roadmap.md", "writing-format.md"],
   "docsForbidden": ["design.md"],
   "kits": {
-    "kition-design": { "extra": { ".config": "cargo-nextest's minimum version (.config/nextest.toml)" } },
+    "kition-mockup": { "extra": { ".config": "cargo-nextest's minimum version (.config/nextest.toml)" } },
     "kition-html": {
       "extra": {
         "apps": "the native executable; it moves to bindings/ with a CI run",

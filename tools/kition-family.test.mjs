@@ -11,7 +11,7 @@ import { FAMILY_BEGIN, FAMILY_END, ORG_PROFILE, familyBlock, findBlocks, kitForm
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const data = readData()
 const family = readFamily(data)
-const ORDER = ['note', 'table', 'board', 'doc', 'sheet', 'slide', 'pdf', 'html', 'photo', 'vector', 'layout', 'design', 'film', 'motion', 'cad', 'scene']
+const ORDER = ['note', 'table', 'board', 'doc', 'sheet', 'slide', 'pdf', 'html', 'photo', 'vector', 'layout', 'mockup', 'film', 'motion', 'cad', 'scene']
 const PRODUCTS = ['Kition Desktop', 'Kition Showcase', 'Kition SDK', '`kition` command line', 'Kition One', 'Kit Harness Protocol (KHP)', 'Kition Base', 'Kition Tessera', 'Kition Universe', 'Kition Resources']
 /** Names that are private or frozen, and never in the family. */
 const PRIVATE = [/\bkiv\b/i, /khp-bench/i, /Kition Cloud/i, /sponsor/i, /Kition Kits/]
@@ -81,7 +81,7 @@ describe('the family section', () => {
     expect(text).toContain('| Office | **Note** · [Table](https://github.com/KitionAI/kition-table) · ')
     expect(text).not.toContain('[Note](')
     expect(text).toContain('[HTML](https://github.com/KitionAI/kition-html) |')
-    expect(text).toContain('[Design](https://github.com/KitionAI/kition-design) |')
+    expect(text).toContain('[Mockup](https://github.com/KitionAI/kition-mockup) |')
     expect(text).toContain('| Engineering | [CAD](https://github.com/KitionAI/kition-cad) · [Scene](https://github.com/KitionAI/kition-scene) |')
     expect(renderFamily(family, { kit: 'scene' })).toContain('**Scene** |')
     expect(text).not.toContain('Preview')

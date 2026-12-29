@@ -199,10 +199,10 @@ describe('sync-quality: where the checks run', () => {
   // sentence about the full checks may name the fmt check (it said a unit test is one "that
   // `cargo fmt --all -- --check` already runs" and a commit "is refused by" it).
   it("a kit-CI repository: the fmt check is the pre-finish check, and the full checks are the kit's CI run", () => {
-    const dir = namedRepo('kition-design')
+    const dir = namedRepo('kition-mockup')
     expect(bare(dir).code).toBe(0)
     const quality = readIn(dir, 'docs/quality.md')
-    expect(quality).toContain('# Quality: Kition Design\n')
+    expect(quality).toContain('# Quality: Kition Mockup\n')
     expect(readIn(dir, '.github/CODEOWNERS')).toContain('/docs/quality.md @KitionAI/owners\n')
     // The check is named only as the pre-finish check, in the code block.
     expect(count(quality, FMT)).toBe(1)
@@ -256,10 +256,10 @@ describe('sync-quality: where the checks run', () => {
   // A kit's Stop hook also checks the kit alone against the vocabulary (Node, no cargo), from a
   // kition-base checkout beside it, after the check passes; no other repository's hook does.
   it("a kit's Stop hook runs the vocabulary check on that kit after the check; other repositories' do not", () => {
-    const kit = namedRepo('kition-design')
+    const kit = namedRepo('kition-mockup')
     expect(bare(kit).code).toBe(0)
     const hook = readIn(kit, '.claude/hooks/quality-gate.sh')
-    const vocabulary = 'node ../kition-base/tools/vocabulary.mjs --root .. --kits design --check'
+    const vocabulary = 'node ../kition-base/tools/vocabulary.mjs --root .. --kits mockup --check'
     expect(hook).toContain(`CHECK_COMMAND="$CHECK_COMMAND && ${vocabulary} >/dev/null"`)
     expect(hook).toContain('if [[ -f "$REPO_DIR/../kition-base/tools/vocabulary-known.json" ]]; then')
     expect(hook.indexOf(`CHECK_COMMAND='${FMT}'`)).toBeLessThan(hook.indexOf(vocabulary))

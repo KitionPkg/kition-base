@@ -419,10 +419,10 @@ requirements:
   })
 
   it('checks the kits --kits names instead of the table\'s', () => {
-    const root = workspace({ 'kition-note': note, 'kition-design': { 'kit.json': { id: 'kit.design', khp: '202612' } } })
-    const matrix = buildMatrix({ requirementsFile: path.join(root, 'plan/kit-requirements.yaml'), reposDir: root, kits: ['note', 'design'] })
-    expect(matrix.kits).toEqual(['note', 'design'])
-    expect(cell(matrix, 'N2', 'design')).toEqual({ state: 'pass' })
+    const root = workspace({ 'kition-note': note, 'kition-mockup': { 'kit.json': { id: 'kit.mockup', khp: '202612' } } })
+    const matrix = buildMatrix({ requirementsFile: path.join(root, 'plan/kit-requirements.yaml'), reposDir: root, kits: ['note', 'mockup'] })
+    expect(matrix.kits).toEqual(['note', 'mockup'])
+    expect(cell(matrix, 'N2', 'mockup')).toEqual({ state: 'pass' })
   })
 
   it('reads the latest maintainer run of the eval cases for AX13, and never starts one', () => {

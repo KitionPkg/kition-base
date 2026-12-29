@@ -25,7 +25,7 @@ function fakeFrame(onPort: (port: MessagePort) => void) {
   return { contentWindow } as unknown as HTMLIFrameElement
 }
 
-const PATH = 'art/Poster.kdesign'
+const PATH = 'art/Poster.kmockup'
 const bytes = (...values: number[]) => new Uint8Array(values).buffer
 
 /**
@@ -39,7 +39,7 @@ async function open(history: DevHistory, stamp: string, readOnly = false) {
     kit = new KitPeer(port, 'k')
     kit.handle('ui/initialize', (init) => {
       state.offered = init.capabilities
-      return { kit: { id: 'kit.design', version: '0.1.0' }, capabilities: ['kdm-state'] }
+      return { kit: { id: 'kit.mockup', version: '0.1.0' }, capabilities: ['kdm-state'] }
     })
     kit.handle('kdmState/version', () => ({ version: state.version.slice(0) }))
   })
@@ -47,7 +47,7 @@ async function open(history: DevHistory, stamp: string, readOnly = false) {
   const mine = await mountKit(frame, {
     origin: '*',
     host: { name: 't', version: '1' },
-    document: { path: PATH, name: 'Poster.kdesign', readOnly },
+    document: { path: PATH, name: 'Poster.kmockup', readOnly },
     theme: { colorScheme: 'light', tokens: {} },
     locale: 'en-US',
     shortcuts: [],
@@ -254,7 +254,7 @@ describe('dev host view state (capability view-state)', () => {
     // Written whole: the last write wins, without the bytes it did not send.
     await kit.request('host/viewStateWrite', { path: PATH, state: { v: 1, page: 4 } })
     expect(await kit.request('host/viewStateRead', { path: PATH })).toEqual({ state: { v: 1, page: 4 } })
-    expect(await kit.request('host/viewStateRead', { path: 'other.kdesign' })).toEqual({ state: null })
+    expect(await kit.request('host/viewStateRead', { path: 'other.kmockup' })).toEqual({ state: null })
     expect(history.kdmState(PATH)).toBeNull()
     expect(await refusal(kit.request('host/viewStateWrite', { path: PATH, state: { text: 'x'.repeat(VIEW_STATE_JSON_LIMIT) } }))).toBe('too-large')
     expect(history.viewState(PATH)).toEqual({ state: { v: 1, page: 4 } })

@@ -18,7 +18,7 @@
     ],
     "lines": [
       { "name": "Office", "kits": ["note", "table", "board", "doc", "sheet", "slide", "pdf", "html"] },
-      { "name": "Design", "kits": ["photo", "vector", "layout", "design"] },
+      { "name": "Design", "kits": ["photo", "vector", "layout", "mockup"] },
       { "name": "Media", "kits": ["film", "motion"] },
       { "name": "Engineering", "kits": ["cad", "scene"] }
     ]
@@ -58,13 +58,6 @@
       "title": "Kition CAD",
       "github": "KitionAI/kition-cad",
       "description": "Kition CAD: a 2D CAD editor for .dxf drawings, for people and AI agents",
-      "fonts": true
-    },
-    "kition-design": {
-      "profile": "kit",
-      "title": "Kition Design",
-      "github": "KitionAI/kition-design",
-      "description": "Kition Design: an interface design editor, for people and AI agents",
       "fonts": true
     },
     "kition-doc": {
@@ -111,6 +104,13 @@
       "title": "Kition Layout",
       "github": "KitionAI/kition-layout",
       "description": "Kition Layout: a page layout editor for flyers, posters and books, for people and AI agents",
+      "fonts": true
+    },
+    "kition-mockup": {
+      "profile": "kit",
+      "title": "Kition Mockup",
+      "github": "KitionAI/kition-mockup",
+      "description": "Kition Mockup: design websites and apps, for people and AI agents",
       "fonts": true
     },
     "kition-motion": {

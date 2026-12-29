@@ -107,7 +107,7 @@ snapshot holds, UI-R6); the store keeps that save's snapshot and blobs with the 
 
 ```ts
 // src/devHost.ts
-startDevHost({ sample: './sample/Poster.kdesign', checkpoints: true, viewState: true })
+startDevHost({ sample: './sample/Poster.kmockup', checkpoints: true, viewState: true })
 
 // In the editor: useKitDocument / useKitSession from @kition/base/editor
 const saved = await session.saveCheckpoint({ label: 'Sent to print' }) // null without the capability
@@ -115,7 +115,7 @@ const { checkpoints } = (await listCheckpoints(host.files, path, { labelled: tru
 
 // In a Playwright test
 await page.evaluate(() => window.devHost.reload())
-const kept = await page.evaluate(() => window.devHost.history.checkpoints('Poster.kdesign'))
+const kept = await page.evaluate(() => window.devHost.history.checkpoints('Poster.kmockup'))
 
 // A note changed outside the editor (dev page: startDevHost({ checkpoints: true }))
 await page.evaluate((text) => window.devHost.reopenChanged(new TextEncoder().encode(text).buffer), changedMarkdown)

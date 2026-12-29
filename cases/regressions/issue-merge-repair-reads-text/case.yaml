@@ -6,10 +6,10 @@ intent: >-
   a text field and its runs with the transaction's own insertions, deletions and marks, as the
   KDM state reads them once it applies. A repair that reads a text field to decide what to delete runs
   in the merge's one change, so one Undo gives back the exact state hash before. Before, a Tx could
-  not read text, so Kition Design and Kition Doc (dangling footnote and comment anchors) repaired in
+  not read text, so Kition Mockup and Kition Doc (dangling footnote and comment anchors) repaired in
   a separate system change that Undo left in place.
 layer: gate
-source: { kind: issue, from: kition-design and kition-doc draft merges, license: owned }
+source: { kind: issue, from: kition-mockup and kition-doc draft merges, license: owned }
 input: []
 steps:
   - cargo-test: { package: kition-kdm, test: marks, filter: a_transaction_reads_its_own_text_and_marks_as_the_kdm_state_will }

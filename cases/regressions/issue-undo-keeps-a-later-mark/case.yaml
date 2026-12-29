@@ -6,7 +6,7 @@ intent: >-
   Undo put the oldest size over the agent's. Undo takes a mark back only from the characters that
   still hold what the step wrote, as it does with a register and a map key.
 layer: gate
-source: { kind: issue, from: "a review of Kition Design", license: owned }
+source: { kind: issue, from: "a review of Kition Mockup", license: owned }
 input: []
 steps:
   - cargo-test: { package: kition-kdm, test: marks, filter: an_undone_mark_leaves_the_characters_someone_else_marked_since }

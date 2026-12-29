@@ -933,7 +933,7 @@ describe('mountKit', () => {
       kit = new KitPeer(port, 'k') as KitSidePeer
       kit.handle('ui/initialize', (init) => {
         offered = init.capabilities
-        return { kit: { id: 'kit.design', version: '0.1.0' }, capabilities: [] }
+        return { kit: { id: 'kit.mockup', version: '0.1.0' }, capabilities: [] }
       })
     })
     const asked: unknown[] = []
@@ -941,7 +941,7 @@ describe('mountKit', () => {
     const connection = await mountKit(frame, {
       origin: '*',
       host: { name: 't', version: '1' },
-      document: { path: 'designs/app/Home.kdesign', name: 'Home.kdesign' },
+      document: { path: 'designs/app/Home.kmockup', name: 'Home.kmockup' },
       theme,
       locale: 'en-US',
       shortcuts: [],
@@ -955,31 +955,31 @@ describe('mountKit', () => {
     expect(offered).toContain('links-pick')
     const pick = (params: unknown) => kit!.request('links/pick', params as never).catch((error: unknown) => error)
     chosen = [
-      { path: 'libraries/Design System.kdesign', version: 'v3' },
-      { path: 'designs/app/Icons.kdesign', version: 'v1' },
+      { path: 'libraries/Design System.kmockup', version: 'v3' },
+      { path: 'designs/app/Icons.kmockup', version: 'v1' },
     ]
-    expect(await pick({ purpose: 'library', accept: ['KDESIGN', 'kdesign'] })).toEqual({ links: [{ path: '../../libraries/Design System.kdesign', name: 'Design System.kdesign', version: 'v3' }] })
-    expect(asked).toEqual([{ purpose: 'library', accept: ['kdesign'], multiple: false }])
+    expect(await pick({ purpose: 'library', accept: ['KMOCKUP', 'kmockup'] })).toEqual({ links: [{ path: '../../libraries/Design System.kmockup', name: 'Design System.kmockup', version: 'v3' }] })
+    expect(asked).toEqual([{ purpose: 'library', accept: ['kmockup'], multiple: false }])
     chosen = [
-      { path: 'designs/app/Home.kdesign', version: 'v1' },
-      { path: '.kition/replicas/x.kdesign', version: 'v1' },
-      { path: 'designs/.hidden/a.kdesign', version: 'v1' },
-      { path: '/etc/a.kdesign', version: 'v1' },
-      { path: '../outside.kdesign', version: 'v1' },
+      { path: 'designs/app/Home.kmockup', version: 'v1' },
+      { path: '.kition/replicas/x.kmockup', version: 'v1' },
+      { path: 'designs/.hidden/a.kmockup', version: 'v1' },
+      { path: '/etc/a.kmockup', version: 'v1' },
+      { path: '../outside.kmockup', version: 'v1' },
       { path: 'notes/a.md', version: 'v1' },
-      { path: 'designs/app/parts/Icons.kdesign', version: null },
-      { path: 'designs/app/parts/./Icons.kdesign', version: null },
-      { path: 'designs/Shared.kdesign', version: 'v2' },
+      { path: 'designs/app/parts/Icons.kmockup', version: null },
+      { path: 'designs/app/parts/./Icons.kmockup', version: null },
+      { path: 'designs/Shared.kmockup', version: 'v2' },
     ]
-    expect(await pick({ purpose: 'library', accept: ['kdesign'], multiple: true }), 'the document, hidden paths, paths outside the workspace, and other extensions are left out').toEqual({
+    expect(await pick({ purpose: 'library', accept: ['kmockup'], multiple: true }), 'the document, hidden paths, paths outside the workspace, and other extensions are left out').toEqual({
       links: [
-        { path: 'parts/Icons.kdesign', name: 'Icons.kdesign', version: null },
-        { path: '../Shared.kdesign', name: 'Shared.kdesign', version: 'v2' },
+        { path: 'parts/Icons.kmockup', name: 'Icons.kmockup', version: null },
+        { path: '../Shared.kmockup', name: 'Shared.kmockup', version: 'v2' },
       ],
     })
     chosen = []
-    expect(await pick({ purpose: 'library', accept: ['kdesign'] }), 'the person cancelled').toEqual({ links: [] })
-    for (const params of [{ purpose: 'library', accept: [] }, { purpose: 'library', accept: ['.kdesign'] }, { accept: ['kdesign'] }, { purpose: 'library', accept: 'kdesign' }, null]) {
+    expect(await pick({ purpose: 'library', accept: ['kmockup'] }), 'the person cancelled').toEqual({ links: [] })
+    for (const params of [{ purpose: 'library', accept: [] }, { purpose: 'library', accept: ['.kmockup'] }, { accept: ['kmockup'] }, { purpose: 'library', accept: 'kmockup' }, null]) {
       expect(await pick(params), JSON.stringify(params)).toMatchObject({ code: -32602 })
     }
     connection.close()
@@ -992,12 +992,12 @@ describe('mountKit', () => {
       const kit = new KitPeer(port, 'k') as KitSidePeer
       kit.handle('ui/initialize', async (init) => {
         offered = init.capabilities
-        refused = await kit.request('links/pick', { purpose: 'library', accept: ['kdesign'] }).catch((error: unknown) => error)
-        return { kit: { id: 'kit.design', version: '0.1.0' }, capabilities: [] }
+        refused = await kit.request('links/pick', { purpose: 'library', accept: ['kmockup'] }).catch((error: unknown) => error)
+        return { kit: { id: 'kit.mockup', version: '0.1.0' }, capabilities: [] }
       })
     })
-    const pickLinks = vi.fn(() => [{ path: 'b.kdesign', version: 'v1' }])
-    const connection = await mountKit(frame, { origin: '*', host: { name: 't', version: '1' }, document: { path: 'a.kdesign', name: 'a.kdesign', readOnly: true }, theme, locale: 'en-US', shortcuts: [], handlers: handlers({ pickLinks }) })
+    const pickLinks = vi.fn(() => [{ path: 'b.kmockup', version: 'v1' }])
+    const connection = await mountKit(frame, { origin: '*', host: { name: 't', version: '1' }, document: { path: 'a.kmockup', name: 'a.kmockup', readOnly: true }, theme, locale: 'en-US', shortcuts: [], handlers: handlers({ pickLinks }) })
     expect(offered).not.toContain('links-pick')
     expect(refused).toMatchObject({ code: -32000, data: { reason: 'read-only' } })
     expect(pickLinks).not.toHaveBeenCalled()
@@ -1015,7 +1015,7 @@ describe('mountKit', () => {
         offered = init.capabilities
         refused = await kit.request('host/generate', { purpose: 'ai-field', output: 'text', messages: [] }).catch((error: unknown) => error)
         unopened = await kit.request('host/open', { link: { name: 'Plan' } }).catch((error: unknown) => error)
-        unpicked = await kit.request('links/pick', { purpose: 'library', accept: ['kdesign'] }).catch((error: unknown) => error)
+        unpicked = await kit.request('links/pick', { purpose: 'library', accept: ['kmockup'] }).catch((error: unknown) => error)
         return { kit: { id: 'kit.table', version: '0.1.0' }, capabilities: [] }
       })
     })

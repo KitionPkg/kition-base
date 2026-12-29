@@ -210,19 +210,19 @@ describe('startDevHost', () => {
 
   it('serves links/pick from its workspace: the pickable files the request accepts, or the scripted answers, never the document', async () => {
     page()
-    startDevHost({ pickable: /^libraries\/[^/]+\.kdesign$/ })
-    await window.devHost.open('designs/Home.kdesign', new ArrayBuffer(1))
-    window.devHost.files.set('libraries/Design System.kdesign', { bytes: new ArrayBuffer(2), version: 3 })
-    window.devHost.files.set('libraries/Icons.kdesign', { bytes: new ArrayBuffer(2), version: 1 })
+    startDevHost({ pickable: /^libraries\/[^/]+\.kmockup$/ })
+    await window.devHost.open('designs/Home.kmockup', new ArrayBuffer(1))
+    window.devHost.files.set('libraries/Design System.kmockup', { bytes: new ArrayBuffer(2), version: 3 })
+    window.devHost.files.set('libraries/Icons.kmockup', { bytes: new ArrayBuffer(2), version: 1 })
     window.devHost.files.set('libraries/notes.md', { bytes: new ArrayBuffer(2), version: 1 })
     const { pickLinks } = mounted.calls[0]!.options.handlers
-    expect(await pickLinks!({ purpose: 'library', accept: ['kdesign'] })).toEqual([
-      { path: 'libraries/Design System.kdesign', version: '3' },
-      { path: 'libraries/Icons.kdesign', version: '1' },
+    expect(await pickLinks!({ purpose: 'library', accept: ['kmockup'] })).toEqual([
+      { path: 'libraries/Design System.kmockup', version: '3' },
+      { path: 'libraries/Icons.kmockup', version: '1' },
     ])
-    window.devHost.scriptLinkPick(['libraries/Icons.kdesign'], [])
-    expect(await pickLinks!({ purpose: 'library', accept: ['kdesign'] })).toEqual([{ path: 'libraries/Icons.kdesign', version: '1' }])
-    expect(await pickLinks!({ purpose: 'library', accept: ['kdesign'] }), 'the person cancelled').toEqual([])
+    window.devHost.scriptLinkPick(['libraries/Icons.kmockup'], [])
+    expect(await pickLinks!({ purpose: 'library', accept: ['kmockup'] })).toEqual([{ path: 'libraries/Icons.kmockup', version: '1' }])
+    expect(await pickLinks!({ purpose: 'library', accept: ['kmockup'] }), 'the person cancelled').toEqual([])
     expect(window.devHost.linkPicks).toHaveLength(3)
   })
 
@@ -283,7 +283,7 @@ describe('startDevHost', () => {
 
     page('?checkpoints=1&view-state=1')
     startDevHost()
-    const path = 'art/Poster.kdesign'
+    const path = 'art/Poster.kmockup'
     await window.devHost.open(path, new ArrayBuffer(1))
     const first = mounted.calls[2]!.options.handlers
     expect(first.kdmStateRead).toBeTypeOf('function')

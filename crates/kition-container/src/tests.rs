@@ -218,7 +218,7 @@ fn refuses_foreign_files_as_not_ours() {
         for other in FORMATS.iter().filter(|o| o.name != f.name) {
             assert!(!f.is_container(&other.write(&sample()).unwrap()), "{} is not a {} file", other.name, f.name);
         }
-        let other = serde_json::to_vec(&serde_json::json!({ "format": "kition.design", "formatVersion": 1 })).unwrap();
+        let other = serde_json::to_vec(&serde_json::json!({ "format": "kition.mockup", "formatVersion": 1 })).unwrap();
         assert!(
             not_ours(f.read(&zip_of(&[("mimetype", mime, false), ("meta.json", &other, true), ("content.json", b"s", false)]))),
             "another format"

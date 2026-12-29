@@ -8,6 +8,8 @@ by revision; the commit a version was built from has the tag `v<version>`.
 - The base is a repository of its own, `KitionPkg/kition-base`, with the history it had in
   `KitionAI/kition-sdk`. A kit names it in its Git dependencies; the crates, the package and their
   contents are the same.
+- The kit of websites and apps is Mockup (`kit.mockup`, `.kmockup`, tools `mockup_*`), which was
+  Design: the list of published kits, the vocabulary and the templates name it so.
 
 ## 0.2.2026122821
 

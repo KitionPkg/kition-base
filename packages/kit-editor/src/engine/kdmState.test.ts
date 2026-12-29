@@ -136,12 +136,12 @@ describe('checkpoints and view state (Kit UI protocol sections 7m, 7n)', () => {
 
   it('without the capabilities, the helpers answer null and do nothing', async () => {
     const host = fakeHost('v1')
-    expect(await listCheckpoints(host, 'a.kdesign')).toBeNull()
-    expect(await updateCheckpoint(host, 'a.kdesign', 'c1', { label: 'x' })).toBeNull()
-    expect(await deleteCheckpoint(host, 'a.kdesign', 'c1')).toBe(false)
-    expect(await readCheckpoint(host, 'a.kdesign', 'c1')).toBeNull()
-    expect(await readViewState(host, 'a.kdesign')).toBeNull()
-    expect(await writeViewState(host, 'a.kdesign', { state: { zoom: 2 } })).toBe(false)
+    expect(await listCheckpoints(host, 'a.kmockup')).toBeNull()
+    expect(await updateCheckpoint(host, 'a.kmockup', 'c1', { label: 'x' })).toBeNull()
+    expect(await deleteCheckpoint(host, 'a.kmockup', 'c1')).toBe(false)
+    expect(await readCheckpoint(host, 'a.kmockup', 'c1')).toBeNull()
+    expect(await readViewState(host, 'a.kmockup')).toBeNull()
+    expect(await writeViewState(host, 'a.kmockup', { state: { zoom: 2 } })).toBe(false)
   })
 
   it('a save without checkpoints records none and asks for none', async () => {
@@ -152,7 +152,7 @@ describe('checkpoints and view state (Kit UI protocol sections 7m, 7n)', () => {
       },
     })
     const recorded: unknown[] = []
-    expect(await writeWithKdmState(host, 'a.kdesign', new Uint8Array([1]), kdmState, 'v1', { checkpoint: { label: 'Sent' }, recorded: (made) => recorded.push(made) })).toBe('v2')
+    expect(await writeWithKdmState(host, 'a.kmockup', new Uint8Array([1]), kdmState, 'v1', { checkpoint: { label: 'Sent' }, recorded: (made) => recorded.push(made) })).toBe('v2')
     expect(asked).toEqual([undefined])
     expect(recorded).toEqual([null])
   })
@@ -169,16 +169,16 @@ describe('checkpoints and view state (Kit UI protocol sections 7m, 7n)', () => {
       checkpoints: { list: async () => ({ checkpoints: [checkpoint], more: false }), update: async () => checkpoint, delete: async () => undefined, read: async () => ({ checkpoint, blobs: bytes(5), snapshot: bytes(6) }) },
     })
     const recorded: unknown[] = []
-    await writeWithKdmState(host, 'a.kdesign', new Uint8Array([1]), kdmState, 'v1', { checkpoint: { label: 'Sent' }, recorded: (made) => recorded.push(made) })
+    await writeWithKdmState(host, 'a.kmockup', new Uint8Array([1]), kdmState, 'v1', { checkpoint: { label: 'Sent' }, recorded: (made) => recorded.push(made) })
     expect(requests).toEqual([{ label: 'Sent' }])
     expect(recorded).toEqual([checkpoint])
-    expect(stored.get('a.kdesign')?.fileStamp).toBe('v2')
+    expect(stored.get('a.kmockup')?.fileStamp).toBe('v2')
     // The checkpoint is asked at the version taken with the saved bytes (UI-R6).
-    expect(new Uint8Array((stored.get('a.kdesign') as KitWrittenKdmState).version)).toEqual(new Uint8Array([9]))
-    expect(await listCheckpoints(host, 'a.kdesign')).toEqual({ checkpoints: [checkpoint], more: false })
-    expect(await deleteCheckpoint(host, 'a.kdesign', 'c1')).toBe(true)
+    expect(new Uint8Array((stored.get('a.kmockup') as KitWrittenKdmState).version)).toEqual(new Uint8Array([9]))
+    expect(await listCheckpoints(host, 'a.kmockup')).toEqual({ checkpoints: [checkpoint], more: false })
+    expect(await deleteCheckpoint(host, 'a.kmockup', 'c1')).toBe(true)
     // A checkpoint keeps its state: the read answers its snapshot.
-    expect(new Uint8Array((await readCheckpoint(host, 'a.kdesign', 'c1'))!.snapshot)).toEqual(new Uint8Array([6]))
+    expect(new Uint8Array((await readCheckpoint(host, 'a.kmockup', 'c1'))!.snapshot)).toEqual(new Uint8Array([6]))
   })
 
   it('a refused checkpoint does not fail the save', async () => {
@@ -188,7 +188,7 @@ describe('checkpoints and view state (Kit UI protocol sections 7m, 7n)', () => {
     })
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const recorded: unknown[] = []
-    expect(await writeWithKdmState(host, 'a.kdesign', new Uint8Array([1]), kdmState, 'v1', { checkpoint: { label: 'x' }, recorded: (made) => recorded.push(made) })).toBe('v2')
+    expect(await writeWithKdmState(host, 'a.kmockup', new Uint8Array([1]), kdmState, 'v1', { checkpoint: { label: 'x' }, recorded: (made) => recorded.push(made) })).toBe('v2')
     expect(recorded).toEqual([null])
     warn.mockRestore()
   })
@@ -209,15 +209,15 @@ describe('checkpoints and view state (Kit UI protocol sections 7m, 7n)', () => {
         },
       },
     })
-    expect(await writeWithKdmState(host, 'a.kdesign', new Uint8Array([1]), kdmState, 'v1', { viewState: { state: { v: 1, zoom: 2 } } })).toBe('v2')
+    expect(await writeWithKdmState(host, 'a.kmockup', new Uint8Array([1]), kdmState, 'v1', { viewState: { state: { v: 1, zoom: 2 } } })).toBe('v2')
     expect(order).toEqual(['file', 'view'])
     expect(written).toEqual([{ state: { v: 1, zoom: 2 } }])
 
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const failing = fakeHost('v1', new Map(), { viewState: { read: async () => Promise.reject(new Error('gone')), write: async () => Promise.reject(new Error('disk full')) } })
-    expect(await writeWithKdmState(failing, 'a.kdesign', new Uint8Array([1]), kdmState, 'v1', { viewState: { state: { zoom: 2 } } })).toBe('v2')
-    expect(await writeViewState(failing, 'a.kdesign', { state: { zoom: 2 } })).toBe(false)
-    expect(await readViewState(failing, 'a.kdesign')).toBeNull()
+    expect(await writeWithKdmState(failing, 'a.kmockup', new Uint8Array([1]), kdmState, 'v1', { viewState: { state: { zoom: 2 } } })).toBe('v2')
+    expect(await writeViewState(failing, 'a.kmockup', { state: { zoom: 2 } })).toBe(false)
+    expect(await readViewState(failing, 'a.kmockup')).toBeNull()
     expect(warn).toHaveBeenCalled()
     warn.mockRestore()
   })
@@ -225,8 +225,8 @@ describe('checkpoints and view state (Kit UI protocol sections 7m, 7n)', () => {
   it('reads none kept as null, and null deletes', async () => {
     const kept: unknown[] = []
     const host = fakeHost('v1', new Map(), { viewState: { read: async () => ({ state: null }), write: async (_path, value) => void kept.push(value) } })
-    expect(await readViewState(host, 'a.kdesign')).toBeNull()
-    expect(await writeViewState(host, 'a.kdesign', null)).toBe(true)
+    expect(await readViewState(host, 'a.kmockup')).toBeNull()
+    expect(await writeViewState(host, 'a.kmockup', null)).toBe(true)
     expect(kept).toEqual([{ state: null }])
   })
 })

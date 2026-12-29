@@ -215,7 +215,7 @@ read-only):
 | --- | --- | --- | --- |
 | board | `.kboard` | | |
 | cad | `.kcad` | `.dxf` | |
-| design | `.kdesign` | | `.fig`, `.sketch` |
+| mockup | `.kmockup` | | `.fig`, `.sketch` |
 | doc | `.kdoc` | `.docx` | `.html`, `.htm` |
 | film | `.kfilm` | | |
 | html | | `.html`, `.htm` | |

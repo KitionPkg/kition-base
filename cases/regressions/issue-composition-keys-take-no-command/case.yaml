@@ -12,7 +12,7 @@ intent: >-
 layer: gate
 source:
   kind: issue
-  from: Kition Design stage 6 (design usable by hand, Chinese input), found in stage S1b
+  from: Kition Mockup stage 6 (design usable by hand, Chinese input), found in stage S1b
   license: owned
 input: []
 steps:

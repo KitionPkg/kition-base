@@ -571,7 +571,7 @@ describe('what the vocabulary allows', () => {
     const indent = stored({ kind: 'number', unit: 'pt' }, { type: 'ParaAttrs', field: 'startIndent' })
     expect(unitVerdicts(indent, concepts.kitUnits.photo)).toEqual([])
     expect(unitVerdicts(stored({ kind: 'number', unit: 'pt' }, { type: 'Layer', field: 'offset' }), concepts.kitUnits.photo)[0]).toMatchObject({ current: 'pt', target: 'px', severity: 'violation' })
-    expect(unitVerdicts({ ...indent, kit: 'design' }, concepts.kitUnits.design)[0]).toMatchObject({ current: 'pt', target: 'px', severity: 'violation' })
+    expect(unitVerdicts({ ...indent, kit: 'mockup' }, concepts.kitUnits.mockup)[0]).toMatchObject({ current: 'pt', target: 'px', severity: 'violation' })
   })
 
   // 7.1-80: a wall-clock setting (an auto-save interval) is integer milliseconds in every kit; film
@@ -708,12 +708,12 @@ describe('what the vocabulary allows', () => {
     expect(s2('motion', { definitions: { ColorSpace: { values: ['srgb'] } } })).toMatchObject([{ current: 'ColorSpace', target: 'kdm.ColorSpace' }])
     // The same name, other content: a word the shared enum lacks, or another shape.
     for (const definition of [{ values: ['normal', 'weird'] }, { members: { mode: { kind: 'string' }, amount: { kind: 'number' } } }]) {
-      const found = s2('design', { definitions: { BlendMode: definition } })
+      const found = s2('mockup', { definitions: { BlendMode: definition } })
       expect(found).toMatchObject([{ current: 'BlendMode', severity: 'review' }])
       expect(found[0].note).toMatch(/same name, other content/)
       expect(found[0].target).toMatch(/another name/)
     }
-    expect(s2('design', { definitions: { Easing: { members: { name: { kind: 'string' }, points: { kind: 'json' } } } } })[0].note).toMatch(/same name, other content/)
+    expect(s2('mockup', { definitions: { Easing: { members: { name: { kind: 'string' }, points: { kind: 'json' } } } } })[0].note).toMatch(/same name, other content/)
     // Exactly the shared definition, an object type, a nested shared type's last name: nothing.
     expect(s2('vector', { definitions: { BlendMode: shared['kdm.BlendMode'] } })).toEqual([])
     expect(s2('doc', { types: { Table: { fields: { rows: { kind: 'json' }, columns: { kind: 'json' } } } } })).toEqual([])
@@ -723,7 +723,7 @@ describe('what the vocabulary allows', () => {
     expect(s2('photo', { definitions: { Frame: { members: { x: px, y: px, width: px, height: px } } } })).toEqual([])
     const int = { kind: 'integer', unit: 'px' }
     expect(s2('vector', { definitions: { Frame: { members: { x: int, y: int, width: int, height: int } } } })).toEqual([])
-    expect(s2('design', { definitions: { Frame: { members: { transform: { kind: 'json' }, width: px, height: px } } } })).toEqual([])
+    expect(s2('mockup', { definitions: { Frame: { members: { transform: { kind: 'json' }, width: px, height: px } } } })).toEqual([])
     expect(s2('board', { definitions: { Frame: { members: { left: px, top: px, right: px, bottom: px } } } })).toMatchObject([{ current: 'Frame', target: expect.stringMatching(/another name/) }])
     expect(s2('board', { definitions: { Frame: { members: { x: px, y: px, width: px, height: px, border: { kind: 'string' } } } } })).toMatchObject([{ current: 'Frame' }])
   })
@@ -963,12 +963,12 @@ describe('the triage of 2026-12-17: what the check learns', () => {
     expect(target({ kit: 'scene', command: 'light.studio', description: 'What the lights point at; or a point [x, y, z] in metres: an object id, "object:<n>"' }, scene)).toBeNull()
     expect(target({ kit: 'scene', command: 'constraint.add', description: 'The target: an object (its id or name), or `{object, bone?}` as inspect reads it' }, scene)).toBeNull()
     expect(target({ kit: 'film', command: 'audioMixing.autoMatch', description: 'lufs?' }, film)).toBeNull()
-    expect(target({ kit: 'design', command: 'board.reattach', commandDescription: 'Moves one end of a connector to another layer or a free page point.' })).toBeNull()
+    expect(target({ kit: 'mockup', command: 'board.reattach', commandDescription: 'Moves one end of a connector to another layer or a free page point.' })).toBeNull()
     // Without the stored member, or naming another object (a submix), or an id: still reported.
     expect(target({ kit: 'scene', command: 'light.studio', description: 'What the lights point at; or a point [x, y, z] in metres: an object id' })).toMatchObject({ target: 'id' })
     expect(target({ kit: 'film', command: 'mixer.addSend', description: 'destination submix id, S1 ordinal or case-insensitive name' }, film)).toMatchObject({ target: 'id' })
-    expect(target({ kit: 'design', command: 'widget.click', commandDescription: 'Clicks a target of a widget so its plugin redraws it.', description: 'an id (a number, or its digits as text)' })).toMatchObject({ target: 'id' })
-    expect(target({ kit: 'design', command: 'arrange.reorder', commandDescription: 'Moves one selected layer into another\'s visual slot.', description: 'an id' })).toMatchObject({ target: 'id' })
+    expect(target({ kit: 'mockup', command: 'widget.click', commandDescription: 'Clicks a target of a widget so its plugin redraws it.', description: 'an id (a number, or its digits as text)' })).toMatchObject({ target: 'id' })
+    expect(target({ kit: 'mockup', command: 'arrange.reorder', commandDescription: 'Moves one selected layer into another\'s visual slot.', description: 'an id' })).toMatchObject({ target: 'id' })
   })
 
   it('T4, T7: takes KHP\'s preview sizes, a raster scale and a rate per pixel or per point as no length', () => {
@@ -1095,7 +1095,7 @@ describe('the triage of 2026-12-17: what the check learns', () => {
     expect(kind({ kit: 'scene', name: 'rotation', kind: 'list', description: 'Rotation in degrees, XYZ Euler [x, y, z]' })).toBe('number')
     // A lock flag named opacity and an orientation named rotation are other things: still compared.
     expect(kind({ kit: 'photo', name: 'opacity', kind: 'boolean', command: 'layer.lockLayers' })).toBe('boolean')
-    expect(kind({ kit: 'design', side: 'storage', name: 'rotation', kind: 'enum', values: ['portrait', 'landscape'] })).toBe('enum')
+    expect(kind({ kit: 'mockup', side: 'storage', name: 'rotation', kind: 'enum', values: ['portrait', 'landscape'] })).toBe('enum')
     expect(kind({ kit: 'slide', name: 'rotation', kind: 'list', description: 'Rotation in degrees, XYZ Euler [x, y, z]' })).toBe('list')
     expect(alias(param({ kit: 'cad', name: 'rotate', kind: 'boolean', command: 'object.array' }))).toBeNull()
     expect(alias(param({ kit: 'cad', name: 'rotate', kind: 'boolean', command: 'object.move' }))).toMatchObject({ target: 'rotation', severity: 'review' })

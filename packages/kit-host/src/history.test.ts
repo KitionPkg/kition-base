@@ -24,7 +24,7 @@ function fakeFrame(onPort: (port: MessagePort) => void) {
 }
 
 const theme = { colorScheme: 'light' as const, tokens: {} }
-const PATH = 'art/Poster.kdesign'
+const PATH = 'art/Poster.kmockup'
 
 /** Mounts a kit with `extra` handlers; answers the capabilities offered and the kit's end of the channel. */
 async function mount(extra: Partial<KitHostHandlers>, readOnly = false) {
@@ -34,13 +34,13 @@ async function mount(extra: Partial<KitHostHandlers>, readOnly = false) {
     kit = new KitPeer(port, 'k')
     kit.handle('ui/initialize', (init) => {
       offered = init.capabilities
-      return { kit: { id: 'kit.design', version: '0.1.0' }, capabilities: ['ai', 'kdm-state'] }
+      return { kit: { id: 'kit.mockup', version: '0.1.0' }, capabilities: ['ai', 'kdm-state'] }
     })
   })
   const connection = await mountKit(frame, {
     origin: '*',
     host: { name: 't', version: '1' },
-    document: { path: PATH, name: 'Poster.kdesign', readOnly },
+    document: { path: PATH, name: 'Poster.kmockup', readOnly },
     theme,
     locale: 'en-US',
     shortcuts: [],

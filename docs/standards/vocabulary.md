@@ -116,7 +116,7 @@ second form, `"unit": "s"` in the kit's schema.
 
 | Rule | Where | What it does instead |
 | --- | --- | --- |
-| W1, W3, W4, W6, W7, V1 (kits) | `tools/vocabulary-known.json` | Each id there is a finding a kit still has, such as Design's `arrange.reorder` parameter `target` and its own `BlendMode`, Slide's stored `kept.tz` and Doc's `ColorKept.val`; `node tools/vocabulary.mjs --kits <kit>` lists a kit's current ones. |
+| W1, W3, W4, W6, W7, V1 (kits) | `tools/vocabulary-known.json` | Each id there is a finding a kit still has, such as Mockup's `arrange.reorder` parameter `target` and its own `BlendMode`, Slide's stored `kept.tz` and Doc's `ColorKept.val`; `node tools/vocabulary.mjs --kits <kit>` lists a kit's current ones. |
 | W5 (Board) | kition-board `crates/kdm/kdm-model/model/schema.json` | Stores `fontSize` with no `unit`. |
 
 ## Changes

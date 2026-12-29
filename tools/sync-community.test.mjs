@@ -170,29 +170,29 @@ describe('sync-community', () => {
   it('prints the product-page skeleton filled from kit.json and the entry: the hero, the six H2 sections, the formats', () => {
     const manifest = JSON.stringify({ ...MANIFEST, version: '0.4.0', level: 'agent-ready' })
     const dir = tempRepo({ 'kit.json': manifest })
-    const result = sync(dir, 'kition-design', '--print-readme')
+    const result = sync(dir, 'kition-mockup', '--print-readme')
     expect(result.code).toBe(0)
     const out = result.out
-    expect(out.startsWith('<div align="center">\n\n# Kition Design\n')).toBe(true)
-    expect(out).toContain(`**${data.repositories['kition-design'].description}**`)
+    expect(out.startsWith('<div align="center">\n\n# Kition Mockup\n')).toBe(true)
+    expect(out).toContain(`**${data.repositories['kition-mockup'].description}**`)
     expect(out).toMatch(/<img src="assets\/readme\/hero\.png" alt="[^"]{20,}" width="100%" \/>/)
     expect(out.match(/^## .*$/gm)).toEqual(['## What it does', '## Quick start', '## Maturity', '## Build and contribute', '## The Kition family', '## License'])
     expect(out).toContain(`${FAMILY_BEGIN}\n## The Kition family\n`)
-    expect(out).toContain('| Design | [Photo](https://github.com/KitionAI/kition-photo) · [Vector](https://github.com/KitionAI/kition-vector) · [Layout](https://github.com/KitionAI/kition-layout) · **Design** |')
+    expect(out).toContain('| Design | [Photo](https://github.com/KitionAI/kition-photo) · [Vector](https://github.com/KitionAI/kition-vector) · [Layout](https://github.com/KitionAI/kition-layout) · **Mockup** |')
     expect(out).toContain(`${FAMILY_END}\n\n## License\n`)
     expect(out).not.toContain('Repository layout')
-    expect(out).toContain('### Why Design\n')
+    expect(out).toContain('### Why Mockup\n')
     expect(out).toContain('| Opens | Creates | Exports |\n| --- | --- | --- |\n| `.kfilm`, `.srt` | `.kfilm` | `.mp4`, `.webm` |\n')
     expect(out).toContain('Version 0.4.0 · KHP 1.0, conformance level `agent-ready`.')
     expect(out).toContain('[![KHP 1.0](https://img.shields.io/badge/KHP-1.0-5645d4)](https://github.com/kitharness/kitharness)')
-    expect(out).toContain('(https://github.com/KitionAI/kition-showcase/tree/main/design)')
+    expect(out).toContain('(https://github.com/KitionAI/kition-showcase/tree/main/mockup)')
     expect(out).toContain('[CONTRIBUTING.md](.github/CONTRIBUTING.md)')
     // What to write in each part is said in HTML comments, which GitHub does not show.
     expect(out.match(/<!--/g)?.length).toBeGreaterThanOrEqual(8)
     expect(snapshot(dir)).toEqual({ 'kit.json': manifest })
     // A kit.json without formats, creates or exports gives a dash.
     const bare = tempRepo({ 'kit.json': JSON.stringify({ version: '0.1.0', khp: '1.0', level: 'basic' }) })
-    expect(sync(bare, 'kition-design', '--print-readme').out).toContain('| — | — | — |')
+    expect(sync(bare, 'kition-mockup', '--print-readme').out).toContain('| — | — | — |')
   })
 
   it('names the base as kits depend on it, @kition/base/editor, and embedding by the package npm installs today', () => {
@@ -420,7 +420,7 @@ describe('repositories.json', () => {
 
   it("says where the full checks run: a kit's CI run, the repository's CI run, or nowhere but the check", () => {
     const files = (name) => Object.fromEntries(generate(entryValues(name)).map((file) => [file.path, file.text]))
-    const kit = files('kition-design')
+    const kit = files('kition-mockup')
     expect(kit['.github/CONTRIBUTING.md']).toContain("```sh\ncargo fmt --all -- --check\n```\n\nThe full checks and tests run on GitHub, in the kit's CI run, for your pull request too\n")
     expect(kit['.github/pull_request_template.md']).toContain("- [ ] `cargo fmt --all -- --check` exits 0\n- [ ] The kit's CI run passes on this pull request\n")
     const sdk = files('kition-sdk')
@@ -434,7 +434,7 @@ describe('repositories.json', () => {
   // A kit without tools/xtask: Kition's kit-ci.yml skips the `cargo xtask ci` step.
   it("lists `cargo xtask ci` in the kit's CI run only for a kit that has tools/xtask", () => {
     const contributing = (name) => generate(entryValues(name)).find((file) => file.path === '.github/CONTRIBUTING.md').text
-    expect(contributing('kition-design')).toContain("(`.github/workflows/ci.yml`: fmt, clippy, `cargo test --workspace`, `cargo xtask ci` and the\neditor's tests)")
+    expect(contributing('kition-mockup')).toContain("(`.github/workflows/ci.yml`: fmt, clippy, `cargo test --workspace`, `cargo xtask ci` and the\neditor's tests)")
     for (const name of ['kition-table', 'kition-html']) {
       expect(contributing(name)).toContain("(`.github/workflows/ci.yml`: fmt, clippy, `cargo test --workspace` and the\neditor's tests)")
       expect(contributing(name)).not.toContain('xtask')

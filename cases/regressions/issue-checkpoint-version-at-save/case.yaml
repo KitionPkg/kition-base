@@ -14,7 +14,7 @@ layer: unit
 dimension: data-safety
 source:
   kind: issue
-  from: kit-dev-host history gap (c766c46), confirmed by the design kit (kition-design a50ea91)
+  from: kit-dev-host history gap (c766c46), confirmed by the design kit (kition-mockup a50ea91)
   license: owned
 input: []
 steps:

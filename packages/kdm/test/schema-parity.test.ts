@@ -42,7 +42,7 @@ function verdict(schema: unknown): { verdict: 'ok' } | { verdict: 'refused'; mes
   }
 }
 
-const KITS = ['board', 'cad', 'design', 'doc', 'film', 'html', 'layout', 'motion', 'note', 'pdf', 'photo', 'scene', 'sheet', 'slide', 'table', 'vector']
+const KITS = ['board', 'cad', 'doc', 'film', 'html', 'layout', 'mockup', 'motion', 'note', 'pdf', 'photo', 'scene', 'sheet', 'slide', 'table', 'vector']
 
 /** The committed schema of a kit checked out beside kition-base, where the kit keeps one (as the Rust test finds it). */
 function kitSchema(kit: string): string | undefined {

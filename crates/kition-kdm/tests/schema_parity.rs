@@ -9,7 +9,7 @@ use serde_json::Value;
 
 /// The 16 kits, each a repository `kition-<kit>` beside kition-base.
 const KITS: [&str; 16] =
-    ["board", "cad", "design", "doc", "film", "html", "layout", "motion", "note", "pdf", "photo", "scene", "sheet", "slide", "table", "vector"];
+    ["board", "cad", "doc", "film", "html", "layout", "mockup", "motion", "note", "pdf", "photo", "scene", "sheet", "slide", "table", "vector"];
 
 fn fixture() -> Value {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/schema-parity.json");

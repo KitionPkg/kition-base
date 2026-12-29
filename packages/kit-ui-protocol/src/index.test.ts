@@ -102,7 +102,7 @@ describe('host request refusals', () => {
 
 describe('picking a file to link', () => {
   it('checks links/pick params', () => {
-    expect(parseLinksPickParams({ purpose: 'library', accept: ['KDESIGN', 'kdesign', 'fig'] })).toEqual({ purpose: 'library', accept: ['kdesign', 'fig'], multiple: false })
+    expect(parseLinksPickParams({ purpose: 'library', accept: ['KMOCKUP', 'kmockup', 'fig'] })).toEqual({ purpose: 'library', accept: ['kmockup', 'fig'], multiple: false })
     expect(parseLinksPickParams({ purpose: 'pictures', accept: ['png'], multiple: true })).toEqual({ purpose: 'pictures', accept: ['png'], multiple: true })
     for (const value of [null, {}, { purpose: 'x' }, { purpose: 'x', accept: [] }, { purpose: 'x', accept: ['.png'] }, { purpose: 'x', accept: ['a/b'] }, { purpose: 1, accept: ['png'] }, { purpose: 'x', accept: [3] }]) {
       expect(parseLinksPickParams(value), JSON.stringify(value)).toBeNull()
@@ -110,11 +110,11 @@ describe('picking a file to link', () => {
   })
 
   it("names a workspace file from the document's folder (HC-P2)", () => {
-    expect(linkPathFrom('Home.kdesign', 'libraries/Icons.kdesign')).toBe('libraries/Icons.kdesign')
-    expect(linkPathFrom('designs/Home.kdesign', 'designs/Icons.kdesign')).toBe('Icons.kdesign')
-    expect(linkPathFrom('designs/app/Home.kdesign', 'libraries/Icons.kdesign')).toBe('../../libraries/Icons.kdesign')
-    expect(linkPathFrom('designs/app/Home.kdesign', 'designs/lib/Icons.kdesign')).toBe('../lib/Icons.kdesign')
-    expect(linkPathFrom('a/b.kdesign', 'a')).toBe('../a')
+    expect(linkPathFrom('Home.kmockup', 'libraries/Icons.kmockup')).toBe('libraries/Icons.kmockup')
+    expect(linkPathFrom('designs/Home.kmockup', 'designs/Icons.kmockup')).toBe('Icons.kmockup')
+    expect(linkPathFrom('designs/app/Home.kmockup', 'libraries/Icons.kmockup')).toBe('../../libraries/Icons.kmockup')
+    expect(linkPathFrom('designs/app/Home.kmockup', 'designs/lib/Icons.kmockup')).toBe('../lib/Icons.kmockup')
+    expect(linkPathFrom('a/b.kmockup', 'a')).toBe('../a')
   })
 })
 

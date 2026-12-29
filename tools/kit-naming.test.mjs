@@ -12,7 +12,7 @@ describe('Kition naming boundaries', () => {
   it('preserves standard formats and generic document contracts', () => {
     expect(checkKitNaming(doc)).toEqual([])
   })
-  it.each([['design', 'Design'], ['scene', 'Scene']])('names %s as a Kition kit like the other fourteen', (name, display) => {
+  it.each([['mockup', 'Mockup'], ['scene', 'Scene']])('names %s as a Kition kit like the other fourteen', (name, display) => {
     expect(checkKitNaming({ id: `kit.${name}`, name: name }).join()).toContain(`name: expected "${display}"`)
   })
   it('does not impose Kition product names on third-party kits', () => {

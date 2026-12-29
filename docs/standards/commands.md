@@ -185,11 +185,11 @@ Wrong: `{ "on": ["$chart"], "params": { "ids": ["$chart"] } }` names the object 
 | Rule | Where | What it does instead |
 | --- | --- | --- |
 | I6, G3 (Photo) | kition-photo engine (`prefs.rs`) | 17 ids `edit.preferences.*` (`edit.preferences.general`, ...) open preference pages under `edit`. |
-| A1 (`make`, `info`, `read`) | ids in the kits' sources | Last segments `make…`, `info` or `read`: CAD 1, Design 2, Film 4, Layout 2, Motion 5, Note 6, PDF 1, Photo 7, Scene 1, Sheet 1, Slide 1, Table 1, Vector 29 (for example `comp.info`, `text.read`, `object.blend.make`). |
+| A1 (`make`, `info`, `read`) | ids in the kits' sources | Last segments `make…`, `info` or `read`: CAD 1, Film 4, Layout 2, Mockup 2, Motion 5, Note 6, PDF 1, Photo 7, Scene 1, Sheet 1, Slide 1, Table 1, Vector 29 (for example `comp.info`, `text.read`, `object.blend.make`). |
 | A3 (Photo) | kition-photo engine and `kit.json` | Renames a layer with `layer.renameLayer {layer, name}`. |
 | A3 (Vector) | kition-vector engine (`cmd/layer.rs`) | Sets a layer's properties with `layer.setProps`. |
 | N1 `view` (Vector) | kition-vector engine (`cmd/docmenu.rs`) | `view.guides.make` turns the selected paths into guides. |
-| P2 (kits) | `tools/vocabulary-known.json` | Its C2 `alias` entries: Design `arrange.reorder` and `widget.click` take `target`, Film `mixer.addSend` takes `target`, Scene `object.order` and `object.rename` take `object`. |
+| P2 (kits) | `tools/vocabulary-known.json` | Its C2 `alias` entries: Mockup `arrange.reorder` and `widget.click` take `target`, Film `mixer.addSend` takes `target`, Scene `object.order` and `object.rename` take `object`. |
 | P2 (Board) | kition-board `agent/guide.md` | `page.rename`, `page.duplicate`, `page.move` and `page.delete` take `page`. |
 | P6 (Board, Motion) | kition-board `files.rs`; kition-motion engine (`commands/media.rs`) | `card.add` and `card.setTarget` (Board), `media.probe` and `media.contactSheet` (Motion) take a path as `file`. |
 | P6 (Table) | kition-table `commands.json` | `file.importCsv`, `file.previewImport` and `file.runImport` take the text as `content`. |

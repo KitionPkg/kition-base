@@ -730,7 +730,7 @@ describe('the export destination and the selected format (CM-F3, CM-F8, CM-F11)'
       }
     })
 
-    // A kit without a scope for the whole document (Design: the selection, this page, frames): a blank range is all of them.
+    // A kit without a scope for the whole document (Mockup: the selection, this page, frames): a blank range is all of them.
     describe('is every page where the dialog has no other scope for the whole document', () => {
       it.each([
         { others: 'none is the whole document', scopes: [{ id: 'page', label: 'This page', params: () => ({ ids: ['3'] }) }, { id: 'current', label: 'Frame 3', params: () => ({ pages: '3' }) }], exported: true },

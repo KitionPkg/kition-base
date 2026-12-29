@@ -6,7 +6,7 @@
 //! fn is_agent_ready() {
 //!     let repo = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
 //!     kition_headless::agent_ready::check(include_str!("../../../kit.json"), repo, || {
-//!         Headless::<DesignDocument>::new(KitInfo::from_manifest(include_str!("../../../kit.json"), &[], &[]).unwrap())
+//!         Headless::<MockupDocument>::new(KitInfo::from_manifest(include_str!("../../../kit.json"), &[], &[]).unwrap())
 //!     })
 //!     .unwrap();
 //! }

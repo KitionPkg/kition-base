@@ -11,7 +11,7 @@ intent: >-
 layer: gate
 source:
   kind: issue
-  from: kit syncs of 2026-11-21 (kition-design, kition-layout docs/quality.md)
+  from: kit syncs of 2026-11-21 (kition-mockup, kition-layout docs/quality.md)
   license: owned
 input: []
 steps:

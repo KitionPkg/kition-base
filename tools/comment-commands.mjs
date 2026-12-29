@@ -35,9 +35,9 @@ const COMMENT = { types: { id: 'string', author: 'string', name: 'string', body:
  */
 export const COMMENT_OWN = {
   cad: [{ command: 'comment.list', params: ['space'], why: 'the threads of one space' }],
-  design: [{ command: 'comment.list', params: ['page'], why: 'the threads of one page' }],
   doc: [{ command: 'comment.add', params: ['suggest'], why: 'the tracked change the thread proposes, which only a text document has' }],
   film: [{ command: 'comment.list', params: ['sequence'], why: 'the threads of one sequence' }],
+  mockup: [{ command: 'comment.list', params: ['page'], why: 'the threads of one page' }],
   motion: [{ command: 'comment.list', params: ['comp'], why: 'the threads of one composition' }],
   pdf: [
     { command: 'comment.list', params: ['page'], why: 'the threads of one page' },

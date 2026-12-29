@@ -3,7 +3,7 @@ id: regressions/issue-menu-ribbon-one-group
 feature: sdk.editor.display-modes
 intent: >-
   A ribbon generated from a menu tab splits the menu's own rows into groups at its separators, in
-  the menu's order, unlabeled (a submenu's group keeps its name). Design's Object menu, 40 rows
+  the menu's order, unlabeled (a submenu's group keeps its name). Mockup's Object menu, 40 rows
   and no submenu, was one huge group of icon-only buttons.
 layer: gate
 source:

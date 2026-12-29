@@ -110,9 +110,9 @@ An editor in Kition is called a **kit**: one engine for one kind of file, in its
       <sub>Flyers, posters and books<br /><code>.klayout</code><br />View <code>.idml</code></sub>
     </td>
     <td width="25%" valign="top">
-      <a href="https://github.com/KitionAI/kition-design"><img src="https://raw.githubusercontent.com/KitionAI/kition/main/docs/readme/kits/design.webp" alt="A sales analytics dashboard design in Kition Design." width="100%" /></a><br />
-      <a href="https://github.com/KitionAI/kition-design"><strong>Design</strong></a><br />
-      <sub>Interface and screen designs<br /><code>.kdesign</code><br />View <code>.fig</code> <code>.sketch</code></sub>
+      <a href="https://github.com/KitionAI/kition-mockup"><img src="https://raw.githubusercontent.com/KitionAI/kition/main/docs/readme/kits/mockup.webp" alt="A sales analytics dashboard design in Kition Mockup." width="100%" /></a><br />
+      <a href="https://github.com/KitionAI/kition-mockup"><strong>Mockup</strong></a><br />
+      <sub>Website and app designs<br /><code>.kmockup</code><br />View <code>.fig</code> <code>.sketch</code></sub>
     </td>
   </tr>
   <tr>
@@ -155,7 +155,7 @@ An editor in Kition is called a **kit**: one engine for one kind of file, in its
 | Design | [Photo](https://github.com/KitionAI/kition-photo) | A layered image editor that opens .psd files |
 |  | [Vector](https://github.com/KitionAI/kition-vector) | A vector graphics editor |
 |  | [Layout](https://github.com/KitionAI/kition-layout) | A page layout editor for flyers, posters and books |
-|  | [Design](https://github.com/KitionAI/kition-design) | An interface design editor |
+|  | [Mockup](https://github.com/KitionAI/kition-mockup) | Design websites and apps |
 | Media | [Film](https://github.com/KitionAI/kition-film) | A video timeline editor |
 |  | [Motion](https://github.com/KitionAI/kition-motion) | A motion graphics editor with keyframes and effects |
 | Engineering | [CAD](https://github.com/KitionAI/kition-cad) | A 2D CAD editor for .dxf drawings |
