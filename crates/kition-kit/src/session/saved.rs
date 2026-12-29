@@ -73,7 +73,10 @@ impl SavedState {
         !self.superseded.get() && same(&self.given) && same(&self.given_before)
     }
 
+    /// Compares all of `state` with what the file holds.
     fn is_the_file(&self, state: &KdmState) -> bool {
+        #[cfg(test)]
+        tests::COMPARED.set(tests::COMPARED.get() + 1);
         self.file.as_ref().is_some_and(|file| state.same_content(file))
     }
 
@@ -118,17 +121,15 @@ impl SavedState {
     /// The answer to a save under way is still about the bytes it gave, not about the document that took this in: until
     /// it comes, they may yet be written over what the file holds.
     pub fn took_in(&mut self, state: &KdmState, same: bool) {
-        let another = !self.is_the_file(state);
-        self.hold(if same { copy(state) } else { None }, another, state);
+        self.hold(if same { copy(state) } else { None }, state, same);
     }
 
     /// [`SavedState::took_in`] of a document that may have changes of its own, whose undo then leaves it as its file
     /// is: `write` writes what was taken in on what the file held before, as the document took it in.
     pub fn took_in_beside(&mut self, state: &KdmState, write: impl FnOnce(&mut KdmState) -> Result<()>) {
-        let file =
-            if self.is_file { copy(state) } else { self.file.as_ref().and_then(copy).and_then(|mut file| write(&mut file).is_ok().then_some(file)) };
-        let another = file.as_ref().is_none_or(|file| !self.is_the_file(file));
-        self.hold(file, another, state);
+        let same = self.is_file;
+        let file = if same { copy(state) } else { self.file.as_ref().and_then(copy).and_then(|mut file| write(&mut file).is_ok().then_some(file)) };
+        self.hold(file, state, same);
     }
 
     /// [`SavedState::took_in_beside`] of the comments stored beside the file, `part`
@@ -144,17 +145,20 @@ impl SavedState {
         });
     }
 
-    /// The file holds `file` from now on (`None`: nobody knows what), `another` than before, and the document is
-    /// `state`.
-    fn hold(&mut self, file: Option<KdmState>, another: bool, state: &KdmState) {
+    /// The file holds `file` from now on (`None`: nobody knows what), and the document is `state`. `same`: that is
+    /// what `file` is a copy of, so the two are not compared.
+    fn hold(&mut self, file: Option<KdmState>, state: &KdmState, same: bool) {
         let given = self.given.take().or_else(|| self.given_before.take());
         let repeated = self.repeated.take();
-        let superseded = self.superseded.take() || (repeated && another);
+        // Asked only for bytes of the file as it was that nobody answered for.
+        let another = repeated && file.as_ref().is_none_or(|file| !self.is_the_file(file));
+        let superseded = self.superseded.take() || another;
         *self = Self { file, ..Self::default() };
         self.given_before.replace(given);
         self.superseded.set(superseded);
         self.repeated.set(repeated && !another);
-        self.stepped(state);
+        self.is_file = if same { self.file.is_some() } else { self.is_the_file(state) };
+        self.unsaved = !(self.is_file && self.known());
     }
 }
 
@@ -173,6 +177,11 @@ mod tests {
     use serde_json::{Map, json};
 
     use super::*;
+
+    thread_local! {
+        /// How often a whole document was compared with its file.
+        pub(super) static COMPARED: Cell<usize> = const { Cell::new(0) };
+    }
 
     struct Doc {
         state: KdmState,
@@ -213,6 +222,26 @@ mod tests {
         let root = state.root_id().ok_or(KdmError::Engine("no root".into()))?;
         state.transact(&Origin::system("import"), |tx| tx.set(&root, "footer", footer.into()))?;
         Ok(())
+    }
+
+    /// regressions/issue-saved-after-taking-the-file-in: a large document read again is not gone through once more.
+    #[test]
+    fn a_document_that_is_what_it_took_in_is_not_compared_with_it() {
+        let mut doc = Doc::new();
+        doc.title("a");
+        COMPARED.set(0);
+        doc.saved.took_in(&doc.state, true);
+        assert!(!doc.saved.unsaved());
+        footer(&mut doc.state, "page 1").unwrap();
+        doc.saved.took_in_beside(&doc.state, |_| panic!("the document has no changes of its own to write it beside"));
+        assert!(!doc.saved.unsaved());
+        assert_eq!(COMPARED.get(), 0);
+        // One with changes of its own is, once.
+        doc.title("b");
+        footer(&mut doc.state, "page 2").unwrap();
+        doc.saved.took_in_beside(&doc.state, |file| footer(file, "page 2"));
+        assert!(doc.saved.unsaved());
+        assert_eq!(COMPARED.get(), 1);
     }
 
     #[test]
