@@ -3,7 +3,8 @@
 // takes kition-base and nothing else. No other kit: a type two kits need is defined in kition-base, and
 // a kit in another kit's build ties their releases together. Not kition-sdk either: the SDK is built on
 // the base for the applications that show kits, so a kit that takes it would wait for its own user.
-// kition-base takes neither.
+// kition-base takes neither. The SDK, the repository that holds the package `@kition/sdk`, is above the
+// base and uses it freely; it takes no kit.
 //
 //   node tools/check-kit-deps.mjs [--repo <dir>]...     default: this repository
 //
@@ -56,6 +57,9 @@ const LOCATION = new RegExp(`(?:^|[/:])kition-${KIT}(?=$|[/#?@]|\\.git)`)
 const BELOW = { repositories: ['kition-base', 'kition-tessera', 'kition-resources'], packages: /^@kition\/(?:base|tessera|resource-[a-z0-9-]+)$/ }
 const REPOSITORY = /(?:github\.com[/:])(KitionAI|KitionPkg)\/([A-Za-z0-9._-]+?)(?=\.git\b|[/#?@]|$)/i
 const SDK = /(?:^|[/:])kition-sdk(?=$|[/#?@]|\.git)/
+
+/** A kit, among what `crateOf`, `packageOf` and `locationOf` name. */
+const IS_KIT = new RegExp(`^kition-${KIT}$`)
 
 const kitName = (kit) => kit && `kition-${kit}`
 const crateOf = (name) => kitName(CRATE.exec(name.replaceAll('_', '-'))?.[1]) ?? (/^kition[-_]sdk(?:[-_]|$)/.test(name) ? 'kition-sdk' : undefined)
@@ -308,7 +312,7 @@ function* sdkUses(dir, files) {
   }
 }
 
-/** `{ kit, files, findings: [{ file, what, of }] }`: `kit` the repository's own (or null), `files` the manifests read. */
+/** `{ kit, sdk, files, findings: [{ file, what, of }] }`: `kit` the repository's own (or null), `sdk` whether it is the SDK's, `files` the manifests read. */
 export function checkRepository(dir) {
   const manifest = path.join(dir, 'kit.json')
   const id = fs.existsSync(manifest) ? JSON.parse(fs.readFileSync(manifest, 'utf8')).id : null
@@ -320,12 +324,13 @@ export function checkRepository(dir) {
   const mine = own && new RegExp(`^(?:kition-|@kition/)${own}(?:-|$)`)
   // The repository's own packages (kition-base's are named @kition/kdm, @kition/kit-editor, ...).
   const packages = new Set(files.filter((file) => path.posix.basename(file) === 'package.json').map((file) => nameOf(path.join(dir, file))))
+  const sdk = own === null && packages.has('@kition/sdk')
   const findings = []
   for (const file of files) {
     try {
       const seen = new Set()
       for (const { what, of } of READERS[path.posix.basename(file)](fs.readFileSync(path.join(dir, file), 'utf8'))) {
-        if (!of || mine?.test(of) || packages.has(of) || seen.has(what)) continue
+        if (!of || mine?.test(of) || packages.has(of) || (sdk && !IS_KIT.test(of)) || seen.has(what)) continue
         seen.add(what)
         findings.push({ file, what, of })
       }
@@ -334,7 +339,7 @@ export function checkRepository(dir) {
     }
   }
   if (own) findings.push(...sdkUses(dir, all))
-  return { kit: own, files: files.length, findings }
+  return { kit: own, sdk, files: files.length, findings }
 }
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -342,13 +347,14 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import
   let failed = 0
   for (const repo of values.repo ?? [root]) {
     try {
-      const { kit, files, findings } = checkRepository(path.resolve(repo))
-      const who = kit ? `the ${kit} kit` : 'a repository that is no kit'
+      const { kit, sdk, files, findings } = checkRepository(path.resolve(repo))
+      const who = kit ? `the ${kit} kit` : sdk ? 'the SDK' : 'a repository that is no kit'
       for (const f of findings) console.error(`FAIL ${path.join(repo, f.file)}: ${f.what} is of ${f.of}`)
       if (findings.length) {
-        console.error(`${repo}: ${who} may take of Kition only what is below it: kition-base, Tessera, the resources. Move what it needs into kition-base (docs/architecture/README.md, invariant 8).`)
+        if (sdk) console.error(`${repo}: the SDK is built on kition-base and takes no kit. Move what it needs into kition-base (docs/architecture/README.md, invariant 8).`)
+        else console.error(`${repo}: ${who} may take of Kition only what is below it: kition-base, Tessera, the resources. Move what it needs into kition-base (docs/architecture/README.md, invariant 8).`)
         failed = Math.max(failed, 1)
-      } else console.log(`PASS ${repo}: ${who} takes nothing of Kition above kition-base (${files} manifests and locks)`)
+      } else console.log(`PASS ${repo}: ${who} takes ${sdk ? 'no kit' : 'nothing of Kition above kition-base'} (${files} manifests and locks)`)
     } catch (error) {
       console.error(`FAIL ${error.message}`)
       failed = 2

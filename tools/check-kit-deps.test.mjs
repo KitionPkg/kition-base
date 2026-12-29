@@ -137,6 +137,18 @@ describe('check-kit-deps', () => {
     expect(findings({ 'package.json': JSON.stringify({ name: 'kition-base', devDependencies: { '@kition/sdk': '0.2.11' } }) }, null).map((f) => f.of)).toEqual(['@kition/sdk'])
   })
 
+  it('lets the SDK build on the base and on its own packages, and refuses it a kit', () => {
+    const sdk = {
+      'packages/sdk/package.json': JSON.stringify({ name: '@kition/sdk', dependencies: { '@kition/kdm': 'workspace:*', '@kition/kit-host': 'workspace:*' } }),
+      'pnpm-lock.yaml': "packages:\n\n  '@kition/kit-ui-protocol@0.2.11':\n",
+    }
+    expect(findings(sdk, null)).toEqual([])
+    const taken = { 'packages/x/package.json': JSON.stringify({ name: '@kition/x', dependencies: { '@kition/film': '0.2.11' } }), 'crates/x/Cargo.toml': '[dependencies]\nkition-motion-project = "1"\n' }
+    expect(findings({ ...sdk, ...taken }, null).map((f) => f.of)).toEqual(['kition-motion', 'kition-film'])
+    // Holding a package of that name does not let a kit past the rule.
+    expect(findings(sdk).map((f) => f.of)).toContain('@kition/kdm')
+  })
+
   it('does not read a comment or a string of another table as a dependency', () => {
     const text = '[package]\nname = "x"\ndescription = "not kition-film" # kition-film = "1"\n\n[package.metadata]\nkition-film = "1"\n'
     expect(findings({ 'crates/x/Cargo.toml': text })).toEqual([])

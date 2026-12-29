@@ -176,7 +176,8 @@ in the kit's command schema; Kition converts it to the agent's one JSON number o
 
 `node tools/check-kit-deps.mjs --repo ../kition-<kit>` fails when a kit depends on another kit or on
 the SDK; without `--repo` it checks that kition-base depends on neither (map invariant 8 in
-[architecture](architecture/README.md)). Of Kition's organizations a kit may take kition-base,
+[architecture](architecture/README.md)). In the SDK, the repository that holds the package
+`@kition/sdk`, it refuses kits alone: the SDK is built on the base and uses its packages. Of Kition's organizations a kit may take kition-base,
 kition-tessera and kition-resources, as repositories or as npm packages; anything else is refused,
 so a new package of the SDK needs no entry here. It reads the repository's tracked `Cargo.toml` files (every
 dependency table, a renamed `package`, a `git` or `path` source, `[patch]`), its `Cargo.lock` files
