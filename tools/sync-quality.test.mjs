@@ -241,7 +241,7 @@ describe('sync-quality: where the checks run', () => {
     expect(bare(dir).code).toBe(0)
     const quality = readIn(dir, 'docs/quality.md')
     expect(quality).not.toMatch(/`cargo xtask (ci|gate|features|eval)/)
-    expect(quality).toContain("| `eval` | Only when a maintainer starts it (kition-sdk's `tools/eval-cases.mjs`):")
+    expect(quality).toContain("| `eval` | Only when a maintainer starts it (kition-base's `tools/eval-cases.mjs`):")
     expect(quality).toContain(
       "which runs fmt,\nclippy, `cargo test --workspace`, and every `test`\nand `test:*` script of `web/` (and of the root, when it has a pnpm lockfile); its\n`cargo xtask` step is skipped, since this kit has no `tools/xtask`.\nA change",
     )
@@ -264,6 +264,10 @@ describe('sync-quality: where the checks run', () => {
     expect(hook).toContain('if [[ -f "$REPO_DIR/../kition-base/tools/vocabulary-known.json" ]]; then')
     expect(hook.indexOf(`CHECK_COMMAND='${FMT}'`)).toBeLessThan(hook.indexOf(vocabulary))
     expect(hook.indexOf(vocabulary)).toBeLessThan(hook.indexOf('bash -c "$CHECK_COMMAND"'))
+    // And that the kit takes of Kition only what is below it: no other kit, and nothing of the SDK.
+    const dependencies = 'node ../kition-base/tools/check-kit-deps.mjs --repo .'
+    expect(hook).toContain(dependencies)
+    expect(hook.indexOf(dependencies)).toBeLessThan(hook.indexOf('bash -c "$CHECK_COMMAND"'))
     expect(hook).not.toMatch(/\{\{|\}\}/)
     expect(readIn(kit, 'docs/quality.md')).toContain(`\`\`\`sh\n${vocabulary}\n\`\`\`\n`)
     expect(bare(kit, '--verify')).toMatchObject({ code: 0, out: 'sync-quality: up to date\n' })
@@ -271,6 +275,7 @@ describe('sync-quality: where the checks run', () => {
       const dir = namedRepo(name)
       bare(dir)
       expect(readIn(dir, '.claude/hooks/quality-gate.sh'), name).not.toContain('vocabulary')
+      expect(readIn(dir, '.claude/hooks/quality-gate.sh'), name).not.toContain('check-kit-deps')
       expect(readIn(dir, 'docs/quality.md'), name).not.toContain('vocabulary')
     }
   })

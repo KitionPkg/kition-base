@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The vocabulary lock, step 1 (measure only): reads the 16 kits' stored model (`model/schema.json`), the
-// SDK's shared types (`schemas/shared-types.json`) and the kits' command catalogues (parameters and,
+// base's shared types (`schemas/shared-types.json`) and the kits' command catalogues (parameters and,
 // where a catalogue declares them, read outputs), and checks them against the unified vocabulary encoded
 // in `tools/vocabulary-concepts.json`: one name per concept, banned aliases, units per kit, plain-word
 // enum values, `kind` tags. It lists every finding by rule (S1-S4, C1-C4, X1; W1, W3 and W6 where the lock
@@ -11,18 +11,18 @@
 //
 //   node tools/vocabulary.mjs [--root <workspace>] [--kits a,b] [--json] [--findings <file>]
 //        [--write-lock [<file>]] [--catalogue <dir> [--id-map <dir>]] [--check [--known <file>] [--lock <file>]]
-//        [--write-known <file>] [--find <word>] [--sdk <kition-base checkout>]
+//        [--write-known <file>] [--find <word>] [--base <kition-base checkout>]
 //
 // Inputs, per kit (`<root>/kition-<kit>`): the stored model at `crates/kdm/kdm-model/model/schema.json`
 // (or the first other `model/schema.json` in the repository); command catalogues, freshest first:
 //   1. JSON the kit's repository holds for its engine (`bindings/wasm/agent-commands.json`,
 //      `bindings/wasm/src/commands.json`, `bindings/wasm/src/param_types.json` and `outputs.json`,
 //      `agent/commands.json`): the kit's HEAD, but usually only part of its commands;
-//   2. the SDK's generated catalogue `packages/script/kits/<kit>.ts`: every command of the kit package
-//      it names, with TypeScript parameter types (no read outputs);
-//   3. with `--catalogue <dir>`: `<dir>/<kit>.json`, an engine's `commands()` output (an array of
-//      `{id, schema, outputSchema}`), used only for what 1 and 2 lack. `--id-map <dir>` renames its ids
-//      with `<dir>/<kit>.json` (old id -> new id) first, for an export older than a rename.
+//   2. with `--catalogue <dir>`: `<dir>/<kit>.json`, every command of the kit's built engine
+//      (`commands()`: an array of `{id, schema, outputSchema}`), as tools/kit-catalogue.mjs writes it
+//      from the kit's own build or from its npm package; the kit CI and the nightly run give it.
+//      `--id-map <dir>` renames its ids with `<dir>/<kit>.json` (old id -> new id) first, for an
+//      export older than a rename.
 // The output names each source with its commit date, and marks a catalogue older than the kit's
 // schema.
 //
@@ -35,7 +35,7 @@
 // list only gets shorter: when a kit clears a finding, remove its id. A `--check` over all kits fails
 // on a known id that no longer occurs (`stale known finding: <id>`); a run over some kits only notes
 // the ids of those kits that do not depend on the other kits, and keeps its exit code. The workflow `vocabulary.yml` runs it
-// nightly and on changes to these files, with the 16 kits checked out at `main` beside the SDK.
+// nightly and on changes to these files, with the 16 kits checked out at `main` beside this repository.
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -191,12 +191,6 @@ export function gitInfo(repo, file) {
   return { commit: commit || null, date: date || null, modified: dirty.status === 0 ? dirty.stdout.trim().length > 0 : null }
 }
 
-/** The committer date of `commit` in `repo`, or null. */
-function commitDate(repo, commit) {
-  const result = spawnSync(git, ['-C', repo, 'show', '-s', '--format=%cI', commit], { encoding: 'utf8' })
-  return result.status === 0 ? result.stdout.trim() : null
-}
-
 /** The kit's stored model file, or null. */
 export function findSchema(repo) {
   const usual = path.join(repo, 'crates/kdm/kdm-model/model/schema.json')
@@ -243,173 +237,6 @@ export function repoCatalogues(repo) {
   return out
 }
 
-// ---- TypeScript catalogue (packages/script/kits/<kit>.ts)
-
-/** A tokenizer over a TypeScript type: punctuation, names, string and number literals, doc comments. */
-function tokens(text) {
-  const out = []
-  let i = 0
-  while (i < text.length) {
-    const c = text[i]
-    if (/\s/.test(c)) { i++; continue }
-    if (text.startsWith('/*', i)) {
-      const end = text.indexOf('*/', i + 2)
-      const body = text.slice(i + 2, end < 0 ? text.length : end).replace(/^\*/, '')
-      out.push({ t: 'doc', v: body.split('\n').map((l) => l.replace(/^\s*\*?\s?/, '')).join(' ').trim() })
-      i = end < 0 ? text.length : end + 2
-      continue
-    }
-    if (text.startsWith('//', i)) { const end = text.indexOf('\n', i); i = end < 0 ? text.length : end; continue }
-    if (c === '"' || c === "'" || c === '`') {
-      let v = ''
-      i++
-      while (i < text.length && text[i] !== c) { if (text[i] === '\\') i++; v += text[i++] }
-      i++
-      out.push({ t: 'str', v })
-      continue
-    }
-    const num = /^-?\d+(?:\.\d+)?/.exec(text.slice(i))
-    if (num && (c === '-' || /\d/.test(c))) { out.push({ t: 'num', v: Number(num[0]) }); i += num[0].length; continue }
-    const name = /^[A-Za-z_$][\w$]*/.exec(text.slice(i))
-    if (name) { out.push({ t: 'name', v: name[0] }); i += name[0].length; continue }
-    out.push({ t: 'p', v: c })
-    i++
-  }
-  return out
-}
-
-/** A TypeScript type as a JSON-schema-like node: `{type, properties, items, enum, anyOf, description}`. */
-export function parseTsType(text) {
-  const toks = tokens(text)
-  let k = 0
-  const peek = () => toks[k]
-  const isP = (v) => toks[k]?.t === 'p' && toks[k].v === v
-  /** Whether the list goes on before its closing `v`, which an unfinished type does not have. */
-  const before = (v) => { if (k >= toks.length) throw new Error(`no ${v} in ${text.slice(0, 80)}`); return !isP(v) }
-  const eat = (v) => { if (!isP(v)) throw new Error(`expected ${v} in ${text.slice(0, 80)}`); k++ }
-
-  function union() {
-    const parts = []
-    if (isP('|')) k++
-    parts.push(postfix())
-    while (isP('|')) { k++; parts.push(postfix()) }
-    if (parts.length === 1) return parts[0]
-    const literals = parts.filter((p) => p.const !== undefined)
-    const rest = parts.filter((p) => p.const === undefined && p.type !== 'null')
-    const lit = literals.length ? { enum: literals.map((p) => p.const) } : null
-    if (!rest.length) return lit ?? { type: 'null' }
-    if (!lit && rest.length === 1) return rest[0]
-    return { anyOf: [...(lit ? [lit] : []), ...rest] }
-  }
-  function postfix() {
-    let node = primary()
-    while (isP('[') && toks[k + 1]?.t === 'p' && toks[k + 1].v === ']') { k += 2; node = { type: 'array', items: node } }
-    return node
-  }
-  function primary() {
-    const tok = peek()
-    if (!tok) return { type: 'other' }
-    if (tok.t === 'str') { k++; return { const: tok.v, type: 'string' } }
-    if (tok.t === 'num') { k++; return { const: tok.v, type: 'number' } }
-    if (tok.t === 'p' && tok.v === '(') { k++; const node = union(); eat(')'); return node }
-    if (tok.t === 'p' && tok.v === '{') return object()
-    if (tok.t === 'p' && tok.v === '[') {
-      k++
-      const items = []
-      while (before(']')) { items.push(union()); if (isP(',')) k++ }
-      k++
-      return { type: 'array', prefixItems: items }
-    }
-    if (tok.t === 'name') {
-      k++
-      const name = tok.v
-      let args = []
-      if (isP('<')) {
-        k++
-        while (before('>')) { args.push(union()); if (isP(',')) k++ }
-        k++
-      }
-      if (name === 'Array' || name === 'ReadonlyArray') return { type: 'array', items: args[0] ?? { type: 'other' } }
-      if (name === 'Record') return { type: 'object', additionalProperties: args[1] ?? { type: 'other' } }
-      const simple = { number: 'number', string: 'string', boolean: 'boolean', null: 'null', undefined: 'null', never: 'null', Json: 'json', unknown: 'json', any: 'json', true: 'boolean', false: 'boolean' }
-      if (name === 'true' || name === 'false') return { type: 'boolean', const: name === 'true' }
-      return simple[name] ? { type: simple[name] } : { type: 'other', ref: name }
-    }
-    k++
-    return { type: 'other' }
-  }
-  function object() {
-    eat('{')
-    const properties = {}
-    let doc = null
-    let additional = null
-    while (!isP('}')) {
-      const tok = peek()
-      if (!tok) throw new Error('unterminated object type')
-      if (tok.t === 'doc') { doc = tok.v; k++; continue }
-      if (tok.t === 'p' && (tok.v === ';' || tok.v === ',')) { k++; continue }
-      if (tok.t === 'p' && tok.v === '[') {
-        // index signature `[key: string]: T`
-        while (before(']')) k++
-        k++
-        if (isP('?')) k++
-        eat(':')
-        additional = union()
-        doc = null
-        continue
-      }
-      if (tok.t === 'name' && tok.v === 'readonly' && (toks[k + 1]?.t === 'name' || toks[k + 1]?.t === 'str')) { k++; continue }
-      const name = tok.v
-      k++
-      const optional = isP('?')
-      if (optional) k++
-      eat(':')
-      const node = union()
-      if (doc) node.description = doc
-      if (optional) node.optional = true
-      properties[name] = node
-      doc = null
-    }
-    k++
-    const node = { type: 'object', properties }
-    if (additional && additional.type !== 'null') node.additionalProperties = additional
-    return node
-  }
-  const node = union()
-  return node
-}
-
-/** The commands of a generated TypeScript catalogue: `[{id, description, params: {name: node}}]`. */
-export function parseTsCatalogue(text) {
-  const head = /export\s+interface\s+\w+Commands\s+extends\s+CommandMap\s*\{/.exec(text)
-  if (!head) throw new Error('no `<Kit>Commands extends CommandMap` interface')
-  // The interface body: balance braces from the head, stepping over strings and comments.
-  let i = head.index + head[0].length
-  let depth = 1
-  const start = i
-  while (i < text.length && depth > 0) {
-    const c = text[i]
-    if (text.startsWith('/*', i)) { const end = text.indexOf('*/', i + 2); i = end < 0 ? text.length : end + 2; continue }
-    if (c === '"' || c === "'") { i++; while (i < text.length && text[i] !== c) { if (text[i] === '\\') i++; i++ } i++; continue }
-    if (c === '{') depth++
-    if (c === '}') depth--
-    i++
-  }
-  if (depth > 0) throw new Error('the commands interface does not end')
-  const body = parseTsType(`{${text.slice(start, i - 1)}}`)
-  return Object.entries(body.properties).map(([id, node]) => ({
-    id,
-    description: node.description ?? '',
-    params: node.type === 'object' ? (node.properties ?? {}) : {},
-  }))
-}
-
-/** The kit package and commit a generated catalogue names on its third line. */
-export function tsCatalogueOrigin(text) {
-  const m = /Kit package: (\S+) \(commit ([0-9a-f]{7,40})\)/.exec(text.split('\n').slice(0, 5).join('\n'))
-  return m ? { package: m[1], commit: m[2] } : { package: null, commit: null }
-}
-
 /**
  * Everything the checks read for one kit: the schema and the merged command catalogue, with where
  * each part came from.
@@ -438,18 +265,7 @@ export function loadKit(root, kit, options = {}) {
     sources.push({ source: label, kind: 'repo', date: info.date, commit: info.commit, modified: info.modified, commands: cat.commands.size, partial: true })
     for (const [id, entry] of cat.commands) fill(id, entry, label, { create: true })
   }
-  // 2. the SDK's generated catalogue
-  const tsFile = path.join(options.sdk ?? path.join(root, 'kition-sdk'), 'packages/script/kits', `${kit}.ts`)
-  if (fs.existsSync(tsFile)) {
-    const text = fs.readFileSync(tsFile, 'utf8')
-    const origin = tsCatalogueOrigin(text)
-    const date = origin.commit && fs.existsSync(repo) ? commitDate(repo, origin.commit) : null
-    const label = `kition-sdk packages/script/kits/${kit}.ts`
-    const list = parseTsCatalogue(text)
-    sources.push({ source: label, kind: 'sdk-typescript', package: origin.package, commit: origin.commit, date, commands: list.length, partial: false })
-    for (const c of list) fill(c.id, { params: c.params, description: c.description }, label, { create: true })
-  }
-  // 3. an engine export given on the command line
+  // 2. the engine's own, given on the command line
   for (const dir of options.catalogues ?? []) {
     const file = path.join(dir, `${kit}.json`)
     if (!fs.existsSync(file)) continue
@@ -458,13 +274,12 @@ export function loadKit(root, kit, options = {}) {
     const label = `export ${path.basename(dir)}/${kit}.json`
     const stat = fs.statSync(file)
     let renamed = 0
-    const create = commands.size === 0
     for (const c of Array.isArray(data) ? data : []) {
       const id = map[c.id] ?? c.id
       if (id !== c.id) renamed++
-      fill(id, { params: c.schema ?? c.params, output: c.outputSchema ?? c.output, description: c.description }, label, { create })
+      fill(id, { params: c.schema ?? c.params, output: c.outputSchema ?? c.output, description: c.description }, label, { create: true })
     }
-    sources.push({ source: label, kind: 'export', date: options.catalogueDate ?? stat.mtime.toISOString(), commands: Array.isArray(data) ? data.length : 0, renamedIds: renamed, partial: !create, note: 'used only for what the sources above lack' })
+    sources.push({ source: label, kind: 'export', date: options.catalogueDate ?? stat.mtime.toISOString(), commands: Array.isArray(data) ? data.length : 0, renamedIds: renamed, partial: false })
   }
   for (const s of sources) s.olderThanSchema = Boolean(s.date && schemaGit?.date && s.date < schemaGit.date)
   return { kit, repo, schemaFile, schema, schemaGit, sources, commands }
@@ -1530,10 +1345,10 @@ export function loadConcepts(file = DEFAULT_CONCEPTS) {
 }
 
 /** Loads and walks the kits and the shared types. */
-export function buildModel({ root, kits = KITS, catalogues = [], idMap = null, catalogueDate = null, sdk: catalogue = null } = {}) {
-  const sdk = catalogue ?? BASE
-  const shared = readJson(path.join(sdk, 'schemas/shared-types.json'))
-  const sharedFile = path.join(sdk, 'schemas/shared-types.json')
+export function buildModel({ root, kits = KITS, catalogues = [], idMap = null, catalogueDate = null, base: given = null } = {}) {
+  const base = given ?? BASE
+  const shared = readJson(path.join(base, 'schemas/shared-types.json'))
+  const sharedFile = path.join(base, 'schemas/shared-types.json')
   const parts = []
   const sharedWalk = walkStorage('sdk', { types: shared.types }, sharedFile, 'shared')
   parts.push({ kit: 'sdk', side: 'shared', file: sharedFile, schema: shared, ...sharedWalk })
@@ -1544,7 +1359,7 @@ export function buildModel({ root, kits = KITS, catalogues = [], idMap = null, c
   const sharedShapes = new Map(Object.entries(shared.types).map(([name, t]) => [name, { keys: membersOf(t), members: memberNodes(t) }]).filter(([, info]) => info.keys.length))
   const loaded = []
   for (const kit of kits) {
-    const k = loadKit(root, kit, { catalogues, idMap, catalogueDate, sdk: catalogue ?? undefined })
+    const k = loadKit(root, kit, { catalogues, idMap, catalogueDate })
     loaded.push(k)
     if (k.schema) parts.push({ kit, side: 'storage', file: k.schemaFile, schema: k.schema, ...walkStorage(kit, k.schema, k.schemaFile) })
     const params = collector()
@@ -1563,7 +1378,7 @@ export function buildModel({ root, kits = KITS, catalogues = [], idMap = null, c
     parts.push({ kit, side: 'param', file: null, ...params })
     parts.push({ kit, side: 'output', file: null, ...outputs })
   }
-  return { root, sdk, kits, shared, sharedFile, sharedGit: gitInfo(sdk, sharedFile), sharedShapes, parts, loaded }
+  return { root, base, kits, shared, sharedFile, sharedGit: gitInfo(base, sharedFile), sharedShapes, parts, loaded }
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -1760,7 +1575,7 @@ export function coversAllKits({ kits, all = KITS, present = kits }) {
  * The known ids (`known`) that no `findings` has any more, sorted. A run that covers all kits
  * ([`coversAllKits`]) sees every finding, so every such id is stale. Any other run sees part of the
  * findings: an id is stale only when its kit (the id's second part) was run and is present, and its
- * finding depends on that kit alone (not a cross-kit check, not the SDK's).
+ * finding depends on that kit alone (not a cross-kit check, not the shared types').
  */
 export function staleKnown(known, findings, { kits, all = KITS, present = kits }) {
   const run = new Set(kits.filter((kit) => present.includes(kit)))
@@ -1775,12 +1590,12 @@ export function staleKnown(known, findings, { kits, all = KITS, present = kits }
 }
 
 function parseArgs(argv) {
-  const o = { sdk: null, root: path.resolve(BASE, '..'), kits: null, json: false, findings: null, writeLock: null, catalogues: [], idMap: null, catalogueDate: null, check: false, known: DEFAULT_KNOWN, lock: null, writeKnown: null, find: null, concepts: DEFAULT_CONCEPTS }
+  const o = { base: null, root: path.resolve(BASE, '..'), kits: null, json: false, findings: null, writeLock: null, catalogues: [], idMap: null, catalogueDate: null, check: false, known: DEFAULT_KNOWN, lock: null, writeKnown: null, find: null, concepts: DEFAULT_CONCEPTS }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     const next = () => { const v = argv[++i]; if (v === undefined) throw new Error(`${a} needs a value`); return v }
     if (a === '--root') o.root = path.resolve(next())
-    else if (a === '--sdk') o.sdk = path.resolve(next())
+    else if (a === '--base') o.base = path.resolve(next())
     else if (a === '--kits') o.kits = next().split(',').filter(Boolean)
     else if (a === '--json') o.json = true
     else if (a === '--findings') o.findings = next()
@@ -1805,7 +1620,7 @@ export function main(argv = process.argv.slice(2)) {
   try { o = parseArgs(argv) } catch (error) { console.error(`vocabulary: ${error.message}`); return 2 }
   if (o.help) { console.log(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 30).map((l) => l.replace(/^\/\/ ?/, '')).join('\n')); return 0 }
   const concepts = loadConcepts(o.concepts)
-  const model = buildModel({ root: o.root, sdk: o.sdk, kits: o.kits ?? KITS, catalogues: o.catalogues, idMap: o.idMap, catalogueDate: o.catalogueDate })
+  const model = buildModel({ root: o.root, base: o.base, kits: o.kits ?? KITS, catalogues: o.catalogues, idMap: o.idMap, catalogueDate: o.catalogueDate })
   if (o.find) { console.log(JSON.stringify(find(model, concepts, o.find), null, 2)); return 0 }
   const findings = analyze(model, concepts)
   const report = buildReport(model, concepts, findings)

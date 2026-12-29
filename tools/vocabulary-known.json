@@ -14,7 +14,6 @@
   "S1|mockup|storage|rotation|crossKitKind|enum",
   "S2|mockup|storage|BlendMode|copy|BlendMode",
   "S2|mockup|storage|Easing|copy|Easing",
-  "S2|layout|storage|DisplayColor|color|DisplayColor",
   "S3|scene|storage|RenderSettings.height|length|px",
   "S3|scene|storage|RenderSettings.width|length|px",
   "S3|slide|storage|Comment.props.kept.tz|keyCase|kept.tz",

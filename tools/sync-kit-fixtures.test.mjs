@@ -57,7 +57,7 @@ describe('sync-kit-fixtures', () => {
     const [fixtures, formats] = [path.join(dir, 'fixtures'), path.join(dir, 'formats.json')]
     fs.mkdirSync(fixtures)
     const kit = (name, ...list) => fs.writeFileSync(path.join(fixtures, `${name}.json`), JSON.stringify({ id: `kit.${name}`, formats: list }))
-    kit('vector', { id: 'svg', role: 'edit', extensions: ['svg'], mime: 'image/svg+xml' }, { id: 'ai', role: 'view', extensions: ['ai', 'eps'] })
+    kit('photo', { id: 'photo', role: 'edit', extensions: ['kphoto'], mime: 'application/vnd.kition.photo' }, { id: 'raw', role: 'view', extensions: ['cr3', 'nef'] })
     kit('note', { id: 'note', role: 'edit', extensions: ['md'] })
     const args = ['--repos', dir, '--fixtures', fixtures, '--formats', formats]
 
@@ -66,7 +66,7 @@ describe('sync-kit-fixtures', () => {
     // In the order of published-kits.json, a kit's formats in its own.
     expect(JSON.parse(fs.readFileSync(formats, 'utf8'))).toEqual([
       { kit: 'note', formats: [{ role: 'edit', extensions: ['md'] }] },
-      { kit: 'vector', formats: [{ role: 'edit', extensions: ['svg'] }, { role: 'view', extensions: ['ai', 'eps'] }] },
+      { kit: 'photo', formats: [{ role: 'edit', extensions: ['kphoto'] }, { role: 'view', extensions: ['cr3', 'nef'] }] },
     ])
     expect(run(['--check', ...args]).status).toBe(0)
   })

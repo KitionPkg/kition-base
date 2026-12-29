@@ -13,7 +13,7 @@
 //                       parameters and read outputs; the units each kit uses; abbreviated enum values
 //   <out>/README.md     what the files are, how to make them again, the data's dates and the limits
 //
-//   node tools/kit-reference.mjs --out <dir> [--root <workspace>] [--sdk <kition-base checkout>]
+//   node tools/kit-reference.mjs --out <dir> [--root <workspace>] [--base <kition-base checkout>]
 //        [--kits a,b] [--catalogue <dir> [--id-map <dir>] [--catalogue-date <date>]]
 //
 // On a machine whose `git` is not the system one, set GIT (`GIT=/usr/bin/git`). It writes no date of
@@ -234,7 +234,7 @@ export function storageSection(schema) {
 // ---------------------------------------------------------------------------------------------------
 // Commands: one row per command and per parameter
 
-/** The type of a JSON-schema-like node (an engine's schema or the TypeScript catalogue's) in a few words. */
+/** The type of a JSON-schema-like node (an engine's schema) in a few words. */
 export function paramType(node, depth = 0) {
   if (!node || typeof node !== 'object') return 'any'
   if (node.const !== undefined) return code(JSON.stringify(node.const))
@@ -277,10 +277,10 @@ function paramValues(node) {
 }
 
 /** Whether a parameter is required: `yes`, `no`, or `?` when the source does not say. */
-function required(node, fromTypeScript) {
+function required(node) {
   if (node?.required === true) return 'yes'
   if (node?.optional === true) return 'no'
-  return fromTypeScript ? 'yes' : '?'
+  return '?'
 }
 
 /** What a command's output holds, in a few words, or '' when its source does not say. */
@@ -343,7 +343,6 @@ export function commandsSection(model, kit) {
     lines.push('| Command | Parameter | Type | Unit | Values | Req | Sets (by name) | Description |', '| --- | --- | --- | --- | --- | --- | --- | --- |')
     for (const id of list) {
       const c = k.commands.get(id)
-      const fromTs = (c.paramsFrom ?? '').endsWith('.ts')
       const said = answers(c.output)
       const desc = [firstSentence(c.description, 160), said && `→ ${said}`].filter(Boolean).join(' ')
       lines.push(`| ${code(id)} |  |  |  |  |  |  | ${cell(desc)} |`)
@@ -358,7 +357,7 @@ export function commandsSection(model, kit) {
           const clash = pu && sets.units.length && !sets.units.includes(pu) && sets.units.some((s) => unitCategory(s) === unitCategory(pu))
           setsText = `${shown}${sets.units.length ? ` (${sets.units.join('/')})` : ''}${clash ? ' ✘' : ''}`
         }
-        lines.push(`|  | ${code(name)} | ${cell(paramType(node))} | ${cell(unit)} | ${cell(paramValues(node))} | ${required(node, fromTs)} | ${cell(setsText)} | ${cell(firstSentence(node?.description, 120))} |`)
+        lines.push(`|  | ${code(name)} | ${cell(paramType(node))} | ${cell(unit)} | ${cell(paramValues(node))} | ${required(node)} | ${cell(setsText)} | ${cell(firstSentence(node?.description, 120))} |`)
       }
     }
     lines.push('')
@@ -687,9 +686,9 @@ export function readmePage(model, concepts, findings, options = {}) {
   lines.push('## Make it again', '')
   lines.push('From the kition-base checkout (the workspace holds `kition-<kit>` beside it):', '', '```sh', 'GIT=/usr/bin/git node tools/kit-reference.mjs --out <dir>', '```', '')
   if (options.catalogues?.length) {
-    lines.push('This copy also read an older engine export (`--catalogue`), for the commands\' answers that the kits\' own sources lack:', '', '```sh', `GIT=/usr/bin/git node tools/kit-reference.mjs --out <dir> ${options.catalogues.map((c) => `--catalogue ${options.relative?.(c) ?? c}`).join(' ')}${options.idMap ? ` --id-map ${options.relative?.(options.idMap) ?? options.idMap}` : ''}${options.catalogueDate ? ` --catalogue-date ${options.catalogueDate}` : ''}`, '```', '')
+    lines.push('This copy read the engines\' own exports (`--catalogue`):', '', '```sh', `GIT=/usr/bin/git node tools/kit-reference.mjs --out <dir> ${options.catalogues.map((c) => `--catalogue ${options.relative?.(c) ?? c}`).join(' ')}${options.idMap ? ` --id-map ${options.relative?.(options.idMap) ?? options.idMap}` : ''}${options.catalogueDate ? ` --catalogue-date ${options.catalogueDate}` : ''}`, '```', '')
   }
-  lines.push('`GIT` is needed only where `git` on the path is not the system one. `--kits a,b` limits the kits; `--root` and `--sdk` name another workspace or checkout. The pages hold no date of their own: the same inputs give the same files.', '')
+  lines.push('`GIT` is needed only where `git` on the path is not the system one. `--kits a,b` limits the kits; `--root` and `--base` name another workspace or checkout. The pages hold no date of their own: the same inputs give the same files.', '')
   lines.push('## Data and dates', '')
   lines.push(`Storage is each kit's \`model/schema.json\`; shared types are kition-base \`schemas/shared-types.json\` (commit ${code(short(model.sharedGit?.commit))} of ${day(model.sharedGit?.date)}). Commands come from the freshest catalogue first: JSON the kit's repository holds for its engine (current, but part of the commands), then kition-base's generated \`packages/script/kits/<kit>.ts\` (every command, but from the published kit package, with TypeScript types: no units, no answers)${options.catalogues?.length ? ', then the export given with `--catalogue` (answers only)' : ''}. The stored values were normalized on ${NORMALIZED}/06; command data older than that may still use the old names, units and values.`, '')
   lines.push('| Kit | Schema commit | Schema date | Command sources (date, commands) | Every command from | Predates normalization |', '| --- | --- | --- | --- | --- | --- |')
@@ -704,11 +703,11 @@ export function readmePage(model, concepts, findings, options = {}) {
   lines.push(`Vocabulary findings over all kits: ${v} violations, ${findings.length - v} to review (with the shared types' own: kit \`sdk\`, not on a kit page).`, '')
   lines.push('## Limits', '')
   lines.push(
-    '- **Commands are older than storage.** No kit commits its full command catalogue yet. The only source with every command is kition-sdk\'s `packages/script/kits/<kit>.ts`, taken from the published kit packages (0.1.1/0.1.2 of 2026-12-04): before the storage normalization, with TypeScript types that drop `unit`, ranges and the answers. The engines\' JSON in some kits is newer but covers part of the commands.',
+    '- **Commands** are complete for a kit whose engine export was given (`--catalogue`, written by `tools/kit-catalogue.mjs` from its build or its npm package); without it, only the part a kit keeps as JSON beside its engine.',
     '- **Units of parameters** are mostly read from descriptions (`~pt`), not declared; a description that names no unit gives none.',
     '- **Answers** (`→ {…}`) show only the top-level members of an output schema where a catalogue declares one; the inspect tool\'s own answer is not machine-readable and is not shown.',
     '- **Sets (by name)** matches a parameter to a stored field by name only. It misses a parameter that sets a field under another name (the X1/W2 cases the vocabulary forbids) and can name a field of the same name on an unrelated type.',
-    '- **Required** is `?` where an engine\'s JSON schema has no `required` list; the TypeScript catalogue\'s optional mark is used where it is the source.',
+    '- **Required** is `?` where an engine\'s JSON schema has no `required` list.',
     '- **Concepts** are matched by name with the vocabulary\'s own alias rules (`tools/vocabulary.mjs`): a concept stored under an unrelated name is not found, and a context-dependent alias is `?`. Font sizes are told from lengths by the name `fontSize` only.',
     '- **Storage** expands what a schema writes inline down to five levels; a named type is linked, not expanded. A schema with uncommitted changes is shown as it is in the working tree (marked in the header).',
     '',
@@ -730,13 +729,13 @@ export function buildReference(model, concepts, findings = analyze(model, concep
 }
 
 function parseArgs(argv) {
-  const o = { out: null, root: path.resolve(BASE, '..'), sdk: null, kits: null, catalogues: [], idMap: null, catalogueDate: null }
+  const o = { out: null, root: path.resolve(BASE, '..'), base: null, kits: null, catalogues: [], idMap: null, catalogueDate: null }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     const next = () => { const v = argv[++i]; if (v === undefined) throw new Error(`${a} needs a value`); return v }
     if (a === '--out') o.out = path.resolve(next())
     else if (a === '--root') o.root = path.resolve(next())
-    else if (a === '--sdk') o.sdk = path.resolve(next())
+    else if (a === '--base') o.base = path.resolve(next())
     else if (a === '--kits') o.kits = next().split(',').filter(Boolean)
     else if (a === '--catalogue') o.catalogues.push(path.resolve(next()))
     else if (a === '--id-map') o.idMap = path.resolve(next())
@@ -753,9 +752,9 @@ export function main(argv = process.argv.slice(2)) {
   try { o = parseArgs(argv) } catch (error) { console.error(`kit-reference: ${error.message}`); return 2 }
   if (o.help) { console.log(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 20).map((l) => l.replace(/^\/\/ ?/, '')).join('\n')); return 0 }
   const concepts = loadConcepts()
-  const model = buildModel({ root: o.root, sdk: o.sdk, kits: o.kits ?? KITS, catalogues: o.catalogues, idMap: o.idMap, catalogueDate: o.catalogueDate })
+  const model = buildModel({ root: o.root, base: o.base, kits: o.kits ?? KITS, catalogues: o.catalogues, idMap: o.idMap, catalogueDate: o.catalogueDate })
   const findings = analyze(model, concepts)
-  const relative = (p) => path.relative(o.sdk ?? BASE, p)
+  const relative = (p) => path.relative(o.base ?? BASE, p)
   const files = buildReference(model, concepts, findings, { catalogues: o.catalogues, idMap: o.idMap, catalogueDate: o.catalogueDate, relative })
   fs.mkdirSync(o.out, { recursive: true })
   for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(o.out, name), text)

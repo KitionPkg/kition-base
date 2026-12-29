@@ -31,7 +31,7 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const DEFAULT_KHP_VERSION = '202612'
 
 /** The kits that always have a native format, before their manifests are read (appliesTo native-format). */
-const NATIVE_FORMAT_KITS = ['table', 'board', 'film', 'slide', 'vector', 'layout', 'motion']
+const NATIVE_FORMAT_KITS = ['table', 'board', 'film', 'slide', 'design', 'motion', 'music']
 
 /** Where a kit's documents are expected (the layout standard), when a row names no file itself. */
 export const EXPECTED_FILES = {

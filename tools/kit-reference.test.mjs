@@ -11,16 +11,16 @@ const concepts = loadConcepts()
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'kit-reference-'))
 afterAll(() => fs.rmSync(temp, { recursive: true, force: true }))
 
-/** A workspace with one kit (`slide`) and an SDK checkout, both small. */
+/** A workspace with one kit (`slide`), the export of its engine's commands, and a base checkout, all small. */
 function workspace() {
   const root = path.join(temp, 'ws')
-  const sdk = path.join(root, 'kition-sdk')
+  const base = path.join(root, 'kition-base')
   const kit = path.join(root, 'kition-slide')
-  fs.mkdirSync(path.join(sdk, 'schemas'), { recursive: true })
-  fs.mkdirSync(path.join(sdk, 'packages/script/kits'), { recursive: true })
+  fs.mkdirSync(path.join(base, 'schemas'), { recursive: true })
+  fs.mkdirSync(path.join(root, 'catalogues'), { recursive: true })
   fs.mkdirSync(path.join(kit, 'crates/kdm/kdm-model/model'), { recursive: true })
   fs.mkdirSync(path.join(kit, 'bindings/wasm/src'), { recursive: true })
-  fs.writeFileSync(path.join(sdk, 'schemas/shared-types.json'), JSON.stringify({
+  fs.writeFileSync(path.join(base, 'schemas/shared-types.json'), JSON.stringify({
     format: 1,
     types: { 'office.Fill': { members: { color: { type: 'kdm.Color' } } }, 'kdm.Color': { members: { rgb: { kind: 'string' } } } },
   }))
@@ -43,19 +43,23 @@ function workspace() {
     },
     definitions: { Glow: { members: { radius: { kind: 'number', unit: 'pt' } } } },
   }))
-  fs.writeFileSync(path.join(sdk, 'packages/script/kits/slide.ts'), `// Generated.
-// Kit package: @kition/slide@0.1.1 (commit 0000000).
-export interface SlideCommands extends CommandMap {
-  /** Turns a shape. */
-  "shape.rotate": { id: string; /** in degrees */ rotation?: number; /** [x, y, w, h] in pt */ rect?: Array<number>; mode?: "fast" | "slow" }
-  /** Inspects a shape. */
-  "shape.inspect": { id: string }
-}
-`)
+  fs.writeFileSync(path.join(root, 'catalogues/slide.json'), JSON.stringify([
+    {
+      id: 'shape.rotate',
+      description: 'Turns a shape.',
+      schema: {
+        id: { type: 'string', required: true },
+        rotation: { type: 'number', description: 'in degrees', optional: true },
+        rect: { type: 'array', items: { type: 'number' }, description: '[x, y, w, h] in pt', optional: true },
+        mode: { enum: ['fast', 'slow'], optional: true },
+      },
+    },
+    { id: 'shape.inspect', description: 'Inspects a shape.', schema: { id: { type: 'string', required: true } } },
+  ]))
   fs.writeFileSync(path.join(kit, 'bindings/wasm/src/commands.json'), JSON.stringify({
     'shape.inspect': { output: { type: 'object', properties: { frame: { type: 'object' }, fill: { type: 'object' } } } },
   }))
-  return { root, sdk }
+  return { root, base, catalogues: [path.join(root, 'catalogues')] }
 }
 
 describe('helpers', () => {
@@ -97,8 +101,8 @@ describe('helpers', () => {
 })
 
 describe('the pages', () => {
-  const { root, sdk } = workspace()
-  const model = buildModel({ root, sdk, kits: ['slide'] })
+  const { root, base, catalogues } = workspace()
+  const model = buildModel({ root, base, catalogues, kits: ['slide'] })
   const findings = analyze(model, concepts)
   const files = buildReference(model, concepts, findings)
 
@@ -110,7 +114,7 @@ describe('the pages', () => {
     const page = files['slide.md']
     expect(page).toContain('| Kit id | `kit.slide` |')
     expect(page).toContain('| Schema version | 3 (KDM 1) |')
-    expect(page).toContain('kition-sdk packages/script/kits/slide.ts')
+    expect(page).toContain('export catalogues/slide.json')
   })
 
   it('says plainly when the command data predates the storage normalization', () => {
@@ -163,10 +167,10 @@ describe('the pages', () => {
   })
 
   it('writes the same files on every run, and the index says how to make them', () => {
-    expect(buildReference(buildModel({ root, sdk, kits: ['slide'] }), concepts)).toEqual(files)
+    expect(buildReference(buildModel({ root, base, catalogues, kits: ['slide'] }), concepts)).toEqual(files)
     expect(files['README.md']).toContain('node tools/kit-reference.mjs --out <dir>')
     const out = path.join(temp, 'out')
-    expect(main(['--root', root, '--sdk', sdk, '--kits', 'slide', '--out', out])).toBe(0)
+    expect(main(['--root', root, '--base', base, '--catalogue', catalogues[0], '--kits', 'slide', '--out', out])).toBe(0)
     expect(fs.readdirSync(out).sort()).toEqual(['README.md', 'concepts.md', 'slide.md'])
     expect(main(['--kits', 'slide'])).toBe(2)
   })

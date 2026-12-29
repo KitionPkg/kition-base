@@ -1,18 +1,18 @@
 [
   "board",
   "cad",
+  "design",
   "doc",
   "film",
   "html",
-  "layout",
   "mockup",
   "motion",
+  "music",
   "note",
   "pdf",
   "photo",
   "scene",
   "sheet",
   "slide",
-  "table",
-  "vector"
+  "table"
 ]

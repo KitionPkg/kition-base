@@ -1806,6 +1806,18 @@ features:
       - regressions/issue-parameter-notes-and-brackets
       - regressions/issue-brackets-and-repeated-items
     since: "2026-11-16"
+  - id: sdk.testing.ai-cases
+    title: Kits check their eval cases with a dry run that calls no model; only a maintainer starts a real run
+    dimension: [ai, function]
+    priority: P1
+    status: has
+    paths:
+      - tools/eval-cases.mjs
+      - tools/eval/**
+      - tools/eval-cases.test.mjs
+    cases:
+      - regressions/issue-ai-dry-run-entry
+    since: "2026-11-16"
   - id: sdk.testing.agent-ready
     title: Kits run the KHP Agent-ready phases in-process (kition_headless::agent_ready::check), which list every failure and ask what KHP asks
     dimension: [ai, function]
@@ -2296,6 +2308,8 @@ features:
     paths:
       - tools/vocabulary.mjs
       - tools/vocabulary.test.mjs
+      - tools/kit-catalogue.mjs
+      - tools/kit-catalogue.test.mjs
       - tools/vocabulary-concepts.json
       - tools/vocabulary-known.json
       - .github/workflows/vocabulary.yml

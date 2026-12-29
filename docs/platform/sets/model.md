@@ -404,8 +404,8 @@ format page.
 - **M29** *(1.2)* Units. A name carries no unit (`duration`, not
   `durationMs`); the unit is in the schema's `unit`. A length is a number in
   the unit of the kit's standard file format, one unit in the whole kit:
-  points (1/72 inch, `pt`) in the Office kits (doc, sheet, slide) and the
-  print kits (pdf, layout), pixels (`px`) in vector, design, board, html,
+  points (1/72 inch, `pt`) in the Office kits (doc, sheet, slide), pdf and
+  design, pixels (`px`) in mockup, board, html,
   photo, film, motion, note and table, metres (`m`) in scene, and the
   drawing's own unit in cad (a unit its schema declares). A font size follows
   the same format (points in photo too). The pixel size of a bitmap or a

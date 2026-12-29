@@ -1,4 +1,5 @@
-// tools/check-kit-deps.mjs: no kit depends on another kit, and the SDK on none (map invariant 8).
+// tools/check-kit-deps.mjs: a kit takes of Kition only what is below it: no other kit, and not the SDK; kition-base
+// takes neither (map invariant 8).
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -9,7 +10,7 @@ import { checkRepository, parseToml } from './check-kit-deps.mjs'
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 const tool = path.join(root, 'tools/check-kit-deps.mjs')
-const SDK = 'https://github.com/KitionPkg/kition-base'
+const BASE = 'https://github.com/KitionPkg/kition-base'
 const REV = 'a'.repeat(40)
 
 const made = []
@@ -23,7 +24,7 @@ function repository(files, kit = 'motion') {
   made.push(dir)
   const all = {
     ...(kit ? { 'kit.json': JSON.stringify({ id: `kit.${kit}` }) } : {}),
-    'Cargo.toml': `[workspace]\nmembers = ["crates/*"]\n\n[workspace.dependencies]\nkition-kit = { git = "${SDK}", rev = "${REV}" }\n`,
+    'Cargo.toml': `[workspace]\nmembers = ["crates/*"]\n\n[workspace.dependencies]\nkition-kit = { git = "${BASE}", rev = "${REV}" }\n`,
     ...files,
   }
   for (const [file, text] of Object.entries(all)) {
@@ -41,9 +42,9 @@ describe('check-kit-deps', () => {
       'crates/interchange/Cargo.toml': crate(
         '[dependencies]\nkition-motion-project = { path = "../project" }\nkition-kit = { workspace = true }\nserde = "1"\nkition-document-store = "1"',
       ),
-      'Cargo.lock': `version = 4\n\n[[package]]\nname = "kition-motion-project"\nversion = "0.2.7"\n\n[[package]]\nname = "kition-kit"\nversion = "0.2.11"\nsource = "git+${SDK}?rev=${REV}#${REV}"\n`,
-      'web/package.json': JSON.stringify({ name: 'kition-motion-ui', dependencies: { '@kition/sdk': '0.2.11', '@kition/tessera': '0.2.6' } }),
-      'web/pnpm-lock.yaml': "importers:\n\n  .:\n    dependencies:\n      '@kition/sdk':\n        specifier: 0.2.11\n\npackages:\n\n  '@kition/sdk@0.2.11':\n",
+      'Cargo.lock': `version = 4\n\n[[package]]\nname = "kition-motion-project"\nversion = "0.2.7"\n\n[[package]]\nname = "kition-kit"\nversion = "0.2.11"\nsource = "git+${BASE}?rev=${REV}#${REV}"\n`,
+      'web/package.json': JSON.stringify({ name: 'kition-motion-ui', dependencies: { '@kition/base': '0.2.11', '@kition/tessera': '0.2.6', '@kition/resource-fonts-core': '0.1.0' } }),
+      'web/pnpm-lock.yaml': "importers:\n\n  .:\n    dependencies:\n      '@kition/base':\n        specifier: 0.2.11\n\npackages:\n\n  '@kition/base@0.2.11':\n",
     }
     expect(findings(files)).toEqual([])
   })
@@ -53,7 +54,7 @@ describe('check-kit-deps', () => {
       'Cargo.toml': `[workspace.dependencies]\nkition-film-project = { git = "https://github.com/KitionAI/kition-film", rev = "${REV}" }\n`,
     })
     expect(found).toHaveLength(1)
-    expect(found[0]).toMatchObject({ file: 'Cargo.toml', kit: 'film' })
+    expect(found[0]).toMatchObject({ file: 'Cargo.toml', of: 'kition-film' })
     expect(found[0].what).toContain('kition-film-project')
   })
 
@@ -70,12 +71,12 @@ describe('check-kit-deps', () => {
     ['a patch', '[patch.crates-io]\ngeom = { git = "https://github.com/KitionAI/kition-film" }'],
   ])('fails on another kit in %s', (_, deps) => {
     const found = findings({ 'crates/interchange/Cargo.toml': crate(deps) })
-    expect(found.map((f) => [f.file, f.kit])).toEqual([['crates/interchange/Cargo.toml', 'film']])
+    expect(found.map((f) => [f.file, f.of])).toEqual([['crates/interchange/Cargo.toml', 'kition-film']])
   })
 
   it('fails on a crate of another kit that only the lock names', () => {
     const lock = `[[package]]\nname = "kition-film-cfb"\nversion = "0.2.6"\nsource = "git+https://github.com/KitionAI/kition-film?rev=${REV}#${REV}"\n`
-    expect(findings({ 'Cargo.lock': lock }).map((f) => [f.file, f.kit])).toEqual([['Cargo.lock', 'film']])
+    expect(findings({ 'Cargo.lock': lock }).map((f) => [f.file, f.of])).toEqual([['Cargo.lock', 'kition-film']])
   })
 
   it.each([
@@ -86,12 +87,54 @@ describe('check-kit-deps', () => {
     ['an override', { pnpm: { overrides: { '@kition/film': '0.2.6' } } }],
   ])('fails on another kit in package.json: %s', (_, manifest) => {
     const found = findings({ 'web/package.json': JSON.stringify({ name: 'kition-motion-ui', ...manifest }) })
-    expect(found.map((f) => [f.file, f.kit])).toEqual([['web/package.json', 'film']])
+    expect(found.map((f) => [f.file, f.of])).toEqual([['web/package.json', 'kition-film']])
   })
 
   it('fails on a kit package that only the pnpm lock names', () => {
     const lock = "packages:\n\n  '@kition/film@0.2.6':\n    resolution: {integrity: sha512-x}\n\nsnapshots:\n\n  '@kition/film@0.2.6': {}\n"
-    expect(findings({ 'web/pnpm-lock.yaml': lock }).map((f) => [f.file, f.kit])).toEqual([['web/pnpm-lock.yaml', 'film']])
+    expect(findings({ 'web/pnpm-lock.yaml': lock }).map((f) => [f.file, f.of])).toEqual([['web/pnpm-lock.yaml', 'kition-film']])
+  })
+
+  it.each([
+    ['its crate from git', { 'Cargo.toml': `[workspace.dependencies]\nkition-kit = { git = "https://github.com/KitionAI/kition-sdk", rev = "${REV}" }\n` }, 'Cargo.toml', 'kition-sdk'],
+    ['its checkout by path', { 'crates/x/Cargo.toml': crate('[dev-dependencies]\nkition-cli = { path = "../../../kition-sdk/crates/kition-cli" }') }, 'crates/x/Cargo.toml', 'kition-sdk'],
+    ['its crate through the lock alone', { 'Cargo.lock': `[[package]]\nname = "kition-kit"\nversion = "0.2.6"\nsource = "git+https://github.com/KitionAI/kition-sdk?rev=${REV}#${REV}"\n` }, 'Cargo.lock', 'kition-sdk'],
+    ['its npm package, for tests alone', { 'web/package.json': JSON.stringify({ name: 'kition-motion-ui', devDependencies: { '@kition/sdk': '0.2.11' } }) }, 'web/package.json', '@kition/sdk'],
+    ['its npm package under another name', { 'web/package.json': JSON.stringify({ name: 'kition-motion-ui', dependencies: { viewer: 'npm:@kition/sdk@0.2.11' } }) }, 'web/package.json', '@kition/sdk'],
+    ['its npm package through the lock alone', { 'web/pnpm-lock.yaml': "packages:\n\n  '@kition/sdk@0.2.11':\n    resolution: {integrity: sha512-x}\n" }, 'web/pnpm-lock.yaml', '@kition/sdk'],
+    ['another repository of the organization', { 'Cargo.toml': `[workspace.dependencies]\nx = { git = "https://github.com/KitionAI/kition-console.git", rev = "${REV}" }\n` }, 'Cargo.toml', 'kition-console'],
+    ['the command line', { 'package.json': JSON.stringify({ name: 'kition-motion', devDependencies: { '@kition/cli': '0.2.11' } }) }, 'package.json', '@kition/cli'],
+  ])('fails a kit that takes the SDK or what is built on it: %s', (_, files, file, of) => {
+    expect(findings(files).map((f) => [f.file, f.of])).toEqual([[file, of]])
+  })
+
+  it.each([
+    ['a test that imports the installed package', 'web/tests/viewer.mjs', "await import('/node_modules/@kition/sdk/dist/standalone/index.js')"],
+    ['a tool run from the checkout beside the kit', 'tools/run.sh', 'node ../kition-sdk/tools/eval-cases.mjs'],
+    ['a path joined from its parts', 'tools/xtask/src/main.rs', 'let sdk = root.join("..").join("kition-sdk");'],
+    ['a variable that names its checkout', 'tools/xtask/src/main.rs', 'std::env::var_os("KITION_SDK_DIR")'],
+    ['a workflow that checks it out', '.github/workflows/x.yml', '  - run: git clone https://github.com/KitionAI/kition-sdk'],
+    ['the schema of its manifest', 'web/schema.json', '{ "$schema": "https://github.com/KitionAI/kition-sdk/schemas/kit.schema.json" }'],
+  ])('fails a kit that reaches the SDK past its manifests: %s', (_, file, text) => {
+    expect(findings({ [file]: `\n${text}\n` })).toMatchObject([{ file: `${file}:2`, of: 'kition-sdk' }])
+  })
+
+  it('lets a document point a reader to the SDK, and a comment name it', () => {
+    const files = {
+      'README.md': 'Show it with [`@kition/sdk`](https://github.com/KitionAI/kition-sdk).\n',
+      'bindings/wasm/src/lib.rs': "// What `kition-sdk`'s viewer shows is this kit's own page.\n",
+    }
+    expect(findings(files)).toEqual([])
+  })
+
+  it('takes the crates of the design system, which is below the kits', () => {
+    expect(findings({ 'crates/x/Cargo.toml': crate(`[dependencies]\nkition-tessera-icons = { git = "https://github.com/KitionAI/kition-tessera", rev = "${REV}" }`) })).toEqual([])
+  })
+
+  it('lets a repository use the packages it holds, and kition-base not the SDK', () => {
+    const own = { 'packages/kdm/package.json': JSON.stringify({ name: '@kition/kdm' }), 'packages/kit-editor/package.json': JSON.stringify({ name: '@kition/kit-editor', dependencies: { '@kition/kdm': 'workspace:*' } }) }
+    expect(findings(own, null)).toEqual([])
+    expect(findings({ 'package.json': JSON.stringify({ name: 'kition-base', devDependencies: { '@kition/sdk': '0.2.11' } }) }, null).map((f) => f.of)).toEqual(['@kition/sdk'])
   })
 
   it('does not read a comment or a string of another table as a dependency', () => {
@@ -101,12 +144,12 @@ describe('check-kit-deps', () => {
 
   it('lets no kit into a repository that is no kit (kition-base)', () => {
     const files = { 'crates/x/Cargo.toml': '[dependencies]\nkition-motion-project = "1"\n' }
-    expect(findings(files, null).map((f) => f.kit)).toEqual(['motion'])
+    expect(findings(files, null).map((f) => f.of)).toEqual(['kition-motion'])
   })
 
   it('checks a kit that is not published yet, and refuses an id that is no kit\'s', () => {
     expect(findings({ 'crates/x/Cargo.toml': '[dependencies]\nkition-newkit-model = "1"\n' }, 'newkit')).toEqual([])
-    expect(findings({ 'crates/x/Cargo.toml': '[dependencies]\nkition-film-geom = "1"\n' }, 'newkit').map((f) => f.kit)).toEqual(['film'])
+    expect(findings({ 'crates/x/Cargo.toml': '[dependencies]\nkition-film-geom = "1"\n' }, 'newkit').map((f) => f.of)).toEqual(['kition-film'])
     expect(() => findings({}, 'New Kit')).toThrow(/no kit's id/)
   })
 

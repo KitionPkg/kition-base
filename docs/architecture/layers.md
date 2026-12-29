@@ -216,8 +216,9 @@ dependency: it is built from the ten packages' sources, with `@kition/tessera`, 
 as optional peers.
 
 No crate or package here depends on a kit. A kit depends on kition-base through Git (Cargo) and
-npm (`@kition/base`), never the other way, and no kit depends on another (map invariant 8).
-[`tools/check-kit-deps.mjs`](../development.md#the-kit-dependency-check) checks both.
+npm (`@kition/base`), never the other way. No kit depends on another, and none on the SDK, which is
+built on the base for the applications that show kits (map invariant 8).
+[`tools/check-kit-deps.mjs`](../development.md#the-kit-dependency-check) checks all of it.
 
 ## The base and the SDK
 
@@ -235,10 +236,10 @@ The base uses nothing of the SDK. The SDK has the base as a Git submodule, `base
 uses its crates and packages as dependencies. So a change of the base releases no SDK: the SDK takes
 it when it moves that commit. A kit depends on the base alone, never on the SDK: its crates come
 from this repository by revision and its editor installs `@kition/base` (`packages/base`), which
-has a version and a [release of its own](../development.md#the-release). Table's viewer test alone
-opens Table in a page with the SDK's embed, as a product does, so `@kition/sdk` is a
-`devDependency` there. Layout and Vector do not follow yet: they take a revision of kition-sdk from before the two
-were separate.
+has a version and a [release of its own](../development.md#the-release). A kit's tests and tools
+keep to the same rule: a test that needs a page around the kit mounts it with `@kition/base/host`,
+and the runner of the eval cases is this repository's `tools/eval-cases.mjs`.
+`tools/check-kit-deps.mjs` checks it ([the kit dependency check](../development.md#the-kit-dependency-check)).
 
 ## A kit repository on the same layers
 

@@ -18,8 +18,8 @@
     ],
     "lines": [
       { "name": "Office", "kits": ["note", "table", "board", "doc", "sheet", "slide", "pdf", "html"] },
-      { "name": "Design", "kits": ["photo", "vector", "layout", "mockup"] },
-      { "name": "Media", "kits": ["film", "motion"] },
+      { "name": "Design", "kits": ["photo", "design", "mockup"] },
+      { "name": "Media", "kits": ["film", "motion", "music"] },
       { "name": "Engineering", "kits": ["cad", "scene"] }
     ]
   },
@@ -64,7 +64,6 @@
       "profile": "kit",
       "title": "Kition Design",
       "github": "KitionAI/kition-design",
-      "family": false,
       "description": "Kition Design: a graphic design editor for posters, covers and social posts, for people and AI agents",
       "fonts": true
     },
@@ -111,6 +110,7 @@
       "profile": "kit",
       "title": "Kition Layout",
       "github": "KitionAI/kition-layout",
+      "family": false,
       "description": "Kition Layout: a page layout editor for flyers, posters and books, for people and AI agents",
       "fonts": true
     },
@@ -133,7 +133,6 @@
       "title": "Kition Music",
       "github": "KitionAI/kition-music",
       "description": "Kition Music: write songs and backing tracks, for people and AI agents",
-      "family": false,
       "build": [
         "cargo test --workspace",
         "cargo build --release -p {{repo}}",
@@ -219,6 +218,7 @@
       "profile": "kit",
       "title": "Kition Vector",
       "github": "KitionAI/kition-vector",
+      "family": false,
       "description": "Kition Vector: a vector graphics editor, for people and AI agents",
       "fonts": true
     },

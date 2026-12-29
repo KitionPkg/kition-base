@@ -13,6 +13,7 @@ on:
     branches: [main]
     paths:
       - tools/vocabulary.mjs
+      - tools/kit-catalogue.mjs
       - tools/vocabulary-concepts.json
       - tools/vocabulary-known.json
       - schemas/shared-types.json
@@ -21,6 +22,7 @@ on:
   pull_request:
     paths:
       - tools/vocabulary.mjs
+      - tools/kit-catalogue.mjs
       - tools/vocabulary-concepts.json
       - tools/vocabulary-known.json
       - schemas/shared-types.json
@@ -63,17 +65,23 @@ jobs:
             done
             echo "kition-$kit $(git -C "kition-$kit" rev-parse --short HEAD)"
           done
-      # The generated catalogues of the kits that commit none of their own are in kition-sdk.
-      - name: Check out the generated catalogues
+      # Every command of each kit, from the engine in its npm package: what people run now. A kit's own
+      # CI run checks the commands of the engine it just built.
+      - name: Read the kits' commands from their npm packages
         run: |
-          git clone --quiet --depth 1 --filter=blob:none --sparse --branch main https://github.com/KitionAI/kition-sdk kition-sdk
-          git -C kition-sdk sparse-checkout set --no-cone '/packages/script/kits/*.ts'
-      # The tool reads the date of the commit a catalogue was generated from; a commit outside the
-      # shallow clone is left undated instead of fetched.
+          for kit in $(node -p "require('./kition-base/published-kits.json').join(' ')"); do
+            mkdir -p "packages/$kit"
+            if ! tarball="$(cd "packages/$kit" && npm pack --silent "@kition/$kit")"; then
+              echo "::warning::npm has no @kition/$kit yet: only the commands the kit keeps in its repository are checked"
+              continue
+            fi
+            tar -xzf "packages/$kit/$tarball" -C "packages/$kit"
+            node kition-base/tools/kit-catalogue.mjs --engine "packages/$kit/package/engine" --kit "$kit" --out catalogues
+          done
       - name: No new vocabulary finding
         env:
           GIT_NO_LAZY_FETCH: '1'
-        run: node kition-base/tools/vocabulary.mjs --root "$GITHUB_WORKSPACE" --check --findings vocabulary-findings.json
+        run: node kition-base/tools/vocabulary.mjs --root "$GITHUB_WORKSPACE" --catalogue catalogues --check --findings vocabulary-findings.json
       - name: Keep the findings
         if: always()
         uses: actions/upload-artifact@v4

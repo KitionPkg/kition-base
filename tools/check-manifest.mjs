@@ -573,9 +573,9 @@ if (levels.includes('L2') && manifest.agent) levels.push('L3')
 else if (levels.includes('L2')) notes.push('L3 needs agent')
 if (levels.includes('L3')) notes.push('L4 needs the kit published in @kition/dsh-kits (published-kits.json; not checked here)')
 // The object model's typings are generated from the schema into kition-sdk's packages/script/kits (L5):
-// --typings, else the kition-sdk this repository is a submodule of, or the one beside it.
+// --typings, else the kition-sdk this repository is a submodule of.
 const typings = manifest.objectModel ? `${manifest.objectModel.namespace.toLowerCase()}.ts` : null
-const generated = typingsDir ? [typingsDir] : [path.join(root, '..'), path.join(root, '..', 'kition-sdk')].map((dir) => path.join(dir, 'packages', 'script', 'kits'))
+const generated = typingsDir ? [typingsDir] : [path.join(root, '..', 'packages', 'script', 'kits')]
 if (contract === 2 && modelSchema && typings && !generated.some((dir) => fs.existsSync(path.join(dir, typings)))) {
   notes.push(`L5 needs object model typings generated into packages/script/kits/${typings}`)
 } else if (contract === 2 && modelSchema && manifest.objectModel) {

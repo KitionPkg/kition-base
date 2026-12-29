@@ -3,7 +3,7 @@ import { lockPin } from './kit-lock.mjs'
 
 export const KIT_NAMES = Object.freeze({
   note: 'Note', doc: 'Doc', slide: 'Slide', sheet: 'Sheet', table: 'Table', board: 'Board',
-  photo: 'Photo', film: 'Film', pdf: 'PDF', vector: 'Vector', layout: 'Layout',
+  photo: 'Photo', film: 'Film', pdf: 'PDF',
   motion: 'Motion', cad: 'CAD', html: 'HTML', design: 'Design', mockup: 'Mockup', scene: 'Scene', music: 'Music',
 })
 

@@ -178,7 +178,7 @@ describe('sync-community', () => {
     expect(out).toMatch(/<img src="assets\/readme\/hero\.png" alt="[^"]{20,}" width="100%" \/>/)
     expect(out.match(/^## .*$/gm)).toEqual(['## What it does', '## Quick start', '## Maturity', '## Build and contribute', '## The Kition family', '## License'])
     expect(out).toContain(`${FAMILY_BEGIN}\n## The Kition family\n`)
-    expect(out).toContain('| Design | [Photo](https://github.com/KitionAI/kition-photo) · [Vector](https://github.com/KitionAI/kition-vector) · [Layout](https://github.com/KitionAI/kition-layout) · **Mockup** |')
+    expect(out).toContain('| Design | [Photo](https://github.com/KitionAI/kition-photo) · [Design](https://github.com/KitionAI/kition-design) · **Mockup** |')
     expect(out).toContain(`${FAMILY_END}\n\n## License\n`)
     expect(out).not.toContain('Repository layout')
     expect(out).toContain('### Why Mockup\n')
@@ -519,7 +519,7 @@ describe('the Kition family section', () => {
   })
 
   it('bolds the README\'s own kit or product, and is left out where the entry sets family false', () => {
-    expect(block('kition-film')).toContain('| Media | **Film** · [Motion](https://github.com/KitionAI/kition-motion) |')
+    expect(block('kition-film')).toContain('| Media | **Film** · [Motion](https://github.com/KitionAI/kition-motion) · [Music](https://github.com/KitionAI/kition-music) |')
     expect(block('kition-sdk')).toContain('| **Kition SDK** |')
     expect(block('kition-resources')).toContain('| **Kition Resources** |')
     for (const entry of ['kiv', 'kitharness.org']) {

@@ -138,8 +138,7 @@ GitHub, so their links are absolute. The kit packages' READMEs are written by
 ## The vocabulary gate
 
 `tools/vocabulary.mjs` reads the 16 kits' stored model (`model/schema.json`) and command catalogues
-beside this checkout (`../kition-<kit>`) and the generated catalogues of a kition-sdk checkout there
-(`../kition-sdk/packages/script/kits/`, for the kits that commit none), and checks
+beside this checkout (`../kition-<kit>`), and checks
 them against the vocabulary in `tools/vocabulary-concepts.json` (one name per concept, one unit per
 quantity, plain-word enum values). `tools/vocabulary-known.json` lists every finding the kits had
 when it was written; `pnpm vocabulary:check` exits 1 on any finding not in it, prints each one with
@@ -150,6 +149,11 @@ schemas/vocabulary.lock.json` also compares the committed lock with what the cod
 no automatic run passes it, so run it by hand when you change the lock's inputs. Without `--check`
 the tool only measures; `node tools/vocabulary.mjs --find <word>` tells what a concept is called and
 which kits use it.
+
+A kit that commits no catalogue has its commands read from its engine: `node tools/kit-catalogue.mjs
+--engine <folder> --kit <kit> --out <dir>` writes what the engine lists (the `engine/` of the kit's
+npm package, or of a build of the kit), and `--catalogue <dir>` gives that folder to the check. A run without
+it says so in the line `Command sources`, and checks the stored model of such a kit only.
 
 The workflow `.github/workflows/vocabulary.yml` runs the check every night against each kit's `main`
 (a sparse clone of only the files the tool reads), and on a push or pull request that changes the
@@ -169,18 +173,24 @@ in the kit's command schema; Kition converts it to the agent's one JSON number o
 
 ## The kit dependency check
 
-`node tools/check-kit-deps.mjs --repo ../kition-<kit>` fails when a kit depends on another kit;
-without `--repo` it checks that kition-base depends on none (map invariant 8 in
-[architecture](architecture/README.md)). It reads the repository's tracked `Cargo.toml` files (every
+`node tools/check-kit-deps.mjs --repo ../kition-<kit>` fails when a kit depends on another kit or on
+the SDK; without `--repo` it checks that kition-base depends on neither (map invariant 8 in
+[architecture](architecture/README.md)). Of Kition's organizations a kit may take kition-base,
+kition-tessera and kition-resources, as repositories or as npm packages; anything else is refused,
+so a new package of the SDK needs no entry here. It reads the repository's tracked `Cargo.toml` files (every
 dependency table, a renamed `package`, a `git` or `path` source, `[patch]`), its `Cargo.lock` files
 (so a crate that only comes in transitively counts), its `package.json` files (npm aliases,
 overrides and linked checkouts included) and its `pnpm-lock.yaml` files; the kits are those of
-`published-kits.json`. It prints each file, dependency and kit, and exits 1; a folder without a
-`Cargo.toml` or a manifest it cannot read exits 2.
+`published-kits.json`. In a kit it also searches the other tracked source files for a way around the
+manifests: `@kition/sdk`, a `KITION_SDK…` variable, `../kition-sdk`, a quoted `"kition-sdk"` or its
+GitHub address. Markdown is not searched, and a comment may name the SDK. It prints each file,
+dependency and what it is of, and exits 1; a folder without a `Cargo.toml` or a manifest it cannot
+read exits 2.
 
-This repository's CI run (`.github/workflows/ci.yml`) checks kition-base, and Kition's kit CI
-(`kit-ci.yml`, in the `Vocabulary` job) checks each kit with kition-base's `main`. A finding is fixed
-by moving what the two kits share into kition-base, not by copying it.
+This repository's CI run (`.github/workflows/ci.yml`) checks kition-base. A kit is checked three
+times with kition-base's `main`: by its Stop hook (`.claude/hooks/quality-gate.sh`), by Kition's
+`scripts/kit-ci.sh push` before anything is pushed, and by the kit CI (`kit-ci.yml`). A finding is
+fixed by moving what the kit needs into kition-base, not by copying it.
 
 ## The kits' manifests
 

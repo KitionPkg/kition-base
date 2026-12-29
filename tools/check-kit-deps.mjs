@@ -1,7 +1,9 @@
 #!/usr/bin/env node
-// Checks that a kit depends on no other kit, and kition-base on none (docs/architecture/README.md,
-// invariant 8). A type two kits need is defined in kition-base; a kit's crate or package in another
-// kit's build ties the two repositories' releases and SDK revisions together.
+// Checks the layers under a kit (docs/architecture/README.md, invariant 8): of Kition's own code a kit
+// takes kition-base and nothing else. No other kit: a type two kits need is defined in kition-base, and
+// a kit in another kit's build ties their releases together. Not kition-sdk either: the SDK is built on
+// the base for the applications that show kits, so a kit that takes it would wait for its own user.
+// kition-base takes neither.
 //
 //   node tools/check-kit-deps.mjs [--repo <dir>]...     default: this repository
 //
@@ -11,11 +13,20 @@
 //   Cargo.lock       every resolved package's name and source, so what comes in transitively too
 //   package.json     the dependency fields and the overrides: names, npm aliases, git and local specs
 //   pnpm-lock.yaml   the packages' keys and the local and git specs
+// and refuses in them another kit, and anything of Kition's organizations that is not on the list of
+// what is below a kit (BELOW): a new crate or package of the SDK is refused without being named here.
+//
+// A kit can also reach the SDK past its manifests: a script that runs a tool of the checkout beside it,
+// a test that imports the installed package. So the kit's other tracked text files are searched for
+// `@kition/sdk`, `KITION_SDK…`, `../kition-sdk`, a quoted "kition-sdk" and a GitHub address of it.
+// Markdown is not (a README may point a reader to the SDK), nor is a sentence that only names it.
+//
 // The kits are published-kits.json's. The repository's own kit is its kit.json's id, published or not
 // yet; one without a kit.json (kition-base) may use no kit at all.
 //
-// Exits 1 naming each file, dependency and kit; 2 when a folder has no Cargo.toml or a manifest
-// cannot be read. Needs Node and git only (no install): Kition's kit CI runs it from a sparse checkout.
+// Exits 1 naming each file, dependency and what it is of; 2 when a folder has no Cargo.toml or a
+// manifest cannot be read. Needs Node and git only (no install): a kit's quality gate, Kition's
+// kit-ci.sh and the kit CI run it, the last from a full checkout of the kit.
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -31,7 +42,7 @@ const DEPENDENCY_TABLES = new Set(['dependencies', 'dev-dependencies', 'build-de
 const NPM_FIELDS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies', 'overrides', 'resolutions']
 
 // ---------------------------------------------------------------------------------------------
-// Which kit a name or a location belongs to
+// What of Kition a name or a location belongs to
 // ---------------------------------------------------------------------------------------------
 
 const KIT = `(${PUBLISHED_KITS.join('|')})`
@@ -40,9 +51,23 @@ const PACKAGE = new RegExp(`^(?:@kition/|kition-)${KIT}(?:-|$)`)
 // A repository or a checkout: `/kition-film`, `/kition-film.git`, `../kition-film/crates/x`.
 const LOCATION = new RegExp(`(?:^|[/:])kition-${KIT}(?=$|[/#?@]|\\.git)`)
 
-const crateKit = (name) => CRATE.exec(name.replaceAll('_', '-'))?.[1]
-const packageKit = (name) => PACKAGE.exec(name)?.[1]
-const locationKit = (text) => LOCATION.exec(text)?.[1]
+// What of Kition is below a kit: the base, the design system (Tessera), and the fonts and recordings,
+// as repositories and as npm packages. Everything else of the organizations is beside a kit or above it.
+const BELOW = { repositories: ['kition-base', 'kition-tessera', 'kition-resources'], packages: /^@kition\/(?:base|tessera|resource-[a-z0-9-]+)$/ }
+const REPOSITORY = /(?:github\.com[/:])(KitionAI|KitionPkg)\/([A-Za-z0-9._-]+?)(?=\.git\b|[/#?@]|$)/i
+const SDK = /(?:^|[/:])kition-sdk(?=$|[/#?@]|\.git)/
+
+const kitName = (kit) => kit && `kition-${kit}`
+const crateOf = (name) => kitName(CRATE.exec(name.replaceAll('_', '-'))?.[1]) ?? (/^kition[-_]sdk(?:[-_]|$)/.test(name) ? 'kition-sdk' : undefined)
+const packageOf = (name) => kitName(PACKAGE.exec(name)?.[1]) ?? (/^@kition\//.test(name) && !BELOW.packages.test(name) ? name : undefined)
+/** The repository of a git address or a path into a checkout, when it is one a kit may not take. */
+function locationOf(text) {
+  const kit = kitName(LOCATION.exec(text)?.[1])
+  if (kit) return kit
+  if (SDK.test(text)) return 'kition-sdk'
+  const repository = REPOSITORY.exec(text)?.[2]
+  return repository && !BELOW.repositories.includes(repository) ? repository : undefined
+}
 
 // ---------------------------------------------------------------------------------------------
 // TOML, as Cargo manifests and locks use it
@@ -169,7 +194,7 @@ export function parseToml(text) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The dependencies each kind of file names: `{ what, kit }`, the kit undefined when it is none
+// The dependencies each kind of file names: `{ what, of }`, `of` undefined when a kit may take it
 // ---------------------------------------------------------------------------------------------
 
 const isTable = (v) => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -179,8 +204,8 @@ function* cargoTable(deps) {
     const from = isTable(spec) ? [spec.git, spec.path].filter((s) => typeof s === 'string') : []
     const crate = (isTable(spec) && typeof spec.package === 'string' && spec.package) || name
     // A name in [replace] is `crate:version`.
-    const kit = crateKit(crate) ?? from.map(locationKit).find(Boolean)
-    yield { what: [name, crate !== name && `package ${crate}`, ...from].filter(Boolean).join(', '), kit }
+    const of = crateOf(crate) ?? from.map(locationOf).find(Boolean)
+    yield { what: [name, crate !== name && `package ${crate}`, ...from].filter(Boolean).join(', '), of }
   }
 }
 
@@ -191,14 +216,14 @@ function* cargoManifest(manifest) {
   }
   yield* cargoTable(manifest.replace)
   for (const [source, deps] of Object.entries(manifest.patch ?? {})) {
-    yield { what: `patch of ${source}`, kit: locationKit(source) }
+    yield { what: `patch of ${source}`, of: locationOf(source) }
     yield* cargoTable(deps)
   }
 }
 
 function* cargoLock(lock) {
   for (const { name, source } of lock.package ?? []) {
-    yield { what: source ? `${name}, ${source}` : name, kit: crateKit(name) ?? (source && locationKit(source)) }
+    yield { what: source ? `${name}, ${source}` : name, of: crateOf(name) ?? (source && locationOf(source)) }
   }
 }
 
@@ -206,14 +231,14 @@ function* npmTable(deps) {
   for (const [name, spec] of Object.entries(deps ?? {})) {
     // An override may be nested: `{ "a": { "b": "1" } }`; its key may be `a>b` or `a@1`.
     const names = name.split('>').map((n) => n.replace(/(?<=.)@.*$/, ''))
-    const kit = names.map(packageKit).find(Boolean)
+    const of = names.map(packageOf).find(Boolean)
     if (isTable(spec)) {
-      if (kit) yield { what: name, kit }
+      if (of) yield { what: name, of }
       yield* npmTable(spec)
       continue
     }
     const alias = /^npm:(@?[^@]+)/.exec(spec)?.[1]
-    yield { what: `${name}, ${spec}`, kit: kit ?? (alias && packageKit(alias)) ?? locationKit(spec) }
+    yield { what: `${name}, ${spec}`, of: of ?? (alias && packageOf(alias)) ?? locationOf(spec) }
   }
 }
 
@@ -226,8 +251,8 @@ function* pnpmLock(text) {
   for (const line of text.split('\n')) {
     const [, whole, key] = /^\s+'?((@?[A-Za-z0-9_./-]+)(?:@[^:]*)?)'?:/.exec(line) ?? []
     const from = /(?:link:|file:|https?:|git\+|git@|github:)\S+/.exec(line)?.[0]
-    if (key && packageKit(key)) yield { what: whole.replace(/'$/, ''), kit: packageKit(key) }
-    else if (from && locationKit(from)) yield { what: from, kit: locationKit(from) }
+    if (key && packageOf(key)) yield { what: whole.replace(/'$/, ''), of: packageOf(key) }
+    else if (from && locationOf(from)) yield { what: from, of: locationOf(from) }
   }
 }
 
@@ -242,40 +267,73 @@ const READERS = {
 // A repository
 // ---------------------------------------------------------------------------------------------
 
-/** The manifests and locks: the tracked ones, or, outside git, those on disk. */
-function manifests(dir) {
+/** The files of the repository: the tracked ones that are there, or, outside git, those on disk. */
+function filesOf(dir) {
   if (fs.existsSync(path.join(dir, '.git'))) {
     const git = process.env.GIT || 'git'
     const tracked = execFileSync(git, ['-C', dir, 'ls-files', '-z'], { encoding: 'utf8', maxBuffer: 1 << 28 })
-    return tracked.split('\0').filter((file) => FILES.has(path.posix.basename(file)))
+    // A sparse checkout, and a file removed but not staged, list more than there is to read.
+    return tracked.split('\0').filter((file) => file && fs.existsSync(path.join(dir, file)))
   }
   return fs
-    .readdirSync(dir, { recursive: true })
-    .map((file) => file.split(path.sep).join('/'))
-    .filter((file) => FILES.has(path.posix.basename(file)) && !file.split('/').some((part) => SKIPPED.has(part)))
+    .readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => path.relative(dir, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'))
+    .filter((file) => !file.split('/').some((part) => SKIPPED.has(part)))
 }
 
-/** `{ kit, files, findings: [{ file, what, kit }] }`: `kit` the repository's own (or null), each finding another kit. */
+/** The `name` of a package.json; a file that cannot be read is reported when its dependencies are. */
+function nameOf(file) {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8')).name
+  } catch {
+    return undefined
+  }
+}
+
+/** How a file that is no manifest reaches the SDK: the installed package, or a checkout beside the kit. */
+const REACHES_SDK = /@kition\/sdk\b|\bKITION_SDK\w*|\.\.\/kition-sdk\b|(["'])kition-sdk\1|github\.com[/:]KitionAI\/kition-sdk\b/
+/** Text a kit's build, tests and tools are written in; the rest is documents, pictures and prose. */
+const TEXT = /(?:^|\/)(?:Makefile|Dockerfile|\.[a-z]*rc)$|\.(?:rs|toml|c|cc|h|js|mjs|cjs|jsx|ts|mts|cts|tsx|css|html|json|ya?ml|sh|bash|py|ps1)$/
+
+function* sdkUses(dir, files) {
+  for (const file of files) {
+    if (!TEXT.test(file) || FILES.has(path.posix.basename(file))) continue
+    const text = fs.readFileSync(path.join(dir, file), 'utf8')
+    if (!REACHES_SDK.test(text)) continue
+    for (const [index, line] of text.split('\n').entries()) {
+      const what = REACHES_SDK.exec(line)?.[0]
+      if (what) yield { file: `${file}:${index + 1}`, what, of: 'kition-sdk' }
+    }
+  }
+}
+
+/** `{ kit, files, findings: [{ file, what, of }] }`: `kit` the repository's own (or null), `files` the manifests read. */
 export function checkRepository(dir) {
   const manifest = path.join(dir, 'kit.json')
   const id = fs.existsSync(manifest) ? JSON.parse(fs.readFileSync(manifest, 'utf8')).id : null
   const own = id === null ? null : /^kit\.([a-z]+)$/.exec(id)?.[1]
   if (own === undefined) throw new Error(`${manifest}: ${JSON.stringify(id)} is no kit's id`)
-  const files = manifests(dir).sort()
+  const all = filesOf(dir).sort()
+  const files = all.filter((file) => FILES.has(path.posix.basename(file)))
   if (!files.includes('Cargo.toml')) throw new Error(`${dir}: no Cargo.toml at its root`)
+  const mine = own && new RegExp(`^(?:kition-|@kition/)${own}(?:-|$)`)
+  // The repository's own packages (kition-base's are named @kition/kdm, @kition/kit-editor, ...).
+  const packages = new Set(files.filter((file) => path.posix.basename(file) === 'package.json').map((file) => nameOf(path.join(dir, file))))
   const findings = []
   for (const file of files) {
     try {
       const seen = new Set()
-      for (const { what, kit } of READERS[path.posix.basename(file)](fs.readFileSync(path.join(dir, file), 'utf8'))) {
-        if (!kit || kit === own || seen.has(what)) continue
+      for (const { what, of } of READERS[path.posix.basename(file)](fs.readFileSync(path.join(dir, file), 'utf8'))) {
+        if (!of || mine?.test(of) || packages.has(of) || seen.has(what)) continue
         seen.add(what)
-        findings.push({ file, what, kit })
+        findings.push({ file, what, of })
       }
     } catch (error) {
       throw new Error(`${path.join(dir, file)}: ${error.message}`)
     }
   }
+  if (own) findings.push(...sdkUses(dir, all))
   return { kit: own, files: files.length, findings }
 }
 
@@ -286,11 +344,11 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import
     try {
       const { kit, files, findings } = checkRepository(path.resolve(repo))
       const who = kit ? `the ${kit} kit` : 'a repository that is no kit'
-      for (const f of findings) console.error(`FAIL ${path.join(repo, f.file)}: ${f.what} is of kition-${f.kit}`)
+      for (const f of findings) console.error(`FAIL ${path.join(repo, f.file)}: ${f.what} is of ${f.of}`)
       if (findings.length) {
-        console.error(`${repo}: ${who} depends on another kit. Move what they share into kition-base (docs/architecture/README.md, invariant 8).`)
+        console.error(`${repo}: ${who} may take of Kition only what is below it: kition-base, Tessera, the resources. Move what it needs into kition-base (docs/architecture/README.md, invariant 8).`)
         failed = Math.max(failed, 1)
-      } else console.log(`PASS ${repo}: ${who} depends on no other kit (${files} manifests and locks)`)
+      } else console.log(`PASS ${repo}: ${who} takes nothing of Kition above kition-base (${files} manifests and locks)`)
     } catch (error) {
       console.error(`FAIL ${error.message}`)
       failed = 2

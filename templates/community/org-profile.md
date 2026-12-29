@@ -100,31 +100,31 @@ An editor in Kition is called a **kit**: one engine for one kind of file, in its
       <sub>Layered images<br /><code>.psd</code> <code>.psb</code></sub>
     </td>
     <td width="25%" valign="top">
-      <a href="https://github.com/KitionAI/kition-vector"><img src="https://raw.githubusercontent.com/KitionAI/kition/main/docs/readme/kits/vector.webp" alt="A mountain lake illustration in Kition Vector." width="100%" /></a><br />
-      <a href="https://github.com/KitionAI/kition-vector"><strong>Vector</strong></a><br />
-      <sub>Vector graphics<br /><code>.svg</code> <code>.kvector</code><br />View <code>.ai</code> <code>.eps</code></sub>
-    </td>
-    <td width="25%" valign="top">
-      <a href="https://github.com/KitionAI/kition-layout"><img src="https://raw.githubusercontent.com/KitionAI/kition/main/docs/readme/kits/layout.webp" alt="A community garden trifold in Kition Layout." width="100%" /></a><br />
-      <a href="https://github.com/KitionAI/kition-layout"><strong>Layout</strong></a><br />
-      <sub>Flyers, posters and books<br /><code>.klayout</code><br />View <code>.idml</code></sub>
+      <a href="https://github.com/KitionAI/kition-design"><img src="https://raw.githubusercontent.com/KitionAI/kition/main/docs/readme/kits/design.webp" alt="A jazz concert poster in Kition Design." width="100%" /></a><br />
+      <a href="https://github.com/KitionAI/kition-design"><strong>Design</strong></a><br />
+      <sub>Posters, covers and social posts<br /><code>.kdesign</code> <code>.svg</code></sub>
     </td>
     <td width="25%" valign="top">
       <a href="https://github.com/KitionAI/kition-mockup"><img src="https://raw.githubusercontent.com/KitionAI/kition/main/docs/readme/kits/mockup.webp" alt="A sales analytics dashboard design in Kition Mockup." width="100%" /></a><br />
       <a href="https://github.com/KitionAI/kition-mockup"><strong>Mockup</strong></a><br />
       <sub>Website and app designs<br /><code>.kmockup</code><br />View <code>.fig</code> <code>.sketch</code></sub>
     </td>
-  </tr>
-  <tr>
     <td width="25%" valign="top">
       <a href="https://github.com/KitionAI/kition-film"><img src="https://raw.githubusercontent.com/KitionAI/kition/main/docs/readme/kits/film.webp" alt="An aurora title card on a video timeline in Kition Film." width="100%" /></a><br />
       <a href="https://github.com/KitionAI/kition-film"><strong>Film</strong></a><br />
       <sub>Video timelines<br /><code>.kfilm</code></sub>
     </td>
+  </tr>
+  <tr>
     <td width="25%" valign="top">
       <a href="https://github.com/KitionAI/kition-motion"><img src="https://raw.githubusercontent.com/KitionAI/kition/main/docs/readme/kits/motion.webp" alt="A logo reveal animation in Kition Motion." width="100%" /></a><br />
       <a href="https://github.com/KitionAI/kition-motion"><strong>Motion</strong></a><br />
       <sub>Motion graphics with keyframes and effects<br /><code>.kmotion</code></sub>
+    </td>
+    <td width="25%" valign="top">
+      <a href="https://github.com/KitionAI/kition-music"><img src="https://raw.githubusercontent.com/KitionAI/kition/main/docs/readme/kits/music.webp" alt="A song with its tracks and notes in Kition Music." width="100%" /></a><br />
+      <a href="https://github.com/KitionAI/kition-music"><strong>Music</strong></a><br />
+      <sub>Songs and backing tracks<br /><code>.kmusic</code></sub>
     </td>
     <td width="25%" valign="top">
       <a href="https://github.com/KitionAI/kition-cad"><img src="https://raw.githubusercontent.com/KitionAI/kition/main/docs/readme/kits/cad.webp" alt="A house lighting circuit drawing in Kition CAD." width="100%" /></a><br />
@@ -153,11 +153,11 @@ An editor in Kition is called a **kit**: one engine for one kind of file, in its
 |  | [PDF](https://github.com/KitionAI/kition-pdf) | Read and edit PDF files |
 |  | [HTML](https://github.com/KitionAI/kition-html) | An editor and live preview for HTML pages |
 | Design | [Photo](https://github.com/KitionAI/kition-photo) | A layered image editor that opens .psd files |
-|  | [Vector](https://github.com/KitionAI/kition-vector) | A vector graphics editor |
-|  | [Layout](https://github.com/KitionAI/kition-layout) | A page layout editor for flyers, posters and books |
+|  | [Design](https://github.com/KitionAI/kition-design) | A graphic design editor for posters, covers and social posts |
 |  | [Mockup](https://github.com/KitionAI/kition-mockup) | Design websites and apps |
 | Media | [Film](https://github.com/KitionAI/kition-film) | A video timeline editor |
 |  | [Motion](https://github.com/KitionAI/kition-motion) | A motion graphics editor with keyframes and effects |
+|  | [Music](https://github.com/KitionAI/kition-music) | Write songs and backing tracks |
 | Engineering | [CAD](https://github.com/KitionAI/kition-cad) | A 2D CAD editor for .dxf drawings |
 |  | [Scene](https://github.com/KitionAI/kition-scene) | A 3D scene editor |
 

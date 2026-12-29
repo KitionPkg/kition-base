@@ -10,6 +10,12 @@ by revision; the commit a version was built from has the tag `v<version>`.
   contents are the same.
 - The kit of websites and apps is Mockup (`kit.mockup`, `.kmockup`, tools `mockup_*`), which was
   Design: the list of published kits, the vocabulary and the templates name it so.
+- The 16 published kits are the new ones: Design (`kit.design`, `.kdesign`: posters, covers and
+  social posts) and Music (`kit.music`, `.kmusic`) are in the list, and Layout and Vector are not.
+- A kit takes nothing of the SDK, in its manifests, its tools or its tests:
+  `tools/check-kit-deps.mjs` refuses it, and each kit's Stop hook runs it. For that, the runner of
+  the eval cases (`tools/eval-cases.mjs`) is here now, and the vocabulary check reads the commands
+  of a kit from the kit's own engine (`tools/kit-catalogue.mjs`).
 
 ## 0.2.2026122821
 

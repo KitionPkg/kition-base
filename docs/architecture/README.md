@@ -93,8 +93,8 @@ These are the invariants a change must not break. Each links to the page that st
    ([one commit, one version](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/document-data.md#one-commit-one-version)). Co-editing is a
    separate capability ([`KitCollab`](../platform/sets/collab.md)).
 8. **Dependencies go one way.** A kit depends on kition-base's crates and packages; kition-base
-   depends on no kit, and no kit depends on another
-   ([where the code is](../platform/data-architecture.md#9-where-the-code-is-and-which-way-dependencies-go)).
+   depends on no kit, no kit depends on another, and no kit depends on the SDK, in its build, its tools
+   or its tests ([where the code is](../platform/data-architecture.md#9-where-the-code-is-and-which-way-dependencies-go)).
    A shared type is defined in kition-base first, never copied into a kit. Inside kition-base, what a
    kit is built on uses nothing of what a product uses ([the base and the SDK](layers.md#the-base-and-the-sdk)).
 

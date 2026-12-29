@@ -67,7 +67,7 @@ A kit whose own format embeds its model writes a ZIP with these entries, in this
   entry, an unsafe entry name, a size over the limits, a newer `formatVersion`.
 
 `kition-container` reads and writes this file for a format. Every kit whose own format is such a file
-uses it: board, cad, design, doc, film, layout, motion, photo, scene, sheet, slide, table and vector.
+uses it: board, cad, design, doc, film, mockup, motion, music, photo, scene, sheet, slide and table.
 
 ## 4. The content encoding
 
@@ -125,7 +125,7 @@ field, a `map` value and a mark value ([`KitModel`](sets/model.md#stored-values)
 | M28(a), (b) | Member names and words are lower camel case plain words, never a file format's abbreviation | `"flipH"`, `"moveAndSize"`, `"shortDot"` (not `"sysDot"`) |
 | M28(c) | A value of several shapes is tagged by `kind`, or, where the set says so, by the one member it holds | `{"kind":"tile",...}`, `{"gradient":{...}}` |
 | M28(d) | A member that is not set is left out; `null` is never written | `{"width":1.5}` |
-| M29 | Lengths in the unit of the kit's standard file format (points for the Office, PDF and layout kits, pixels for most others, metres in scene), angles in degrees from the x axis towards the y axis, ratios as fractions, durations in whole milliseconds (film and motion: `kdm.Tick`; music that follows the tempo: `kdm.Beat`), dates as ISO 8601 UTC, a colour as `kdm.Color`; a name carries no unit | width `1.5`, rotation `90`, opacity `0.4`, duration `500`, colour `{"rgb":"#2E6FD8"}` |
+| M29 | Lengths in the unit of the kit's standard file format (points for the Office and PDF kits and for Design, pixels for most others, metres in scene), angles in degrees from the x axis towards the y axis, ratios as fractions, durations in whole milliseconds (film and motion: `kdm.Tick`; music that follows the tempo: `kdm.Beat`), dates as ISO 8601 UTC, a colour as `kdm.Color`; a name carries no unit | width `1.5`, rotation `90`, opacity `0.4`, duration `500`, colour `{"rgb":"#2E6FD8"}` |
 
 The unit of a length follows the kit's standard file format (the unified vocabulary, section 3);
 the pixel size of a bitmap or a render is pixels in every kit, and a value with another natural

@@ -38,7 +38,8 @@
 //   .github/CODEOWNERS            owner lines for expected results and rule files (a block)
 //   .claude/hooks/quality-gate.sh the Claude Code Stop hook (the whole file); in a kit's repository
 //                                 it also runs tools/vocabulary.mjs --kits <kit> --check from
-//                                 ../kition-base after the check (skipped without that checkout)
+//                                 ../kition-base after the check, and tools/check-kit-deps.mjs
+//                                 (both skipped without that checkout)
 //   .claude/settings.json         the Stop hook entry, added once; other settings are kept
 //
 // A generated block sits between "kition-quality:begin" and "kition-quality:end" markers.

@@ -11,7 +11,7 @@ import { FAMILY_BEGIN, FAMILY_END, ORG_PROFILE, familyBlock, findBlocks, kitForm
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const data = readData()
 const family = readFamily(data)
-const ORDER = ['note', 'table', 'board', 'doc', 'sheet', 'slide', 'pdf', 'html', 'photo', 'vector', 'layout', 'mockup', 'film', 'motion', 'cad', 'scene']
+const ORDER = ['note', 'table', 'board', 'doc', 'sheet', 'slide', 'pdf', 'html', 'photo', 'design', 'mockup', 'film', 'motion', 'music', 'cad', 'scene']
 const PRODUCTS = ['Kition Desktop', 'Kition Showcase', 'Kition SDK', '`kition` command line', 'Kition One', 'Kit Harness Protocol (KHP)', 'Kition Base', 'Kition Tessera', 'Kition Universe', 'Kition Resources']
 /** Names that are private or frozen, and never in the family. */
 const PRIVATE = [/\bkiv\b/i, /khp-bench/i, /Kition Cloud/i, /sponsor/i, /Kition Kits/]
@@ -19,7 +19,7 @@ const PRIVATE = [/\bkiv\b/i, /khp-bench/i, /Kition Cloud/i, /sponsor/i, /Kition 
 describe('the family data', () => {
   it('lists the products and the 16 kits by product line, in the fixed order', () => {
     expect(family.products.map((product) => product.name)).toEqual(PRODUCTS)
-    expect(family.lines.map((line) => [line.name, line.kits.length])).toEqual([['Office', 8], ['Design', 4], ['Media', 2], ['Engineering', 2]])
+    expect(family.lines.map((line) => [line.name, line.kits.length])).toEqual([['Office', 8], ['Design', 3], ['Media', 3], ['Engineering', 2]])
     expect(family.kits.map((info) => info.kit)).toEqual(ORDER)
     expect(family.kits.some((info) => 'preview' in info)).toBe(false)
     for (const product of family.products) for (const [, url] of product.links) expect(url).toMatch(/^https:\/\//)
@@ -48,13 +48,13 @@ describe('the family data', () => {
     expect(family.kits.map((info) => `kition-${info.kit}`).sort()).toEqual(kits.map(([name]) => name).sort())
   })
 
-  it('has Kition Music in both registries, and in no product line before its entry is of the family', () => {
-    expect(data.repositories['kition-music']).toMatchObject({ profile: 'kit', title: 'Kition Music', github: 'KitionAI/kition-music', family: false })
+  it('has Kition Music in both registries, and refuses a kit in a product line whose entry is not of the family', () => {
+    expect(data.repositories['kition-music']).toMatchObject({ profile: 'kit', title: 'Kition Music', github: 'KitionAI/kition-music' })
     expect(data.repositories['kition-music'].build).toContain('cd web && pnpm install && pnpm engine && pnpm test:open')
     const quality = JSON.parse(fs.readFileSync(path.join(root, 'templates/quality/repositories.json'), 'utf8'))
     expect(quality.repositories['kition-music']).toEqual({ check: 'cargo fmt --all -- --check', fullChecks: 'kit-ci' })
     const early = structuredClone(data)
-    early.family.lines[2].kits.push('music')
+    early.repositories['kition-music'].family = false
     expect(() => readFamily(early)).toThrow('kit music is in the product line Media, and its entry says it is not of the family yet')
     delete early.repositories['kition-music'].family
     expect(readFamily(early).kits.map((info) => info.kit)).toContain('music')

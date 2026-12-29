@@ -4,7 +4,7 @@ import path from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import {
   aliasVerdict, analyze, angleDirection, buildLock, buildModel, camel, controlPointsTuple, describedValues, effectiveHints, enumVerdicts, loadConcepts,
-  main, parseTsCatalogue, parseTsType, pointTuple, registeredCode, registeredColourType, registeredCopy, registeredKind, registeredName, registeredUnit,
+  main, pointTuple, registeredCode, registeredColourType, registeredCopy, registeredKind, registeredName, registeredUnit,
   coversAllKits, KITS, sameNameKind, SETTLED, sharedForm, staleKnown, stringifyLock, unitHints, unitVerdicts, walkStorage,
 } from './vocabulary.mjs'
 
@@ -33,49 +33,6 @@ describe('sharedForm', () => {
     expect(sharedForm({ name: 'offset', path: 'EffectValue<dropShadow>.offset' }, concepts)).toBeNull()
     expect(sharedForm({ name: 'end', path: 'PlotStyle.end' }, concepts, 'butt')).toBeNull()
     expect(sharedForm({ name: 'cap', path: 'StrokeLayer.cap' }, concepts, 'round')).toBeNull()
-  })
-})
-
-describe('parseTsType', () => {
-  it('reads an object type with doc comments, optional members, literal unions and arrays', () => {
-    const node = parseTsType('{ /** [x, y, w, h] in pt */ rect?: Array<number>; kind: "shape" | "textBox"; tags: string[]; map?: Record<string, number>; pair: [number, string] }')
-    expect(node.type).toBe('object')
-    expect(node.properties.rect).toEqual({ type: 'array', items: { type: 'number' }, description: '[x, y, w, h] in pt', optional: true })
-    expect(node.properties.kind).toEqual({ enum: ['shape', 'textBox'] })
-    expect(node.properties.tags).toEqual({ type: 'array', items: { type: 'string' } })
-    expect(node.properties.map).toEqual({ type: 'object', additionalProperties: { type: 'number' }, optional: true })
-    expect(node.properties.pair.prefixItems).toHaveLength(2)
-  })
-
-  it('keeps a literal union with another type as anyOf', () => {
-    expect(parseTsType('"auto" | number')).toEqual({ anyOf: [{ enum: ['auto'] }, { type: 'number' }] })
-  })
-
-  it('says that a type is unfinished', () => {
-    for (const text of ['[number, string', 'Array<number', '{ [key: string', '{ x: number']) expect(() => parseTsType(text), text).toThrow(/^(no|unterminated|expected) /)
-  })
-})
-
-describe('parseTsCatalogue', () => {
-  it('says that the interface does not end', () => {
-    const head = 'export interface DemoCommands extends CommandMap {\n  "shape.insert": { width: number }'
-    for (const rest of ['', ' /** cut', ' "cut']) expect(() => parseTsCatalogue(head + rest), rest).toThrow('does not end')
-  })
-
-  it('reads every command of the interface with its parameters', () => {
-    const text = `// Kit package: @kition/demo@0.1.1 (commit abcdef0).
-export interface DemoCommands extends CommandMap {
-  /** Insert. */
-  "shape.insert": { /** in points; a } inside */ width?: number; frame?: { x?: number; w?: number } }
-  "view.refresh": Record<string, never>
-}
-export type X = 1`
-    const commands = parseTsCatalogue(text)
-    expect(commands.map((c) => c.id)).toEqual(['shape.insert', 'view.refresh'])
-    expect(commands[0].description).toBe('Insert.')
-    expect(commands[0].params.width).toEqual({ type: 'number', description: 'in points; a } inside', optional: true })
-    expect(Object.keys(commands[0].params.frame.properties)).toEqual(['x', 'w'])
-    expect(commands[1].params).toEqual({})
   })
 })
 
@@ -264,16 +221,15 @@ describe('aliasVerdict', () => {
   })
 })
 
-/** A workspace with one kit (`slide`) and an SDK checkout, both small. */
+/** A workspace with one kit (`slide`), the export of its engine's commands, and a base checkout, all small. */
 function workspace() {
   const root = path.join(temp, 'ws')
-  const sdk = path.join(root, 'kition-sdk')
+  const base = path.join(root, 'kition-base')
   const kit = path.join(root, 'kition-slide')
-  fs.mkdirSync(path.join(sdk, 'schemas'), { recursive: true })
-  fs.mkdirSync(path.join(sdk, 'packages/script/kits'), { recursive: true })
+  fs.mkdirSync(path.join(base, 'schemas'), { recursive: true })
   fs.mkdirSync(path.join(kit, 'crates/kdm/kdm-model/model'), { recursive: true })
   fs.mkdirSync(path.join(kit, 'bindings/wasm/src'), { recursive: true })
-  fs.writeFileSync(path.join(sdk, 'schemas/shared-types.json'), JSON.stringify({
+  fs.writeFileSync(path.join(base, 'schemas/shared-types.json'), JSON.stringify({
     format: 1,
     // The one colour type is told apart by its variants, each a base with its opacity; film and
     // motion's time is the shared tick type.
@@ -316,23 +272,29 @@ function workspace() {
       GlowColor: { members: { hex: { kind: 'string' } } },
     },
   }))
-  fs.writeFileSync(path.join(sdk, 'packages/script/kits/slide.ts'), `// Generated.
-// Kit package: @kition/slide@0.1.1 (commit 0000000).
-export interface SlideCommands extends CommandMap {
-  /** Rotate. */
-  "shape.rotate": { /** in degrees, counter-clockwise */ angle?: number; /** [x, y, w, h] in pt */ rect?: Array<number>; mode?: "Fast" | "slow"; type?: "a" | "b" }
-  "shape.insert": { frame?: { x?: number; width?: number } }
-}
-`)
+  fs.mkdirSync(path.join(root, 'catalogues'), { recursive: true })
+  fs.writeFileSync(path.join(root, 'catalogues/slide.json'), JSON.stringify([
+    {
+      id: 'shape.rotate',
+      description: 'Rotate.',
+      schema: {
+        angle: { type: 'number', description: 'in degrees, counter-clockwise' },
+        rect: { type: 'array', items: { type: 'number' }, description: '[x, y, w, h] in pt' },
+        mode: { enum: ['Fast', 'slow'] },
+        type: { enum: ['a', 'b'] },
+      },
+    },
+    { id: 'shape.insert', schema: { frame: { type: 'object', properties: { x: { type: 'number' }, width: { type: 'number' } } } } },
+  ]))
   fs.writeFileSync(path.join(kit, 'bindings/wasm/src/commands.json'), JSON.stringify({
     'shape.inspect': { output: { type: 'object', properties: { box: { type: 'array', items: { type: 'number' } }, frame: { type: 'object' } } } },
   }))
-  return { root, sdk }
+  return { root, base, catalogues: [path.join(root, 'catalogues')] }
 }
 
 describe('analyze', () => {
-  const { root, sdk } = workspace()
-  const model = buildModel({ root, sdk, kits: ['slide'] })
+  const { root, base, catalogues } = workspace()
+  const model = buildModel({ root, base, catalogues, kits: ['slide'] })
   const findings = analyze(model, concepts)
   const has = (rule, check, current) => findings.some((f) => f.rule === rule && f.check === check && f.current === current)
 
@@ -392,7 +354,7 @@ describe('analyze', () => {
       expect(f.path).toBeTruthy()
     }
     expect(new Set(findings.map((f) => f.id)).size).toBe(findings.length)
-    expect(analyze(buildModel({ root, sdk, kits: ['slide'] }), concepts)).toEqual(findings)
+    expect(analyze(buildModel({ root, base, catalogues, kits: ['slide'] }), concepts)).toEqual(findings)
   })
 
   it('writes a lock with one line per value, the same on every run', () => {
@@ -401,16 +363,16 @@ describe('analyze', () => {
     expect(lock.storage.slide['Shape.anchor']).toBe('enum {t|ctr|b}')
     expect(lock.commands.slide['shape.rotate rect']).toBe('list')
     expect(lock.outputs.slide['shape.inspect ->.box']).toBe('list')
-    expect(lock.sources.kits.slide.commands.map((s) => s.source)).toEqual(['kition-slide bindings/wasm/src/commands.json', 'kition-sdk packages/script/kits/slide.ts'])
+    expect(lock.sources.kits.slide.commands.map((s) => s.source)).toEqual(['kition-slide bindings/wasm/src/commands.json', 'export catalogues/slide.json'])
     const text = stringifyLock(lock)
-    expect(text).toBe(stringifyLock(buildLock(buildModel({ root, sdk, kits: ['slide'] }), concepts)))
+    expect(text).toBe(stringifyLock(buildLock(buildModel({ root, base, catalogues, kits: ['slide'] }), concepts)))
     expect(text).toContain('\n      "Shape.xfrm.w": "number pt",\n')
   })
 
   it('exits 0 when measuring, and with --check 1 until every finding is known and the lock is current', () => {
     const known = path.join(temp, 'known.json')
     const lock = path.join(temp, 'lock.json')
-    const args = ['--root', root, '--sdk', sdk, '--kits', 'slide']
+    const args = ['--root', root, '--base', base, '--catalogue', catalogues[0], '--kits', 'slide']
     const quiet = (fn) => { const log = console.log; const error = console.error; console.log = () => {}; console.error = () => {}; try { return fn() } finally { console.log = log; console.error = error } }
     expect(quiet(() => main(args))).toBe(0)
     expect(quiet(() => main([...args, '--check', '--known', known]))).toBe(1)
@@ -450,9 +412,9 @@ describe('stale known findings', () => {
   })
 
   it('in a run over some kits, notes a stale id of a kit it ran and keeps its exit code', () => {
-    const { root, sdk } = workspace()
+    const { root, base, catalogues } = workspace()
     const known = path.join(temp, 'stale-known.json')
-    const args = ['--root', root, '--sdk', sdk, '--kits', 'slide', '--known', known]
+    const args = ['--root', root, '--base', base, '--catalogue', catalogues[0], '--kits', 'slide', '--known', known]
     const run = (extra) => {
       const lines = []
       const log = console.log; const error = console.error
@@ -479,7 +441,7 @@ describe('stale known findings', () => {
 
   /** A workspace where every kit has a minimal storage schema, and the kits in `bare` only an empty folder. */
   const everyKit = (bare = []) => {
-    const { root, sdk } = workspace()
+    const { root, base, catalogues } = workspace()
     for (const kit of KITS) {
       if (kit === 'slide') continue
       const dir = path.join(root, `kition-${kit}`)
@@ -488,13 +450,13 @@ describe('stale known findings', () => {
       fs.mkdirSync(path.join(dir, 'crates/kdm/kdm-model/model'), { recursive: true })
       fs.writeFileSync(path.join(dir, 'crates/kdm/kdm-model/model/schema.json'), JSON.stringify({ kdm: 1, kit: `kit.${kit}`, schemaVersion: 1, root: 'File', types: { File: { fields: { title: { kind: 'string' } } } } }))
     }
-    return { root, sdk }
+    return { root, base, catalogues }
   }
 
   it('in a run over all kits, fails --check on a stale id and names it', () => {
-    const { root, sdk } = everyKit()
+    const { root, base, catalogues } = everyKit()
     const known = path.join(temp, 'stale-known-all.json')
-    const args = ['--root', root, '--sdk', sdk, '--known', known]
+    const args = ['--root', root, '--base', base, '--catalogue', catalogues[0], '--known', known]
     const run = (extra) => {
       const lines = []
       const log = console.log; const error = console.error
@@ -512,17 +474,17 @@ describe('stale known findings', () => {
   })
 
   it('does not count a kit whose storage schema did not load as covered: its known ids are not stale', () => {
-    const { root, sdk } = everyKit(['vector'])
+    const { root, base, catalogues } = everyKit(['mockup'])
     const known = path.join(temp, 'stale-known-bare.json')
     const run = (extra) => {
       const lines = []
       const log = console.log; const error = console.error
       console.log = () => {}; console.error = (...line) => lines.push(line.join(' '))
-      try { return { code: main(['--root', root, '--sdk', sdk, '--known', known, ...extra]), output: lines.join('\n') } } finally { console.log = log; console.error = error }
+      try { return { code: main(['--root', root, '--base', base, '--catalogue', catalogues[0], '--known', known, ...extra]), output: lines.join('\n') } } finally { console.log = log; console.error = error }
     }
     expect(run(['--write-known', known]).code).toBe(0)
     const ids = JSON.parse(fs.readFileSync(known, 'utf8')).findings
-    const gone = 'W1|vector|storage|Shape.gone|alias|gone'
+    const gone = 'W1|mockup|storage|Shape.gone|alias|gone'
     fs.writeFileSync(known, JSON.stringify({ format: 1, findings: [...ids, gone] }))
     const checked = run(['--check'])
     expect(checked.code).toBe(0)
@@ -825,11 +787,10 @@ describe('what the vocabulary allows', () => {
 /** A workspace of five kits whose stored names, shapes and times the vocabulary allows. */
 function allowedWorkspace() {
   const root = path.join(temp, 'allowed')
-  const sdk = path.join(root, 'kition-sdk')
-  fs.mkdirSync(path.join(sdk, 'schemas'), { recursive: true })
-  fs.mkdirSync(path.join(sdk, 'packages/script/kits'), { recursive: true })
+  const base = path.join(root, 'kition-base')
+  fs.mkdirSync(path.join(base, 'schemas'), { recursive: true })
   const ratio = { kind: 'number', unit: 'ratio' }
-  fs.writeFileSync(path.join(sdk, 'schemas/shared-types.json'), JSON.stringify({
+  fs.writeFileSync(path.join(base, 'schemas/shared-types.json'), JSON.stringify({
     format: 1,
     types: {
       'kdm.Tick': { kind: 'integer', unit: 'tick' },
@@ -857,12 +818,12 @@ function allowedWorkspace() {
       Crop: sides(ratio),
     },
   })
-  return { root, sdk, kits: ['slide', 'film', 'motion', 'cad', 'layout'] }
+  return { root, base, kits: ['slide', 'film', 'motion', 'cad', 'layout'] }
 }
 
 describe('analyze: what the vocabulary allows across kits', () => {
-  const { root, sdk, kits } = allowedWorkspace()
-  const findings = analyze(buildModel({ root, sdk, kits }), concepts)
+  const { root, base, kits } = allowedWorkspace()
+  const findings = analyze(buildModel({ root, base, kits }), concepts)
 
   // 3.2: times are ms, and ticks in film and motion; one name in both units is no finding.
   it('takes a time in ms in one kit and in ticks in film or motion as each kit\'s own unit', () => {
@@ -879,7 +840,7 @@ describe('analyze: what the vocabulary allows across kits', () => {
   it('takes a name holding another kind of value than the kept name as another concept', () => {
     expect(findings.some((f) => f.rule === 'S7' && f.check === 'twoNames')).toBe(false)
     // The same for a kit checked alone (its Stop hook), where no other kit stores the kept name.
-    expect(analyze(buildModel({ root, sdk, kits: ['cad'] }), concepts).some((f) => f.rule === 'S7' && f.check === 'twoNames')).toBe(false)
+    expect(analyze(buildModel({ root, base, kits: ['cad'] }), concepts).some((f) => f.rule === 'S7' && f.check === 'twoNames')).toBe(false)
   })
 
   // S2: a copy of a shared type has its members with the same kind of value; four strokes, flags or

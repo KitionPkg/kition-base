@@ -39,6 +39,12 @@
       "fontSize": "px",
       "time": "ms"
     },
+    "design": {
+      "format": "own format",
+      "length": "pt",
+      "fontSize": "pt",
+      "time": "ms"
+    },
     "mockup": {
       "format": "own format",
       "length": "px",
