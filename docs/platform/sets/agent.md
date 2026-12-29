@@ -608,6 +608,11 @@ port (section 8.4) instead.
   such a host names where one is, if the person has it
   (`KitManager::with_review_programs`), and without one the review is refused as
   `not_installed`.
+  A host may have files only a person can open first, for it to make today's file
+  of them. It names them with the reason (`KitManager::with_refused_files`): every
+  call on one that no editor has open is refused as `unsupported` with that
+  reason, before the kit's program or an editor is asked for anything. A host
+  that cannot tell whether a file is one of them gives that as the reason.
 
 ### 8.4 The embed's agent port
 

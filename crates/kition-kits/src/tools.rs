@@ -840,6 +840,18 @@ async fn refuse_without_executable(kits: &KitManager, kit: &KitDefinition, actio
     ))
 }
 
+/// A call that names a file the host lets no agent have opened ([`KitManager::with_refused_files`]), as its document
+/// or as the template of a new one: refused before anything is read for the call, whether the kit has an
+/// executable here or an editor. A file an editor has open is there for the agent as any other.
+async fn refuse_host_file(kits: &KitManager, kit: &KitDefinition, action: Action, input: &Value) -> Result<(), KitToolError> {
+    let named = if action == Action::Create { input["from"].as_str().map(str::to_owned) } else { kit_path(input, kit).ok() };
+    let Some(path) = named else { return Ok(()) };
+    match kits.refuse_to_agent(&path) {
+        Err(refused) if live(kits, kit, &path).await.is_none() => Err(refused.into()),
+        _ => Ok(()),
+    }
+}
+
 /// The unified tools of the kits `on`, without the tools none of them offers; none for no kit
 /// (a host with editors that has no kit's executable).
 fn unified_offered(on: &[&'static KitDefinition]) -> Vec<KitToolSpec> {
@@ -2372,6 +2384,9 @@ async fn call_timed(kits: &KitManager, name: &str, input: &Value, options: CallO
         Err(refused) => return Some(Err(refused)),
     };
     if let Err(refused) = refuse_unknown_arguments(kit, name, action, input).and_then(|()| refuse_malformed_arguments(kit, action, input)) {
+        return Some(Err(refused));
+    }
+    if let Err(refused) = refuse_host_file(kits, kit, action, input).await {
         return Some(Err(refused));
     }
     // An export's times are in its `options`; one without options asks the kit for nothing here (a

@@ -18,6 +18,8 @@ by revision; the commit a version was built from has the tag `v<version>`.
   of a kit from the kit's own engine (`tools/kit-catalogue.mjs`).
 - The check of a packed `@kition/sdk` (`tools/smoke-sdk-package.mjs`) runs to its end again: it had lost an import that
   the check of `@kition/base` does not use.
+- A host names the files no agent may have opened, with the reason (`KitManager::with_refused_files`), such as one
+  that a person has to open first: every kit tool refuses one before a kit's program or an editor is asked.
 
 ## 0.2.2026122821
 

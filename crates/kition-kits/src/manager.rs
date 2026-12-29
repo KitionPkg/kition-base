@@ -631,6 +631,8 @@ pub(crate) struct Inner {
     opener: std::sync::OnceLock<String>,
     /// Opens a workspace file out of the person's sight ([`KitManager::with_unseen_opener`]).
     unseen_opener: std::sync::OnceLock<OpenUnseen>,
+    /// Which files no agent may have a kit open ([`KitManager::with_refused_files`]).
+    refused_files: std::sync::OnceLock<RefuseFile>,
     /// Finds the program that a review of a draft runs ([`KitManager::with_review_programs`]).
     review_programs: std::sync::OnceLock<FindProgram>,
     /// The programs of the reviews that run now, and how many of them there are, by kit id.
@@ -709,6 +711,10 @@ pub struct KitManager {
 /// it now ([`KitManager::with_unseen_opener`]).
 pub type OpenUnseen = Arc<dyn Fn(String) -> std::pin::Pin<Box<dyn std::future::Future<Output = bool> + Send>> + Send + Sync>;
 
+/// Why no kit may be given the file at this path as it is, for the agent to be told; `None` for a file a
+/// kit opens ([`KitManager::with_refused_files`]).
+pub type RefuseFile = Arc<dyn Fn(&Path) -> Option<String> + Send + Sync>;
+
 /// Finds the program of the kit with this id on the person's computer.
 pub type FindProgram = Arc<dyn Fn(&str) -> Option<PathBuf> + Send + Sync>;
 
@@ -769,6 +775,7 @@ impl KitManager {
                 editors: AtomicBool::new(false),
                 opener: std::sync::OnceLock::new(),
                 unseen_opener: std::sync::OnceLock::new(),
+                refused_files: std::sync::OnceLock::new(),
                 review_programs: std::sync::OnceLock::new(),
                 lent: Mutex::default(),
                 sandbox: AtomicBool::new(false),
@@ -850,6 +857,38 @@ impl KitManager {
         match self.inner.unseen_opener.get() {
             Some(open) => open(path.to_owned()).await,
             None => false,
+        }
+    }
+
+    /// Names the files an agent never has opened, which only the host can tell from those a kit opens: one that a
+    /// person has to open first, for the host to make today's file of it. A call that names one is refused with
+    /// what `refuse` answers, before a kit's program or an editor is asked for anything. A host that cannot tell
+    /// answers so: that is a refusal too. Set once; a later call keeps the first.
+    #[must_use]
+    pub fn with_refused_files(self, refuse: RefuseFile) -> Self {
+        let _ = self.inner.refused_files.set(refuse);
+        self
+    }
+
+    /// Why no agent may have `path` opened ([`KitManager::with_refused_files`]), for the host's own ways to open a
+    /// file for one; `None` when it may, and for a file that is not there.
+    #[must_use]
+    pub fn refused_file(&self, path: &str) -> Option<String> {
+        let refuse = self.inner.refused_files.get()?;
+        let file = self.resolve(path).ok().filter(|file| file.is_file())?;
+        refuse(&file)
+    }
+
+    /// Refuses `path` to an agent when the host does ([`KitManager::refused_file`]).
+    pub(crate) fn refuse_to_agent(&self, path: &str) -> Result<(), KitError> {
+        match self.refused_file(path) {
+            Some(why) => Err(KitError::Kit {
+                reason: Some(ErrorReason::UnsupportedFormat),
+                message: format!("`{path}`: {why}."),
+                errors: Vec::new(),
+                step: None,
+            }),
+            None => Ok(()),
         }
     }
 
@@ -1633,6 +1672,9 @@ impl KitManager {
         let path = self.relative(&self.resolve_in(path, own)?).ok_or_else(|| KitError::InvalidPath("the file is not in the workspace".into()))?;
         let path = path.as_str();
         let kit = self.kit_for_path(path).ok_or_else(|| KitError::InvalidPath(format!("no kit opens `{path}`")))?;
+        if caller == Caller::Agent && !own {
+            self.refuse_to_agent(path)?;
+        }
         let running = self.running_at(kit, Some(path)).await?;
         let handle = self.document_grant(&running, path, own, true)?.handle;
         if !own {
