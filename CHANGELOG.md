@@ -16,6 +16,8 @@ by revision; the commit a version was built from has the tag `v<version>`.
   `tools/check-kit-deps.mjs` refuses it, and each kit's Stop hook runs it. For that, the runner of
   the eval cases (`tools/eval-cases.mjs`) is here now, and the vocabulary check reads the commands
   of a kit from the kit's own engine (`tools/kit-catalogue.mjs`).
+- The check of a packed `@kition/sdk` (`tools/smoke-sdk-package.mjs`) runs to its end again: it had lost an import that
+  the check of `@kition/base` does not use.
 
 ## 0.2.2026122821
 
