@@ -29,6 +29,10 @@ fn packaged(file: &str, font: &TestFont) -> &'static PackagedFont {
         italic: about.italic,
         other_width: about.other_width,
         full_width: about.full_width,
+        head: &about.head,
+        hhea: &about.hhea,
+        os2: &about.os2,
+        widths: about.widths.iter().map(|(weight, widths)| (*weight, widths.as_slice())).collect::<Vec<_>>().leak(),
         characters: &about.characters,
     });
     assert_eq!(*about, *font);

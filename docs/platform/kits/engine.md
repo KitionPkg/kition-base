@@ -203,6 +203,17 @@ The engine contract is specified member by member in
     process (the static `addPackageResource` on the class). `bytes` is empty when
     the file could not be read: the engine does without it and asks for the
     next that would do. It answers whether it has something new.
+  - `interim_text()`: the characters of the document's text whose fonts are among
+    those files, by the font (`interimText()` on the document,
+    `[{ path, family, weight, italic, characters }]`), and
+    `add_interim_glyphs(path, weight, glyphs)`, which takes them drawn (the
+    static `addInterimGlyphs` on the class). A page has the fonts of its system
+    at hand, so a text need not stay a gap while its own is read: the page
+    draws the characters with the nearest one, and the engine draws the text with
+    those shapes, at the widths and the line height of the font it picked. That
+    changes nothing else: the font is wanted as before, the text laid out again
+    once it came, and what rests on the real one waits for it. An engine MUST
+    NOT write such a font into a file.
   - `resources_came()`: files the document asked for came, lent fonts (E9b) too,
     or could not be read (`resourcesCame()` on the document). A document that
     keeps what it drew or measured of a text (a layer's pixels, the box of a text
@@ -222,13 +233,21 @@ The engine contract is specified member by member in
   face it picked is in a file it has not got, it draws with the nearest it has
   for the moment and names the file.
 
+  `kition_fontbook::Package` keeps all of this for a kit: which files are wanted
+  and came, and the text drawn meanwhile (`want_text`, `interim_text`,
+  `add_interim`), which it hands back as a font file (`interim`) that is read
+  as any other: `PackagedFont` has the widths and the line height of the font
+  it stands for.
+
   The page's editor reads them from the folder its host names (`resources` of
   `ui/initialize`), or without one from the `resources/` beside the engine's own
   folder (`engine/`). It asks for what the host lends first (E9b): with a family
   the host has, no stand-in is read. It settles both before the document is
   first shown, and waits three seconds at most, as it does before a save, an
   export and an agent's call; any other request holds back the next one a fifth
-  of a second at most. What comes later is drawn with then. A command that waits
+  of a second at most. With an engine that has `interim_text` the first showing
+  waits no longer than that either: the text is drawn with the system's fonts
+  then. What comes later is drawn with then. A command that waits
   and changes the document keeps its place: the commands and tool calls after it
   wait behind it, while the page goes on drawing, reading and saving; only a
   person's work does not wait for an agent's. The files of
