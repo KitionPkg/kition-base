@@ -76,7 +76,7 @@ jobs:
               continue
             fi
             tar -xzf "packages/$kit/$tarball" -C "packages/$kit"
-            node kition-base/tools/kit-catalogue.mjs --engine "packages/$kit/package/engine" --kit "$kit" --out catalogues
+            node kition-base/tools/kit-catalogue.mjs --engine "packages/$kit/package/$kit-ui/engine" --kit "$kit" --out catalogues
           done
       - name: No new vocabulary finding
         env:
