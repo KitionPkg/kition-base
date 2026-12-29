@@ -26,7 +26,8 @@ describe('comments', () => {
       const source = rust.match(new RegExp(`${name}: &str =\\s*r#"([^]*?)"#;`))
       expect(source, name).not.toBeNull()
       expect(JSON.parse(source![1])).toEqual(definition)
-      expect(definition).toMatchObject({ batchOps: { '*': { direct: true } } })
+      expect(definition).toMatchObject({ readOnly: true })
+      expect(definition).not.toHaveProperty('batchOps')
     }
   })
 
