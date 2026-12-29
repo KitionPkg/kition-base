@@ -227,8 +227,15 @@ impl Inner {
         self.sound.open(&path, hash).map(|_| path)
     }
 
-    /// Brings `files` of the package `from` into the folder, unless another program did meanwhile.
+    /// Brings `files` of the package `from` into the folder, unless another program did meanwhile. Not by way
+    /// of a link in the place of `tmp`: the folder it leads to is not the host's to write in.
     fn get(&self, from: &str, files: &[LockedFile]) -> Result<(), String> {
+        if std::fs::symlink_metadata(&self.tmp).is_ok_and(|there| there.file_type().is_symlink()) {
+            return Err(format!(
+                "{} is a link, and files are made whole in a folder of the program's own there: remove the link",
+                self.tmp.display()
+            ));
+        }
         std::fs::create_dir_all(&self.tmp).map_err(|error| format!("cannot write {}: {error}", self.tmp.display()))?;
         let key = &sha256_of(from.as_bytes())[..16];
         // Held until the end of the download; the system lets go of it when the program dies.

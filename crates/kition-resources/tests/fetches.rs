@@ -104,6 +104,25 @@ fn a_file_is_asked_for_at_once_and_comes_with_its_package() {
     assert_eq!((machine.downloads(), machine.kept()), (1, 2), "and the other package was not touched");
 }
 
+/// The folder for what is not whole yet is the host's own: nothing is written in one that a link leads to.
+#[cfg(unix)]
+#[test]
+fn nothing_is_written_through_a_link_in_the_place_of_the_temporary_folder() {
+    let machine = Machine::new();
+    let (shared, tmp) = (machine.root.path().join("shared"), machine.root.path().join("tmp"));
+    std::fs::create_dir(&shared).unwrap();
+    std::os::unix::fs::symlink(&shared, &tmp).unwrap();
+    let (fetches, lock) = (machine.fetches(), lock());
+    let State::Unavailable(why) = fetches.wait(&lock, &lock.files[0], LIMIT) else { panic!("it was got by way of the link") };
+    assert!(why.contains("is a link"), "{why}");
+    assert_eq!((machine.downloads(), machine.kept(), std::fs::read_dir(&shared).unwrap().count()), (0, 0, 0));
+
+    // Another attempt once the link is gone, as after any failure.
+    std::fs::remove_file(&tmp).unwrap();
+    std::thread::sleep(Duration::from_millis(2100));
+    assert_eq!(fetches.wait(&lock, &lock.files[0], LIMIT), State::Here);
+}
+
 #[test]
 fn many_requests_are_one_download() {
     let machine = Machine::new();
