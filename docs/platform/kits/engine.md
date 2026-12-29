@@ -49,7 +49,10 @@ The engine contract is specified member by member in
   called for bytes that were written while the document changed. `save`
   changes nothing in the document. The document has unsaved changes while it
   is not what was last marked saved: an undo back to that leaves none,
-  although it moves the revision, and the next change leaves some again.
+  although it moves the revision, and the next change leaves some again. What
+  the document takes in from its file, or from the comments stored beside
+  it, is no change of it: its own changes undone, it is the file as it is
+  now.
   Kition takes a failed agent call back by undo and sees by this that
   nothing of it stays (KHP A53); otherwise it reads the file again, and the
   undo steps of the agent's earlier calls are lost. A kit with a KDM state

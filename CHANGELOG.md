@@ -5,6 +5,9 @@ by revision; the commit a version was built from has the tag `v<version>`.
 
 ## Unreleased
 
+- A document that took in its file or its stored comments beside changes of its own has nothing
+  unsaved once those are undone and no save is under way, where what it took in can be written on
+  what the file held (`SavedState::took_in_beside`, `took_in_comments`).
 - The kit program a host finds for a draft's review serves reviews alone, and ends after the last one
   (`KitManager::with_review_programs`). Reviews of one file, one after another, may run in one process.
 - `kition-kits-mcp drafts merge` and `drafts discard` take `--draft-version`, the version a list

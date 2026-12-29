@@ -914,6 +914,7 @@ features:
       - regressions/issue-save-of-a-closed-opening
       - regressions/issue-save-dropped
       - regressions/issue-undo-after-same-snapshot
+      - regressions/issue-saved-after-taking-the-file-in
     since: "2026-11-16"
   - id: sdk.editor.engine-stopped
     title: An engine that trapped is asked nothing more, and the editor offers to open the document again

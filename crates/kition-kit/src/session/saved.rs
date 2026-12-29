@@ -3,7 +3,10 @@
 
 use std::cell::{Cell, RefCell};
 
-use kition_kdm::KdmState;
+use kition_kdm::comments_part::KitionComments;
+use kition_kdm::{KdmError, KdmState, Origin};
+
+use super::{Result, state as state_of, write_state};
 
 /// What the file of a document holds, and whether the document is that: [`crate::KitDocument::dirty`] is
 /// [`SavedState::unsaved`].
@@ -109,22 +112,49 @@ impl SavedState {
 
     /// The document took in what its file, the stored KDM state or its stored comments hold beside it, and is
     /// `state` now. `same`: it is nothing but what they hold. Otherwise the document has changes of its own on
-    /// top, and no undo comes back to what the file holds: that would take back what was taken in.
+    /// top, and nobody told what the file holds without them: a caller that can says it with
+    /// [`SavedState::took_in_beside`].
     ///
     /// The answer to a save under way is still about the bytes it gave, not about the document that took this in: until
     /// it comes, they may yet be written over what the file holds.
     pub fn took_in(&mut self, state: &KdmState, same: bool) {
+        let another = !self.is_the_file(state);
+        self.hold(if same { copy(state) } else { None }, another, state);
+    }
+
+    /// [`SavedState::took_in`] of a document that may have changes of its own, whose undo then leaves it as its file
+    /// is: `write` writes what was taken in on what the file held before, as the document took it in.
+    pub fn took_in_beside(&mut self, state: &KdmState, write: impl FnOnce(&mut KdmState) -> Result<()>) {
+        let file =
+            if self.is_file { copy(state) } else { self.file.as_ref().and_then(copy).and_then(|mut file| write(&mut file).is_ok().then_some(file)) };
+        let another = file.as_ref().is_none_or(|file| !self.is_the_file(file));
+        self.hold(file, another, state);
+    }
+
+    /// [`SavedState::took_in_beside`] of the comments stored beside the file, `part`
+    /// ([`super::KitSession::reconcile_comments`]).
+    pub fn took_in_comments(&mut self, state: &KdmState, part: &KitionComments) {
+        self.took_in_beside(state, |file| {
+            let before = state_of(file)?;
+            let schema = file.schema().clone();
+            let after = crate::comments::reconciled(&before, &schema, part)?;
+            let write = |tx: &mut kition_kdm::Tx<'_>| write_state(tx, &schema, &before, &after).map_err(|error| KdmError::Engine(error.to_string()));
+            file.transact_unless_unchanged(&Origin::system("comments"), write)?;
+            Ok(())
+        });
+    }
+
+    /// The file holds `file` from now on (`None`: nobody knows what), `another` than before, and the document is
+    /// `state`.
+    fn hold(&mut self, file: Option<KdmState>, another: bool, state: &KdmState) {
         let given = self.given.take().or_else(|| self.given_before.take());
         let repeated = self.repeated.take();
-        let another = !self.is_the_file(state);
         let superseded = self.superseded.take() || (repeated && another);
-        *self = if same { Self::opened(state) } else { Self::new_document() };
+        *self = Self { file, ..Self::default() };
         self.given_before.replace(given);
         self.superseded.set(superseded);
         self.repeated.set(repeated && !another);
-        if same {
-            self.unsaved = !self.known();
-        }
+        self.stepped(state);
     }
 }
 
@@ -137,8 +167,10 @@ fn copy(state: &KdmState) -> Option<KdmState> {
 mod tests {
     use std::sync::Arc;
 
-    use kition_kdm::{ActorId, DocId, Origin, Schema, Tx};
-    use serde_json::Map;
+    use kition_kdm::comment::{COMMENT_THREAD_TYPE_JSON, COMMENT_TYPE_JSON};
+    use kition_kdm::comments_part::CommentsRole;
+    use kition_kdm::{ActorId, DocId, Schema, Tx};
+    use serde_json::{Map, json};
 
     use super::*;
 
@@ -149,8 +181,10 @@ mod tests {
 
     impl Doc {
         fn new() -> Self {
-            let schema = r#"{ "kdm": 1, "kit": "kit.test", "schemaVersion": 1, "root": "Doc", "types": { "Doc": { "fields": { "title": { "kind": "string" }, "changedAt": { "kind": "string", "optional": true, "bookkeeping": true } } } } }"#;
-            let schema = Arc::new(Schema::parse(schema).unwrap());
+            let schema = format!(
+                r#"{{ "kdm": 1, "kit": "kit.test", "schemaVersion": 1, "root": "Doc", "types": {{ "Doc": {{ "fields": {{ "title": {{ "kind": "string" }}, "footer": {{ "kind": "string", "optional": true }}, "changedAt": {{ "kind": "string", "optional": true, "bookkeeping": true }} }} }}, "CommentThread": {COMMENT_THREAD_TYPE_JSON}, "Comment": {COMMENT_TYPE_JSON} }} }}"#
+            );
+            let schema = Arc::new(Schema::parse(&schema).unwrap());
             let title = Map::from_iter([("title".to_owned(), "".into())]);
             let build = |tx: &mut Tx<'_>| tx.create("Doc", title);
             let (state, _) = KdmState::create_with(schema, DocId::new(), ActorId::random(), &Origin::system("create"), build).unwrap();
@@ -172,6 +206,13 @@ mod tests {
             assert!(self.state.redo().unwrap().is_done());
             self.saved.stepped(&self.state);
         }
+    }
+
+    /// Another program's footer, as a document takes it in from its file.
+    fn footer(state: &mut KdmState, footer: &str) -> Result<()> {
+        let root = state.root_id().ok_or(KdmError::Engine("no root".into()))?;
+        state.transact(&Origin::system("import"), |tx| tx.set(&root, "footer", footer.into()))?;
+        Ok(())
     }
 
     #[test]
@@ -404,5 +445,66 @@ mod tests {
         assert!(doc.saved.unsaved());
         doc.saved.saved(&doc.state);
         assert!(!doc.saved.unsaved());
+    }
+
+    /// The file is read again under changes of the document's own: undone, they leave it as the file is now.
+    #[test]
+    fn an_undo_back_to_the_file_read_beside_ones_own_changes_leaves_nothing_unsaved() {
+        let mut doc = Doc::new();
+        doc.title("a");
+        footer(&mut doc.state, "theirs").unwrap();
+        doc.saved.took_in_beside(&doc.state, |file| footer(file, "theirs"));
+        assert!(doc.saved.unsaved());
+        doc.undo();
+        assert!(!doc.saved.unsaved(), "the file holds the footer and no title");
+        doc.redo();
+        assert!(doc.saved.unsaved());
+        // Nothing is known of a file that could not be followed, until a save is marked.
+        doc.saved.took_in_beside(&doc.state, |_| Err(KdmError::Engine("no".into()).into()));
+        doc.undo();
+        assert!(doc.saved.unsaved());
+        doc.saved.gave(&doc.state);
+        doc.saved.saved(&doc.state);
+        assert!(!doc.saved.unsaved());
+        // A document without changes of its own is its file, whatever it took in.
+        footer(&mut doc.state, "again").unwrap();
+        doc.saved.took_in_beside(&doc.state, |_| Err(KdmError::Engine("no".into()).into()));
+        assert!(!doc.saved.unsaved());
+    }
+
+    /// A save under way holds what the file held before: it may be written over the file read in its place yet.
+    #[test]
+    fn a_save_that_may_come_after_the_file_read_beside_ones_own_changes_leaves_the_document_unsaved() {
+        let mut doc = Doc::new();
+        doc.title("a");
+        doc.saved.gave(&doc.state);
+        footer(&mut doc.state, "theirs").unwrap();
+        doc.saved.took_in_beside(&doc.state, |file| footer(file, "theirs"));
+        doc.undo();
+        assert!(doc.saved.unsaved(), "`a` may be written yet");
+        doc.saved.dropped();
+        assert!(!doc.saved.unsaved(), "it was not");
+    }
+
+    /// The comments stored beside the file come into a document that was changed: they are no change of it.
+    #[test]
+    fn an_undo_back_to_the_file_and_its_stored_comments_leaves_nothing_unsaved() {
+        let mut doc = Doc::new();
+        doc.title("a");
+        let comment = json!({ "id": "comment:c1", "author": "person:bo", "body": "Right?", "created": "2026-12-29T00:00:00Z" });
+        let threads = json!([{ "id": "thread:t1", "anchor": { "ids": ["doc"] }, "comments": [comment] }]);
+        let part = KitionComments::from_list(CommentsRole::Home, &"a".repeat(64), &json!({ "threads": threads })).unwrap();
+        let schema = doc.state.schema().clone();
+        let before = state_of(&doc.state).unwrap();
+        let after = crate::comments::reconciled(&before, &schema, &part).unwrap();
+        assert_ne!(before, after);
+        let write = |tx: &mut Tx<'_>| write_state(tx, &schema, &before, &after).map_err(|error| KdmError::Engine(error.to_string()));
+        doc.state.transact(&Origin::system("comments"), write).unwrap();
+        doc.saved.took_in_comments(&doc.state, &part);
+        assert!(doc.saved.unsaved());
+        doc.undo();
+        assert!(!doc.saved.unsaved());
+        doc.redo();
+        assert!(doc.saved.unsaved());
     }
 }
