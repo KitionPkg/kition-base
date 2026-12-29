@@ -622,6 +622,9 @@ pub(crate) struct Inner {
     /// (`kition mcp` with its kit store).
     supply: OnceLock<Arc<dyn crate::supply::KitSupply>>,
     running: tokio::sync::Mutex<HashMap<String, Arc<RunningKit>>>,
+    /// The processes of the programs lent to reviews ([`KitManager::reviewing`]), by slot: only a review
+    /// finds them ([`KitManager::processes`]).
+    lent: tokio::sync::Mutex<HashMap<String, Arc<RunningKit>>>,
     launches: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     routes: Routes,
     pub(crate) documents: crate::control::Documents,
@@ -734,6 +737,11 @@ fn lent_program(kit_id: &str) -> Option<PathBuf> {
     LENT.try_with(|(kit, program)| (*kit == kit_id).then(|| program.clone())).ok().flatten()
 }
 
+/// Whether this call is a review that runs with a lent program.
+fn in_review() -> bool {
+    LENT.try_with(|_| ()).is_ok()
+}
+
 /// A review that runs with a lent program, counted while it does.
 struct Review<'a> {
     kits: &'a KitManager,
@@ -778,6 +786,7 @@ impl KitManager {
                 kits: RwLock::new(kits),
                 supply: OnceLock::new(),
                 running: tokio::sync::Mutex::new(HashMap::new()),
+                lent: tokio::sync::Mutex::new(HashMap::new()),
                 launches: Mutex::default(),
                 routes: Arc::default(),
                 documents: crate::control::Documents::default(),
@@ -1131,10 +1140,33 @@ impl KitManager {
         self.current_incarnation(&document_id).await.map(|incarnation| format!("{}/{}", incarnation.namespace, incarnation.wire))
     }
 
+    /// The table a process is in: the lent ones are apart.
+    fn table(&self, lent: bool) -> &tokio::sync::Mutex<HashMap<String, Arc<RunningKit>>> {
+        if lent { &self.inner.lent } else { &self.inner.running }
+    }
+
+    /// The kit processes there are for this call. The ones lent to a review are there for reviews alone:
+    /// what they have open is open to nobody else.
+    async fn processes(&self) -> Vec<Arc<RunningKit>> {
+        let mut processes: Vec<_> = self.inner.running.lock().await.values().cloned().collect();
+        if in_review() {
+            processes.extend(self.inner.lent.lock().await.values().cloned());
+        }
+        processes
+    }
+
+    /// Takes a process that ended, or is about to, off its table.
+    async fn retire(&self, kit: &Arc<RunningKit>) {
+        let mut table = self.table(kit.lent).lock().await;
+        if table.get(&kit.slot).is_some_and(|held| Arc::ptr_eq(held, kit)) {
+            table.remove(&kit.slot);
+        }
+    }
+
     /// The document `document_id` as a running kit holds it now (its process and the kit's id of it),
     /// without starting a kit or opening anything; `None` when no running kit holds it.
     pub(crate) async fn current_incarnation(&self, document_id: &str) -> Option<crate::document_data::Incarnation> {
-        let running: Vec<Arc<RunningKit>> = self.inner.running.lock().await.values().cloned().collect();
+        let running = self.processes().await;
         running
             .iter()
             .filter(|kit| !kit.host.is_closed() && !kit.activity.lock().unwrap_or_else(PoisonError::into_inner).stopped)
@@ -1162,9 +1194,7 @@ impl KitManager {
 
     /// The document file `path` as its running kit has it now ([`kition_kit_host::kit_files::KitFiles::document_now`]).
     async fn document_now(&self, path: &str) -> Option<(String, Option<Content>)> {
-        let running: Vec<Arc<RunningKit>> =
-            self.inner.running.lock().await.values().filter(|running| running.path.as_deref() == Some(path)).cloned().collect();
-        running.iter().find_map(|running| running.files.document_now(path))
+        self.processes().await.iter().filter(|running| running.path.as_deref() == Some(path)).find_map(|running| running.files.document_now(path))
     }
 
     /// Forgets the document `document_id`, whose kit stopped: nothing opens it again under this id.
@@ -1369,7 +1399,7 @@ impl KitManager {
         let slot = format!("{}:{}", kit.id, path.unwrap_or_default());
         let gate = self.inner.launches.lock().unwrap_or_else(PoisonError::into_inner).entry(slot.clone()).or_default().clone();
         let _launch = gate.lock().await;
-        let existing = self.inner.running.lock().await.get(&slot).cloned();
+        let existing = self.table(lent_program(kit.id).is_some()).lock().await.get(&slot).cloned();
         if let Some(existing) = existing {
             {
                 let mut process = existing.process.lock().await;
@@ -1378,13 +1408,12 @@ impl KitManager {
                     return Err(KitError::MemoryLimit { name: kit.name });
                 }
             }
-            let serves = !existing.lent || lent_program(kit.id).is_some();
-            if serves && !existing.host.is_closed() && !existing.activity.lock().unwrap_or_else(PoisonError::into_inner).stopped {
+            if !existing.host.is_closed() && !existing.activity.lock().unwrap_or_else(PoisonError::into_inner).stopped {
                 return Ok(existing);
             }
         }
         let started = Arc::new(self.launch(kit, slot.clone(), path.map(str::to_owned)).await?);
-        self.inner.running.lock().await.insert(slot, Arc::clone(&started));
+        self.table(started.lent).lock().await.insert(slot, Arc::clone(&started));
         watch_idle(Arc::downgrade(&self.inner), Arc::downgrade(&started));
         Ok(started)
     }
@@ -1553,10 +1582,7 @@ impl KitManager {
             Err(error) => {
                 let error = KitError::from_client(kit, error);
                 if matches!(error, KitError::Stopped { .. } | KitError::Timeout { .. }) {
-                    let mut held = self.inner.running.lock().await;
-                    if held.get(&running.slot).is_some_and(|held| Arc::ptr_eq(held, &running)) {
-                        held.remove(&running.slot);
-                    }
+                    self.retire(&running).await;
                 }
                 Err(error)
             }
@@ -1909,13 +1935,8 @@ impl KitManager {
 
     async fn held_state(&self, caller: Caller, path: &str) -> Option<(&'static KitDefinition, Arc<RunningKit>, DocumentState)> {
         let kit = self.kit_for_path(path)?;
-        let running = {
-            let running = self.inner.running.lock().await;
-            running
-                .values()
-                .find(|running| running.definition.id == kit.id && running.path.as_deref() == Some(path) && !running.host.is_closed())
-                .cloned()?
-        };
+        let holds = |running: &Arc<RunningKit>| running.definition.id == kit.id && running.path.as_deref() == Some(path) && !running.host.is_closed();
+        let running = self.processes().await.into_iter().find(holds)?;
         let wanted = self.relative(&self.resolve(path).ok()?)?;
         let list = running.call::<methods::DocumentList>(caller, &Empty {}).await.ok()?;
         let state = list.documents.into_iter().find(|document| running.path_of(&document.document_id).as_deref() == Some(wanted.as_str()))?;
@@ -2250,7 +2271,7 @@ impl KitManager {
     }
 
     async fn close_file_inner(&self, path: &str, key: Option<&str>) {
-        let running: Vec<Arc<RunningKit>> = self.inner.running.lock().await.values().cloned().collect();
+        let running = self.processes().await;
         for kit in running {
             let Ok(list) = kit.call::<methods::DocumentList>(Caller::User, &Empty {}).await else {
                 continue;
@@ -2269,11 +2290,7 @@ impl KitManager {
                 open += 1;
             }
             if open == 0 && key.is_some() && kit.path.as_deref() == key {
-                let mut running = self.inner.running.lock().await;
-                if running.get(&kit.slot).is_some_and(|held| Arc::ptr_eq(held, &kit)) {
-                    running.remove(&kit.slot);
-                }
-                drop(running);
+                self.retire(&kit).await;
                 kit.stop().await;
             }
         }
@@ -2281,14 +2298,12 @@ impl KitManager {
 
     /// The workspace files open in the running headless kits, as `(kit id, path)`.
     pub async fn open_files(&self) -> Vec<(&'static str, String)> {
-        let running: Vec<(&'static str, Arc<RunningKit>)> =
-            self.inner.running.lock().await.values().map(|kit| (kit.definition.id, Arc::clone(kit))).collect();
         let mut files = Vec::new();
-        for (kit_id, kit) in running {
+        for kit in self.processes().await {
             let Ok(list) = self.in_document(kit.path.clone(), kit.call::<methods::DocumentList>(Caller::Agent, &Empty {})).await else {
                 continue;
             };
-            files.extend(list.documents.iter().filter_map(|document| kit.path_of(&document.document_id)).map(|path| (kit_id, path)));
+            files.extend(list.documents.iter().filter_map(|document| kit.path_of(&document.document_id)).map(|path| (kit.definition.id, path)));
         }
         files
     }
@@ -2399,10 +2414,7 @@ impl KitManager {
                 }));
             }
             running.stop().await;
-            let mut held = self.inner.running.lock().await;
-            if held.get(&running.slot).is_some_and(|held| Arc::ptr_eq(held, &running)) {
-                held.remove(&running.slot);
-            }
+            self.retire(&running).await;
             if let Some(route) = self.inner.routes.lock().unwrap_or_else(PoisonError::into_inner).get_mut(document_id) {
                 route.slot = format!("{}:{}", kit.id, view.path.as_deref().unwrap_or_default());
             }
@@ -2528,7 +2540,7 @@ impl KitManager {
     }
 
     async fn changed_on_disk_inner(&self, path: &str) {
-        let running: Vec<Arc<RunningKit>> = self.inner.running.lock().await.values().cloned().collect();
+        let running = self.processes().await;
         for kit in running {
             let Ok(list) = kit.call::<methods::DocumentList>(Caller::User, &Empty {}).await else {
                 continue;
@@ -2721,7 +2733,8 @@ impl KitManager {
     /// The calls that still run are waited for first ([`TURNS`]), so what is saved is what a call left,
     /// not what it is doing; one that comes later finds no turn before the host is done.
     pub async fn shutdown(&self) -> Vec<String> {
-        let stopping: Vec<Arc<RunningKit>> = self.inner.running.lock().await.values().cloned().collect();
+        let mut stopping: Vec<Arc<RunningKit>> = self.inner.running.lock().await.values().cloned().collect();
+        stopping.extend(self.inner.lent.lock().await.values().cloned());
         let mut turns: HashMap<String, crate::control::Ticket> = HashMap::new();
         for kit in &stopping {
             turns.entry(kit.key()).or_insert_with_key(|key| self.inner.documents.reserve(key));
@@ -2740,6 +2753,7 @@ impl KitManager {
             kit.stop().await;
         }
         self.inner.running.lock().await.clear();
+        self.inner.lent.lock().await.clear();
         lost.extend(crate::document_data::store_taken(self));
         lost
     }
@@ -2965,10 +2979,7 @@ impl KitManager {
             activity.stopped = true;
         }
         kit.stop().await;
-        let mut running = self.inner.running.lock().await;
-        if running.get(&kit.slot).is_some_and(|held| Arc::ptr_eq(held, kit)) {
-            running.remove(&kit.slot);
-        }
+        self.retire(kit).await;
     }
 
     /// Resolves a workspace-relative path without letting it leave the workspace.

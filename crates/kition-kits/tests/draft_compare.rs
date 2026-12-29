@@ -249,3 +249,39 @@ async fn a_program_found_for_a_review_serves_nothing_else() {
     }
     panic!("the program of the review still runs");
 }
+
+/// regressions/issue-review-program-for-reviews-alone: while a review runs, with its copies of the file open
+/// in the kit, no other call finds them open.
+#[tokio::test]
+async fn a_program_found_for_a_review_serves_nothing_else_while_it_runs() {
+    let told = tempfile::tempdir().unwrap_or_else(|error| panic!("{error}"));
+    let waits = told.path().join("waits");
+    let env = format!("KITION_KIT_MOCK_KDM_STATE=export KITION_KIT_MOCK_PARTS=tracks KITION_KIT_MOCK_WAITS='{}'", waits.display());
+    let f = Fixture::new("dcwhile", &env, "V1:1=0+2|2=2+2", true);
+    f.call("batch", json!({ "draft": true, "ops": [{ "op": "set", "target": "1", "field": "opacity", "value": 40.0 }] })).await;
+    let program = f.launcher.clone();
+    let kit = f.kits.definitions().next().unwrap_or_else(|| panic!("no kit"));
+    let found = KitManager::new(Some(f.workspace.path().to_path_buf()), vec![(kit, None)])
+        .with_editors()
+        .with_review_programs(std::sync::Arc::new(move |id| (id == "kit.dcwhile").then(|| program.clone())));
+
+    std::fs::write(&waits, "model.export").unwrap_or_else(|error| panic!("{error}"));
+    let meanwhile = async {
+        let mut left = 3000;
+        while !waits.with_extension("waiting").exists() {
+            assert!(left > 0, "the comparison never asked the program for its copies of the file");
+            left -= 1;
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        let open = found.open_files().await;
+        std::fs::remove_file(&waits).unwrap_or_else(|error| panic!("{error}"));
+        open
+    };
+    let (compared, open) = tokio::join!(drafts::compare(&found, &f.path, false), meanwhile);
+    let compared = compared.unwrap_or_else(|error| panic!("{}", error.message));
+    assert_eq!(compared["mode"], "file", "{compared}");
+    assert!(compared["diff"].is_object(), "{compared}");
+    assert_eq!(open, [], "what a review has open is open to nobody else");
+    found.shutdown().await;
+    f.kits.shutdown().await;
+}
