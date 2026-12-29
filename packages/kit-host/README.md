@@ -31,6 +31,6 @@ await connection.save()
 ```
 
 To offer “Show” after an export, supply `files.reveal` on a frame with file grants, or
-`handlers.revealExport` on a frame that exports by path. [Host guide](https://github.com/KitionPkg/kition-base/blob/main/docs/platform/kits/host.md#show-an-exported-file).
+`handlers.revealExport` on a frame that exports by path. [Host guide](https://github.com/KitionPkg/kition-base/blob/main/docs/platform/kits/host.md#show-an-exported-file-or-folder).
 
 Documentation: https://github.com/KitionPkg/kition-base/blob/main/docs/platform/reference/ui-protocol.md

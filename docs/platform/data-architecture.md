@@ -215,20 +215,20 @@ read-only):
 | --- | --- | --- | --- |
 | board | `.kboard` | | |
 | cad | `.kcad` | `.dxf` | |
-| mockup | `.kmockup` | | `.fig`, `.sketch` |
-| doc | `.kdoc` | `.docx` | `.html`, `.htm` |
+| design | `.kdesign` | `.svg` | |
+| doc | `.kdoc` | `.docx`, `.dotx`, `.dotm` | `.html`, `.htm` |
 | film | `.kfilm` | | |
 | html | | `.html`, `.htm` | |
-| layout | `.klayout` | | `.idml` |
+| mockup | `.kmockup` | | `.fig`, `.sketch` |
 | motion | `.kmotion` | | |
+| music | `.kmusic` | | |
 | note | | `.md`, `.markdown` | |
 | pdf | | `.pdf` | |
 | photo | `.kphoto` | `.psd`, `.psb` | |
 | scene | `.kscene` | | |
-| sheet | `.ksheet` | `.xlsx`, `.xlsm` | `.xltx`, `.xltm`, `.xls`, `.xlt`, `.et`, `.ett`, `.xlsb`, `.ods`, `.csv` |
-| slide | `.kslide` | `.pptx` | |
+| sheet | `.ksheet` | `.xlsx`, `.xlsm`, `.xltx` | `.xltm`, `.xls`, `.xlt`, `.et`, `.ett`, `.xlsb`, `.ods`, `.csv` |
+| slide | `.kslide` | `.pptx`, `.potx` | `.potm` |
 | table | `.ktable` | | |
-| vector | `.kvector` | | `.svg`, `.ai`, `.eps` |
 
 Both files of one kit are views of one model. A document opened as `.pptx` is edited and saved
 as `.pptx`; the kit does not switch formats.
