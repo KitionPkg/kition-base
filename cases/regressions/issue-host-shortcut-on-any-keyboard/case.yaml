@@ -1,0 +1,19 @@
+format: 1
+id: regressions/issue-host-shortcut-on-any-keyboard
+feature: sdk.ui.host-services
+intent: >-
+  A host's Cmd+W, Cmd+N and other letter shortcuts work inside a kit on a keyboard whose layout
+  types no Latin letters (Russian): the key's place says the letter. On a layout that moves the
+  letters (French) the letter the key types counts.
+layer: gate
+source:
+  kind: issue
+  from: "a review of the open problems, 2026-12-29"
+  license: owned
+input: []
+steps:
+  - exec: { cmd: [pnpm, exec, vitest, run, packages/kit-ui-protocol/src/index.test.ts, -t, host shortcuts on a keyboard] }
+expected:
+  - { actual: out:exit, compare: exit, value: 0 }
+since: "2026-12-29"
+timeout_s: 120

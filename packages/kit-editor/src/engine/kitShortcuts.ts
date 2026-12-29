@@ -1,3 +1,4 @@
+import { typedLetter } from '@kition/kit-ui-protocol'
 import type { KitCommand } from './kitModule'
 
 /**
@@ -27,16 +28,6 @@ type KeyLike = { key: string; code: string; metaKey: boolean; ctrlKey: boolean; 
 
 function isMac() {
   return typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform)
-}
-
-/**
- * The letter `event` types, lower case, or null for a key that is no letter. The layout decides: on a
- * French keyboard Z is where a US one has W. A layout that types no Latin letter there (Cyrillic, an
- * input method, Option on a Mac) leaves the key's place on a US keyboard.
- */
-export function typedLetter({ key, code }: Pick<KeyLike, 'key' | 'code'>): string | null {
-  if (/^[A-Za-z]$/.test(key)) return key.toLowerCase()
-  return /^Key([A-Z])$/.exec(code)?.[1].toLowerCase() ?? null
 }
 
 /**

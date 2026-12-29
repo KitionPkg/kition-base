@@ -5,6 +5,9 @@ by revision; the commit a version was built from has the tag `v<version>`.
 
 ## Unreleased
 
+- The host's letter shortcuts follow the keyboard layout inside a kit: `matchesShortcut` takes the
+  letter the key types, else the key's place. `@kition/kit-ui-protocol` exports the rule as
+  `typedLetter`.
 - `KdmState::take_back_to` in live editing also takes the version read before the first change
   that waits for the server.
 - An agent's edit or delete of a comment with a `basis` is refused when another connection changed

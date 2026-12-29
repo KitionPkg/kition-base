@@ -1929,11 +1929,24 @@ export type HostPeer = KitPeer<HostToKit, KitToHost, HostNotifications, KitNotif
 /** The kit's end. */
 export type KitSidePeer = KitPeer<KitToHost, HostToKit, KitNotifications, HostNotifications>
 
-/** `Cmd+N` and the like, against a key event: `Cmd` is Meta on macOS and Control elsewhere. */
-export function matchesShortcut(shortcut: string, event: { key: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }, mac: boolean) {
+/**
+ * The letter `event` types, lower case, or null for a key that is no letter. The layout decides: on a
+ * French keyboard Z is where a US one has W. A layout that types no Latin letter there (Cyrillic, an
+ * input method, Option on a Mac) leaves the key's place on a US keyboard (`code`).
+ */
+export function typedLetter({ key, code }: { key: string; code?: string }): string | null {
+  if (/^[A-Za-z]$/.test(key)) return key.toLowerCase()
+  return /^Key([A-Z])$/.exec(code ?? '')?.[1].toLowerCase() ?? null
+}
+
+/**
+ * `Cmd+N` and the like, against a key event: `Cmd` is Meta on macOS and Control elsewhere, and a
+ * letter is the one the key types (`typedLetter`).
+ */
+export function matchesShortcut(shortcut: string, event: { key: string; code?: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }, mac: boolean) {
   const parts = shortcut.split('+')
   const key = parts.pop() ?? ''
   const mods = new Set(parts)
   const command = mac ? event.metaKey : event.ctrlKey
-  return command === mods.has('Cmd') && event.shiftKey === mods.has('Shift') && event.altKey === mods.has('Alt') && event.key.toLowerCase() === key.toLowerCase()
+  return command === mods.has('Cmd') && event.shiftKey === mods.has('Shift') && event.altKey === mods.has('Alt') && (typedLetter(event) ?? event.key.toLowerCase()) === key.toLowerCase()
 }

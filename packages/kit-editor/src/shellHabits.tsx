@@ -6,10 +6,10 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button, Choice, Dialog, FindBar, MenuItem, MenuSeparator, PropertiesDialog, SuggestionList, TextInput, readKitStore, writeKitStore, type FindBarHandle, type FindOptions, type PropertiesFact, type PropertiesField } from '@kition/tessera/ui'
+import { typedLetter } from '@kition/kit-ui-protocol'
 import { isMac } from './host'
 import { CommandItem, useKitEditor } from './editor'
 import type { KitCommand } from './engine/kitModule'
-import { typedLetter } from './engine/kitShortcuts'
 import { refusedReadOnly } from './engine/readOnly'
 import { useUi } from './uiContext'
 

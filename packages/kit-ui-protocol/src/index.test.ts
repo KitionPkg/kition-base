@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { HOST_SERVICES, KITION_COMMENTS_FORMAT, checkStoredDocumentData, fitComments, unreadableDocumentData, unreadableDocumentDataComments, parseKitionComments, isTemplateThumbnail, parseTemplate, parseTemplateList, TEMPLATE_LIST_LIMIT, TEMPLATE_THUMBNAIL_LIMIT, serviceAllowed, parseClipboardContent, parseCommentAnchor, parseServiceParams, parseDocumentPermissions, parseWatermark, GENERATE_PURPOSES, KitPeer, KitRpcError, hostRequestErrorReason, isDocumentRelativePath, isGeneratePurpose, linkPathFrom, LINK_TEXT_LIMIT, LINKS_CHANGED_LIMIT, parseLinksChanged, parseKitView, parseLinksPickParams, parsePeers, parsePresence, parseSchemaReport, PRESENCE_SELECTION_LIMIT, type HostPeer, type KitSidePeer } from './index'
+import { HOST_SERVICES, KITION_COMMENTS_FORMAT, checkStoredDocumentData, fitComments, unreadableDocumentData, unreadableDocumentDataComments, parseKitionComments, isTemplateThumbnail, parseTemplate, parseTemplateList, TEMPLATE_LIST_LIMIT, TEMPLATE_THUMBNAIL_LIMIT, serviceAllowed, parseClipboardContent, parseCommentAnchor, parseServiceParams, parseDocumentPermissions, parseWatermark, GENERATE_PURPOSES, KitPeer, KitRpcError, hostRequestErrorReason, isDocumentRelativePath, isGeneratePurpose, linkPathFrom, LINK_TEXT_LIMIT, LINKS_CHANGED_LIMIT, matchesShortcut, parseLinksChanged, parseKitView, parseLinksPickParams, parsePeers, parsePresence, parseSchemaReport, PRESENCE_SELECTION_LIMIT, typedLetter, type HostPeer, type KitSidePeer } from './index'
 
 /** A connected host/kit pair of peers, over a real `MessageChannel`. */
 function peers() {
@@ -458,5 +458,24 @@ describe('checkStoredDocumentData: one verdict on stored document data for every
     expect(unreadableDocumentDataComments(unreadableDocumentData('x'))).toBeNull()
     expect(unreadableDocumentDataComments(new KitRpcError(-32000, 'x', { reason: 'unreadable', comments: { format: 'other' } }))).toBeNull()
     expect(unreadableDocumentDataComments(new KitRpcError(-32000, 'x', { reason: 'conflict', comments: part }))).toBeNull()
+  })
+})
+
+describe('host shortcuts on a keyboard', () => {
+  const press = (key: string, code: string, more: Partial<{ metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }> = {}) => ({ key, code, metaKey: true, ctrlKey: false, shiftKey: false, altKey: false, ...more })
+
+  it('takes the letter the key types, and the key’s place for a layout that types no Latin letter there', () => {
+    // Russian: the key of W types a Cyrillic letter, also with Cmd or Ctrl held.
+    expect(matchesShortcut('Cmd+W', press('ц', 'KeyW'), true)).toBe(true)
+    expect(matchesShortcut('Cmd+W', press('ц', 'KeyW', { metaKey: false, ctrlKey: true }), false)).toBe(true)
+    expect(matchesShortcut('Cmd+W', press('я', 'KeyZ'), true)).toBe(false)
+    expect(matchesShortcut('Cmd+Alt+N', press('Dead', 'KeyN', { altKey: true }), true)).toBe(true)
+    // French: Z is where a US keyboard has W, and W where it has Z.
+    expect(matchesShortcut('Cmd+W', press('z', 'KeyW'), true)).toBe(false)
+    expect(matchesShortcut('Cmd+W', press('w', 'KeyZ'), true)).toBe(true)
+    // A key that is no letter stays the sign it types.
+    expect(matchesShortcut('Cmd+,', press(',', 'Comma'), true)).toBe(true)
+    expect(matchesShortcut('Cmd+.', press(',', 'Comma'), true)).toBe(false)
+    expect([typedLetter(press('Z', 'KeyW')), typedLetter(press('ц', 'KeyW')), typedLetter(press('5', 'Digit5')), typedLetter({ key: 'Tab' })]).toEqual(['z', 'w', null, null])
   })
 })
