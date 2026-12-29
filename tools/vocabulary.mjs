@@ -1571,19 +1571,25 @@ export function coversAllKits({ kits, all = KITS, present = kits }) {
   return all.every((kit) => kits.includes(kit) && present.includes(kit))
 }
 
+/** The sides of a finding (the id's third part) that are in a kit's commands, not in what it stores. */
+const COMMAND_SIDES = new Set(['param', 'output'])
+
 /**
  * The known ids (`known`) that no `findings` has any more, sorted. A run that covers all kits
  * ([`coversAllKits`]) sees every finding, so every such id is stale. Any other run sees part of the
  * findings: an id is stale only when its kit (the id's second part) was run and is present, and its
- * finding depends on that kit alone (not a cross-kit check, not the shared types').
+ * finding depends on that kit alone (not a cross-kit check, not the shared types'). A finding in a
+ * command is seen only where the kit's own engine listed its commands (`engines`): what a kit keeps
+ * beside its engine is a part of them.
  */
-export function staleKnown(known, findings, { kits, all = KITS, present = kits }) {
+export function staleKnown(known, findings, { kits, all = KITS, present = kits, engines = present }) {
   const run = new Set(kits.filter((kit) => present.includes(kit)))
   const complete = coversAllKits({ kits, all, present })
   const have = new Set(findings.map((f) => f.id))
   const decided = (id) => {
-    if (complete) return true
     const parts = id.split('|')
+    if (COMMAND_SIDES.has(parts[2]) && all.includes(parts[1]) && !engines.includes(parts[1])) return false
+    if (complete) return true
     return run.has(parts[1]) && !CROSS_KIT_CHECKS.has(parts[4])
   }
   return [...new Set(known)].filter((id) => !have.has(id) && decided(id)).sort()
@@ -1646,7 +1652,8 @@ export function main(argv = process.argv.slice(2)) {
   // A kit counts as there only when its inputs loaded: a folder without its storage schema (an
   // incomplete checkout) is not covered, so no finding of it is called stale.
   const present = model.loaded.filter((kit) => kit.schema).map((kit) => kit.kit)
-  const stale = staleKnown([...known], findings, { kits: model.kits, all: KITS, present })
+  const engines = model.loaded.filter((kit) => kit.sources.some((source) => source.kind === 'export')).map((kit) => kit.kit)
+  const stale = staleKnown([...known], findings, { kits: model.kits, all: KITS, present, engines })
   if (stale.length && coversAllKits({ kits: model.kits, all: KITS, present })) {
     failed = true
     console.error(`\nvocabulary: ${stale.length} known finding(s) no longer occur; remove them from ${path.relative(process.cwd(), o.known)}:`)

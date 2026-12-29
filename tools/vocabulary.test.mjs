@@ -405,6 +405,13 @@ describe('stale known findings', () => {
     expect(staleKnown(known, [], { kits: all, all, present: ['slide', 'film'] })).toEqual([id('slide')])
   })
 
+  it('says nothing of a command finding of a kit whose engine did not list its commands', () => {
+    const inCommand = (kit) => `C1|${kit}|param|shape.add width|length|px`
+    const known = [id('slide'), inCommand('slide'), inCommand('film')]
+    expect(staleKnown(known, [], { kits: all, all, present: all, engines: ['slide'] })).toEqual([id('slide'), inCommand('slide')].sort())
+    expect(staleKnown(known, [], { kits: ['film'], all, present: all, engines: [] })).toEqual([])
+  })
+
   it('counts a run as covering all kits only when it ran every kit and every repository is there', () => {
     expect(coversAllKits({ kits: all, all, present: all })).toBe(true)
     expect(coversAllKits({ kits: ['slide'], all, present: all })).toBe(false)
