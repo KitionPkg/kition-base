@@ -60,6 +60,14 @@
       "description": "Kition CAD: a 2D CAD editor for .dxf drawings, for people and AI agents",
       "fonts": true
     },
+    "kition-design": {
+      "profile": "kit",
+      "title": "Kition Design",
+      "github": "KitionAI/kition-design",
+      "family": false,
+      "description": "Kition Design: a graphic design editor for posters, covers and social posts, for people and AI agents",
+      "fonts": true
+    },
     "kition-doc": {
       "profile": "kit",
       "title": "Kition Doc",

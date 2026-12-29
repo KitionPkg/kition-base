@@ -6,6 +6,7 @@
     "kition": { "check": "pnpm -s typecheck && pnpm -s lint", "fullChecks": "ci", "xtask": false, "cases": "tests", "layers": ["unit", "gate", "corpus"] },
     "kition-board": { "check": "cargo fmt --all -- --check", "fullChecks": "kit-ci" },
     "kition-cad": { "check": "cargo fmt --all -- --check", "fullChecks": "kit-ci" },
+    "kition-design": { "check": "cargo fmt --all -- --check", "fullChecks": "kit-ci" },
     "kition-doc": { "check": "cargo fmt --all -- --check", "fullChecks": "kit-ci" },
     "kition-film": { "check": "cargo fmt --all -- --check", "fullChecks": "kit-ci" },
     "kition-html": { "check": "cargo fmt --all -- --check", "fullChecks": "kit-ci", "xtask": false },
