@@ -930,6 +930,17 @@
       {
         "decision": "T11",
         "kits": [
+          "design"
+        ],
+        "values": [
+          "en",
+          "zh"
+        ],
+        "note": "Standard names: ISO 639 language codes, the language page.compose and page.recolor name layers in (as Film's `en`). Owner, 2026-12-29."
+      },
+      {
+        "decision": "T11",
+        "kits": [
           "layout"
         ],
         "values": [
