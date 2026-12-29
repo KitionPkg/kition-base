@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-review-program-for-reviews-alone
+feature: sdk.gateway.draft-review
+intent: >-
+  A host that shows a kit in its editor and finds the person's own program of it for a review of a
+  draft runs that program for reviews alone: a preview, an export or an opened file is answered as
+  without it, also while it runs. It ends after the last review; reviews of one file, one after
+  another, may run in one process.
+layer: gate
+source:
+  kind: issue
+  from: "a review of the open problems, 2026-12-29"
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-kits, test: draft_compare, filter: a_program_found_for_a_review_serves_nothing_else }
+  - cargo-test: { package: kition-kits, test: draft_compare, filter: a_host_without_the_kits_program_reviews_a_draft_with_the_one_it_finds }
+expected:
+  - { actual: "out:cargo-test", compare: exit, value: 0 }
+since: "2026-12-29"
+timeout_s: 900

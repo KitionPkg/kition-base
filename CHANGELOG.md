@@ -5,6 +5,8 @@ by revision; the commit a version was built from has the tag `v<version>`.
 
 ## Unreleased
 
+- The kit program a host finds for a draft's review serves reviews alone, and ends after the last one
+  (`KitManager::with_review_programs`). Reviews of one file, one after another, may run in one process.
 - `kition-kits-mcp drafts merge` and `drafts discard` take `--draft-version`, the version a list
   or a comparison answered: a draft that is of another version when the command checks it is refused.
 - The base is a repository of its own, `KitionPkg/kition-base`, with the history it had in

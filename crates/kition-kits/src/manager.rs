@@ -360,6 +360,8 @@ pub(crate) struct RunningKit {
     definition: &'static KitDefinition,
     slot: String,
     path: Option<String>,
+    /// It runs a program lent for a review ([`KitManager::reviewing`]), and serves reviews alone.
+    lent: bool,
     namespace: String,
     /// Public manager ids to this process's wire ids. Kit ids are process-local.
     document_ids: Mutex<HashMap<String, String>>,
@@ -633,8 +635,8 @@ pub(crate) struct Inner {
     unseen_opener: std::sync::OnceLock<OpenUnseen>,
     /// Finds the program that a review of a draft runs ([`KitManager::with_review_programs`]).
     review_programs: std::sync::OnceLock<FindProgram>,
-    /// The programs of the reviews that run now, and how many of them there are, by kit id.
-    lent: Mutex<HashMap<&'static str, (PathBuf, usize)>>,
+    /// How many reviews run now with a lent program, by kit id ([`KitManager::reviewing`]).
+    reviews: Mutex<HashMap<&'static str, usize>>,
     /// Whether kits run under the platform's sandbox (`kition_kit_host::sandbox`, host H14):
     /// `kition-kits-mcp --sandbox` and `kition-kits serve --sandbox` turn it on.
     sandbox: AtomicBool,
@@ -712,20 +714,27 @@ pub type OpenUnseen = Arc<dyn Fn(String) -> std::pin::Pin<Box<dyn std::future::F
 /// Finds the program of the kit with this id on the person's computer.
 pub type FindProgram = Arc<dyn Fn(&str) -> Option<PathBuf> + Send + Sync>;
 
-/// A kit's program for one review of a draft: the kit starts while this is held.
-pub(crate) struct Lent {
-    kits: KitManager,
+tokio::task_local! {
+    /// The kit whose program the running review of a draft was lent, and that program
+    /// ([`KitManager::reviewing`]).
+    static LENT: (&'static str, PathBuf);
+}
+
+/// The program the running review was lent of the kit `kit_id`; `None` outside a review.
+fn lent_program(kit_id: &str) -> Option<PathBuf> {
+    LENT.try_with(|(kit, program)| (*kit == kit_id).then(|| program.clone())).ok().flatten()
+}
+
+/// A review that runs with a lent program, counted while it does.
+struct Review<'a> {
+    kits: &'a KitManager,
     kit: &'static str,
 }
 
-impl Drop for Lent {
+impl Drop for Review<'_> {
     fn drop(&mut self) {
-        let mut lent = self.kits.inner.lent.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some((_, reviews)) = lent.get_mut(self.kit) {
+        if let Some(reviews) = self.kits.inner.reviews.lock().unwrap_or_else(PoisonError::into_inner).get_mut(self.kit) {
             *reviews -= 1;
-            if *reviews == 0 {
-                lent.remove(self.kit);
-            }
         }
     }
 }
@@ -770,7 +779,7 @@ impl KitManager {
                 opener: std::sync::OnceLock::new(),
                 unseen_opener: std::sync::OnceLock::new(),
                 review_programs: std::sync::OnceLock::new(),
-                lent: Mutex::default(),
+                reviews: Mutex::default(),
                 sandbox: AtomicBool::new(false),
                 fonts: Mutex::new(None),
                 resources: Mutex::new(None),
@@ -863,17 +872,17 @@ impl KitManager {
         self
     }
 
-    /// The program of `kit` for a review that starts now, when the kit has none here and the host finds one.
-    pub(crate) fn lend(&self, kit: &'static KitDefinition) -> Option<Lent> {
-        if self.has_executable(kit.id) {
-            return None;
-        }
-        let program = self.inner.review_programs.get()?(kit.id)?;
-        let mut lent = self.inner.lent.lock().unwrap_or_else(PoisonError::into_inner);
-        let (path, reviews) = lent.entry(kit.id).or_insert_with(|| (program.clone(), 0));
-        *path = program;
-        *reviews += 1;
-        Some(Lent { kits: self.clone(), kit: kit.id })
+    /// Runs `review` with the program the host finds of `kit`, when the kit has none here. The kit runs it
+    /// for reviews alone: any other call is answered as without it, also while it runs. It ends after the
+    /// last review ([`KitManager::reclaim`]); one of the same file that starts before that runs in the
+    /// process there is, whatever the host finds by then.
+    pub(crate) async fn reviewing<F: std::future::Future>(&self, kit: &'static KitDefinition, review: F) -> F::Output {
+        let review = Box::pin(review);
+        let program = if self.has_executable(kit.id) { None } else { self.inner.review_programs.get().and_then(|find| find(kit.id)) };
+        let Some(program) = program else { return review.await };
+        *self.inner.reviews.lock().unwrap_or_else(PoisonError::into_inner).entry(kit.id).or_default() += 1;
+        let _counted = Review { kits: self, kit: kit.id };
+        LENT.scope((kit.id, program), review).await
     }
 
     /// Whether the headless executable of the kit `kit_id` is here (its [`KitStatus::installed`]).
@@ -1360,7 +1369,8 @@ impl KitManager {
                     return Err(KitError::MemoryLimit { name: kit.name });
                 }
             }
-            if !existing.host.is_closed() && !existing.activity.lock().unwrap_or_else(PoisonError::into_inner).stopped {
+            let serves = !existing.lent || lent_program(kit.id).is_some();
+            if serves && !existing.host.is_closed() && !existing.activity.lock().unwrap_or_else(PoisonError::into_inner).stopped {
                 return Ok(existing);
             }
         }
@@ -1403,14 +1413,9 @@ impl KitManager {
 
     async fn launch(&self, kit: &'static KitDefinition, slot: String, path: Option<String>) -> Result<RunningKit, KitError> {
         let workspace = self.workspace()?;
-        let binary = self
-            .kits()
-            .into_iter()
-            .find(|(known, _)| known.id == kit.id)
-            .and_then(|(_, binary)| binary)
-            .or_else(|| self.inner.lent.lock().unwrap_or_else(PoisonError::into_inner).get(kit.id).map(|(path, _)| path.clone()))
-            .filter(|path| path.is_file())
-            .ok_or(KitError::NotInstalled { name: kit.name })?;
+        let own = self.kits().into_iter().find(|(known, _)| known.id == kit.id).and_then(|(_, binary)| binary).filter(|path| path.is_file());
+        let lent = own.is_none();
+        let binary = own.or_else(|| lent_program(kit.id)).filter(|path| path.is_file()).ok_or(KitError::NotInstalled { name: kit.name })?;
         let binary = binary.as_path();
         let launch_error = |detail: String| KitError::Launch { name: kit.name, detail };
         // A kit built on another protocol version would exit at once; say why instead.
@@ -1512,6 +1517,7 @@ impl KitManager {
             definition: kit,
             slot,
             path,
+            lent,
             namespace: hex::encode(rand::random::<[u8; 16]>()),
             document_ids: Mutex::default(),
             unsaved: Mutex::default(),
@@ -2914,7 +2920,10 @@ impl KitManager {
     async fn reclaim(&self, kit: &Arc<RunningKit>) {
         let due = || {
             let activity = kit.activity.lock().unwrap_or_else(PoisonError::into_inner);
-            !activity.stopped && crate::control::idle_due(activity.active, activity.last.elapsed(), kit.limits.idle_timeout)
+            let reviewed = || self.inner.reviews.lock().unwrap_or_else(PoisonError::into_inner).get(kit.definition.id).is_none_or(|left| *left == 0);
+            !activity.stopped
+                && (crate::control::idle_due(activity.active, activity.last.elapsed(), kit.limits.idle_timeout)
+                    || kit.lent && activity.active == 0 && reviewed())
         };
         if !due() {
             return;

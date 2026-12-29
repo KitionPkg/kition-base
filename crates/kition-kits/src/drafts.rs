@@ -1160,9 +1160,13 @@ pub fn schema_of(described: &Value) -> Result<kition_kdm::Schema, String> {
 /// the kit cannot supply its schema or states. With `previews`, both sides rendered as base64 PNG
 /// (`previews: { base, draft }`).
 pub async fn compare(kits: &KitManager, path: &str, previews: bool) -> Result<Value, DraftError> {
-    let (folder, meta) = stored(kits, path)?;
+    stored(kits, path)?;
     let kit = kit_of(kits, path)?;
-    let _lent = kits.lend(kit);
+    kits.reviewing(kit, compare_inner(kits, kit, path, previews)).await
+}
+
+async fn compare_inner(kits: &KitManager, kit: &'static KitDefinition, path: &str, previews: bool) -> Result<Value, DraftError> {
+    let (folder, meta) = stored(kits, path)?;
     let stale = stale_of(kits, path, &folder, &meta)?;
     let version = content_version(kits, path, &folder, &meta);
     let mut opened = Vec::new();
@@ -1263,7 +1267,11 @@ pub async fn merge_version(
     reviewed: Option<&Versions>,
 ) -> Result<Value, DraftError> {
     let key = kits.document_key(&json!({ "path": path }));
-    kits.in_document(key, merge_inner(kits, path, version, overwrite, reviewed)).await
+    let merged = merge_inner(kits, path, version, overwrite, reviewed);
+    match kit_of(kits, path) {
+        Ok(kit) => kits.in_document(key, kits.reviewing(kit, merged)).await,
+        Err(_) => kits.in_document(key, merged).await,
+    }
 }
 
 /// Refuses a draft that is not the one a person reviewed (`version`; `None`: not said).
@@ -1324,7 +1332,6 @@ async fn merge_inner(
     let (folder, meta) = stored(kits, path)?;
     check_reviewed(kits, path, &folder, &meta, version)?;
     let kit = kit_of(kits, path)?;
-    let _lent = kits.lend(kit);
     let Some(merging) = revision(kits, path, &folder, &meta) else {
         return Err(DraftError::new("failed", format!("the draft of `{path}` does not read now, so it was not merged")));
     };

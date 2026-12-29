@@ -212,3 +212,40 @@ async fn a_host_without_the_kits_program_reviews_a_draft_with_the_one_it_finds()
     let text = std::fs::read_to_string(f.workspace.path().join(&f.path)).unwrap_or_default();
     assert!(text.contains("40"), "{text}");
 }
+
+/// regressions/issue-review-program-for-reviews-alone: a program found for a review serves reviews alone. Any
+/// other call finds the kit without a program, as before the review, and the program ends.
+#[tokio::test]
+async fn a_program_found_for_a_review_serves_nothing_else() {
+    let f = Fixture::new("dcalone", "KITION_KIT_MOCK_KDM_STATE=full KITION_KIT_MOCK_PARTS=tracks", "20:1=0+2|2=2+2", true);
+    f.call("batch", json!({ "draft": true, "ops": [{ "op": "set", "target": "1", "field": "opacity", "value": 40.0 }] })).await;
+    // Says which processes it started, one line each.
+    let started = f.workspace.path().join("started");
+    let program = f.launcher.with_file_name("found");
+    let script = std::fs::read_to_string(&f.launcher).unwrap_or_default().replacen('\n', &format!("\necho $$ >> '{}'\n", started.display()), 1);
+    std::fs::write(&program, script).unwrap_or_else(|error| panic!("{error}"));
+    std::fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap_or_else(|error| panic!("{error}"));
+
+    let kit = f.kits.definitions().next().unwrap_or_else(|| panic!("no kit"));
+    let found = KitManager::new(Some(f.workspace.path().to_path_buf()), vec![(kit, None)])
+        .with_editors()
+        .with_review_programs(std::sync::Arc::new(move |id| (id == "kit.dcalone").then(|| program.clone())));
+    let compared = drafts::compare(&found, &f.path, false).await.unwrap_or_else(|error| panic!("{}", error.message));
+    assert!(compared["diff"].is_object(), "{compared}");
+    // A call of no document would find the process the comparison opened the draft in.
+    let commands = found.commands(kition_kits::Caller::User, "kit.dcalone", None, None).await;
+    assert!(matches!(commands, Err(kition_kits::KitError::NotInstalled { .. })), "the program of the review answered another call");
+    let opened = found.open(kition_kits::Caller::User, &f.path).await;
+    assert!(matches!(opened, Err(kition_kits::KitError::NotInstalled { .. })), "the program of the review opened a file for another call");
+
+    let processes = std::fs::read_to_string(&started).unwrap_or_default();
+    assert!(!processes.is_empty(), "the review ran the program");
+    let runs = |process: &str| std::process::Command::new("kill").args(["-0", process]).output().is_ok_and(|output| output.status.success());
+    for _ in 0..200 {
+        if !processes.lines().any(runs) {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    panic!("the program of the review still runs");
+}
