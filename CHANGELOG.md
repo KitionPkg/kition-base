@@ -5,6 +5,9 @@ by revision; the commit a version was built from has the tag `v<version>`.
 
 ## Unreleased
 
+- `kition_document_store::Save` takes the SHA-256 of the file the editor's state is of (`file`): when
+  the write has its turn and the file holds other content, nothing is stored (`FILE_CHANGED`,
+  `is_file_changed`), and a state that is stored records the content that was compared.
 - `FileWrite::Save` takes the SHA-256 of what the editor read (`sha256`): the save is refused when the
   file holds other content, whatever its size and its time say, at either of the two moments where the
   version is asked: before an original is kept, and once the bytes to save are on the disk. What another

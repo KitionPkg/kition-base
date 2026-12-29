@@ -105,7 +105,7 @@ impl Fixture {
                     comments: Some(&part),
                 };
                 store
-                    .write_entry(access, &file_id, kition_document_store::Save { write, checkpoint: None, expected: None })
+                    .write_entry(access, &file_id, kition_document_store::Save { write, checkpoint: None, expected: None, file: None })
                     .unwrap()
                     .written
                     .generation
@@ -217,7 +217,11 @@ async fn a_clean_reused_document_follows_stored_data_that_moved_on() {
     let meta = json!({ "fileId": file_id, "kit": "kit.example", "path": FILE, "fileStamp": "s" });
     let write = kition_document_store::Write { meta: &meta, snapshot: b"editor", version: "AQ==", blobs: None, comments: None };
     store
-        .write_entry(kition_document_store::Access::Writer, &file_id, kition_document_store::Save { write, checkpoint: None, expected: None })
+        .write_entry(
+            kition_document_store::Access::Writer,
+            &file_id,
+            kition_document_store::Save { write, checkpoint: None, expected: None, file: None },
+        )
         .unwrap();
     assert_eq!(f.open().await, id);
     assert_eq!(f.held(&id).await, Vec::<String>::new(), "the deleted thread is gone from the reused document");
