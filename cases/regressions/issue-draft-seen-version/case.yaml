@@ -1,0 +1,19 @@
+format: 1
+id: regressions/issue-draft-seen-version
+feature: sdk.agent.headless-drafts
+intent: >-
+  A merge or a discard of a draft can name the version a person saw: `kition-kits-mcp drafts merge`
+  and `discard` take `--draft-version`, the version that `list` or `compare` answered, and are refused
+  as `stale` when the draft is of another version as they check it. The file and the draft stay.
+layer: gate
+source:
+  kind: issue
+  from: "a review of the open problems, 2026-12-29"
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-kits, test: drafts, filter: a_draft_is_merged_or_discarded_by_the_version_that_was_seen }
+expected:
+  - { actual: "out:cargo-test", compare: exit, value: 0 }
+since: "2026-12-29"
+timeout_s: 900

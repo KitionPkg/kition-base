@@ -887,6 +887,34 @@ async fn an_overwrite_replaces_only_what_the_person_reviewed() {
     assert!(has_draft(workspace));
 }
 
+/// A merge and a discard that name a version a list or a comparison answered are refused as `stale`
+/// when the draft is of another version as they check it, and the draft stays.
+#[tokio::test]
+async fn a_draft_is_merged_or_discarded_by_the_version_that_was_seen() {
+    let (_kit, executable) = commenting_kit("1");
+    let dir = tempfile::tempdir().unwrap();
+    let workspace = dir.path();
+    std::fs::write(workspace.join("Plan.example"), "plan").unwrap();
+    let edit = |text: &'static str| json!([{ "command": "text.append", "params": { "text": text } }]);
+    draft_with(workspace, &executable, edit(" more")).await;
+    let (listed, _) = drafts(workspace, &executable, &["list"]).await;
+    let seen = listed["drafts"][0]["version"].as_str().unwrap_or_else(|| panic!("no version: {listed}")).to_owned();
+    draft_with(workspace, &executable, edit(" and more")).await;
+    for command in ["merge", "discard"] {
+        let (refused, ok) = drafts(workspace, &executable, &[command, "Plan.example", "--draft-version", &seen]).await;
+        assert!(!ok, "{command}: {refused}");
+        assert_eq!((&refused["error"]["code"], &refused["error"]["data"]["changed"]), (&json!("stale"), &json!(["draft"])), "{command}: {refused}");
+        assert!(has_draft(workspace), "{command}: the edited draft stays");
+    }
+    assert_eq!(std::fs::read_to_string(workspace.join("Plan.example")).unwrap(), "plan", "the file stays");
+    let (listed, _) = drafts(workspace, &executable, &["list"]).await;
+    let seen = listed["drafts"][0]["version"].as_str().unwrap_or_default().to_owned();
+    let (discarded, ok) = drafts(workspace, &executable, &["discard", "Plan.example", "--draft-version", &seen]).await;
+    assert!(ok, "{discarded}");
+    assert_eq!(discarded, json!({ "path": "Plan.example", "discarded": true }));
+    assert!(!has_draft(workspace));
+}
+
 /// A draft whose fork could not read the stored comments (they did not read then) never writes
 /// comments over them, with or without overwrite: the file is merged and the draft kept.
 #[tokio::test]
