@@ -34,10 +34,14 @@ fn taken(path: &str) -> KitError {
 #[derive(Debug, Clone, Copy)]
 pub enum FileWrite<'a> {
     /// Saves `document`, the file an editor opened: only that file is replaced, and only while it is
-    /// the version `expected` names, when it names one.
+    /// the version `expected` names, when it names one. A save that gives `sha256` (lower-case hex) is
+    /// refused too when the file holds other content than that SHA-256's: a program can put other bytes in
+    /// the file and set the time it had. Both are asked at two moments, before anything is kept or written
+    /// and once the bytes are on the disk and only the move into place is left; what another program puts
+    /// there while they are asked the second time, or later, may be replaced.
     /// `protects` says that the bytes open only with a password and that the file may not: it is not
     /// kept as it was then (document-data standard, D21).
-    Save { document: &'a str, expected: Option<ExpectedVersion<'a>>, protects: bool },
+    Save { document: &'a str, expected: Option<ExpectedVersion<'a>>, sha256: Option<&'a str>, protects: bool },
     /// Makes a new file (a new document, or an export); an existing file is never replaced.
     New,
 }
@@ -57,6 +61,11 @@ impl ExpectedVersion<'_> {
     fn allows(&self, file: &Path) -> bool {
         std::fs::metadata(file).is_ok_and(|metadata| metadata.is_file() && (self.of)(&metadata) == self.stamp)
     }
+}
+
+/// Whether `file` is a file that holds the content of the SHA-256 `sha256`, whatever its size and its time say.
+fn holds(file: &Path, sha256: &str) -> bool {
+    file.is_file() && kition_resources::file_hash(file).is_ok_and(|(there, _)| there == sha256)
 }
 
 /// The optional parameters of [`KitManager::instantiate`] (`KitTemplates 1.0` TI5): the properties
@@ -1233,7 +1242,7 @@ impl KitManager {
             return Ok(false);
         }
         let expected = ExpectedVersion { stamp: &stamp, of: kition_document_store::file_stamp };
-        match self.write_file(path, bytes, FileWrite::Save { document: path, expected: Some(expected), protects: false }) {
+        match self.write_file(path, bytes, FileWrite::Save { document: path, expected: Some(expected), sha256: None, protects: false }) {
             Err(KitError::Kit { reason: Some(ErrorReason::FileConflict), .. }) => Ok(false),
             written => written.map(|_| true),
         }
@@ -2579,7 +2588,8 @@ impl KitManager {
     /// Writes `bytes` to the workspace file `path`, whole or not at all
     /// ([`kition_kit_host::files::write_whole`]). `write` says what the write may do: a
     /// save replaces only the document it names, which some kit edits, and none that changed since the
-    /// version it names (`ErrorReason::FileConflict`); any other write makes a new
+    /// version it names or holds other content than it names, as it is asked ([`FileWrite::Save`];
+    /// `ErrorReason::FileConflict`); any other write makes a new
     /// file and never replaces one (the in-page editors' `host/write` modes, Kit UI protocol). So
     /// one kit's editor never overwrites another file, its own kind or another kit's. The file a
     /// save replaces is kept unless Kition wrote it (document-data standard, D20). Answers the file as
@@ -2614,15 +2624,17 @@ impl KitManager {
             // note's attachments folder); a save writes over its document where it is.
             match write {
                 FileWrite::New => self.make_folders(path, parent)?,
-                FileWrite::Save { expected: None, .. } => return Err(missing()),
+                FileWrite::Save { expected: None, sha256: None, .. } => return Err(missing()),
                 // Moved or deleted with its folder: told below, as one gone from it is.
                 FileWrite::Save { .. } => {}
             }
         }
         let new = matches!(write, FileWrite::New);
         let still = || match write {
-            FileWrite::Save { expected: Some(expected), .. } => expected.allows(&target),
-            _ => true,
+            FileWrite::Save { expected, sha256, .. } => {
+                expected.is_none_or(|expected| expected.allows(&target)) && sha256.is_none_or(|sha256| holds(&target, sha256))
+            }
+            FileWrite::New => true,
         };
         let changed = || KitError::Kit {
             reason: Some(ErrorReason::FileConflict),

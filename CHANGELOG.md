@@ -5,6 +5,10 @@ by revision; the commit a version was built from has the tag `v<version>`.
 
 ## Unreleased
 
+- `FileWrite::Save` takes the SHA-256 of what the editor read (`sha256`): the save is refused when the
+  file holds other content, whatever its size and its time say, at either of the two moments where the
+  version is asked: before an original is kept, and once the bytes to save are on the disk. What another
+  program puts there while it is asked the second time, or later, may be replaced.
 - `KdmState::undo_steps(scope)` (and `KitSession`'s) answers the numbers of every undo step, so
   that a kit with undo labels of its own follows the steps a batch of live editing makes one or
   parts.

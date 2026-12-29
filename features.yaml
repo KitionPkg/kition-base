@@ -2093,6 +2093,7 @@ features:
       - regressions/issue-open-file-moved-or-deleted
       - regressions/issue-space-around-name
       - regressions/issue-file-hashed-once
+      - regressions/issue-host-saves-over-the-content-it-read
     since: "2026-12-25"
   - id: sdk.host.document-text
     title: Kits answer file.text with their words in reading order within a limit, so hosts index words outside the object model (KitText 1.0)
