@@ -294,7 +294,7 @@ features:
     priority: P1
     status: has
     paths: [crates/kition-kdm/src/diff.rs, crates/kition-kdm/src/footprint.rs, packages/kdm/src/diff.ts, crates/kition-kits/src/tools/receipts.rs]
-    cases: [regressions/issue-c8-fix-20-located-receipts, regressions/issue-footprint-only-receipt]
+    cases: [regressions/issue-c8-fix-20-located-receipts, regressions/issue-footprint-only-receipt, regressions/issue-receipt-bytes]
     since: "2026-11-16"
   - id: sdk.agent.kdm-state-reread
     title: Rereads enumerate detached KDM state objects and let kits carry their identities across file reloads
@@ -1071,6 +1071,8 @@ features:
       - regressions/issue-inspect-view-dropped
       - regressions/issue-live-own-reads-kept
       - regressions/issue-live-render-view-schema
+      - regressions/issue-parts-each-kit-takes
+      - regressions/issue-preview-of-a-part-by-id
       - sdk.agent.preview-view/leaves-the-editor
       - sdk.agent.preview-view/passes-the-view
       - sdk.agent.preview-view/run-after-picture
@@ -1153,6 +1155,7 @@ features:
       - regressions/issue-editor-run-context
       - regressions/issue-placeholder-arguments
       - regressions/issue-inspect-part-id
+      - regressions/issue-missing-file-says-where
       - regressions/issue-run-saves-navigation
       - regressions/issue-targets-either-id
       - sdk.agent.call-context/declared-parts
