@@ -10,6 +10,7 @@ source: { kind: synthetic, from: a template package made in the test, license: o
 input: []
 steps:
   - cargo-test: { package: kition-kits, filter: template_document_mode }
+  - cargo-test: { package: kition-kit-host, filter: a_disk_that_refuses_permissions_is_asked_only_for_a_change }
 expected:
   - { actual: out:exit, compare: exit, value: 0 }
 since: "2026-12-29"
