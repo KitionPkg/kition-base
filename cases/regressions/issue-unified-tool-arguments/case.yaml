@@ -2,8 +2,8 @@ format: 1
 id: regressions/issue-unified-tool-arguments
 feature: sdk.agent.unified-tools
 intent: >-
-  A unified tool (`--unified`) takes what any of the server's kits takes, whichever kit comes first, and an
-  argument that not every kit takes says which do. The arguments were the first kit's alone: where that kit
+  A unified tool (`--unified`) takes what any of the server's kits takes that offers the tool, whichever kit comes
+  first, and an argument that not every one of them takes says which do. The arguments were the first kit's alone: where that kit
   takes no run context, a step's `on` was in no tool's schema for any file. A call goes to the kit of the
   file, which runs it, or refuses what it does not take, before anything runs.
 layer: gate

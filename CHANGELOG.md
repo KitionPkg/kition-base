@@ -22,8 +22,8 @@ by revision; the commit a version was built from has the tag `v<version>`.
   that a person has to open first: a kit tool called on one that no editor has open is refused before a kit's program
   or an editor is asked. Open in an editor or not, no new file is made from one (`from`, `source`), and Motion's media
   tool takes none as a source. A file that a command's own parameter names is not asked about.
-- A unified tool (`--unified`) takes what any of the server's kits takes, whichever kit comes first, and says of an
-  argument that not every kit takes which do.
+- A unified tool (`--unified`) takes what any of the server's kits takes that offers the tool, whichever kit comes
+  first, and says of an argument that not every one of them takes which do.
 - The files that kits share are not downloaded by way of a link in the place of the host's folder for work in progress.
   A download works in a folder it made and marked there (`.kition-work`), and deletes no other.
 - `kition-kits serve` answers the calls on one document in the order they came: a save's answer comes before that of an
