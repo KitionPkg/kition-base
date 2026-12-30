@@ -1,0 +1,15 @@
+format: 1
+id: regressions/issue-missing-file-says-where
+feature: sdk.agent.call-context
+intent: >-
+  A call that names a file that is not there is refused with the path as it was given and where a
+  relative path starts.
+layer: gate
+source: { kind: synthetic, from: "Tool calls of an agent, 2026-12-29", license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-kits, filter: a_calls_files_are_written_as_the_document_names_them }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2026-12-29"
+timeout_s: 600

@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-receipt-bytes
+feature: sdk.agent.located-receipts
+intent: >-
+  The summary of what a call changed is at most 8,000 bytes and gives one object about 2,000:
+  objects by id and fields first, then their edits, and `truncated` counts what is left out. A
+  file's stored parts are named and not listed; many values shifted at once stay one whole edit.
+layer: gate
+source: { kind: synthetic, from: "Tool calls of an agent, 2026-12-29", license: owned }
+input: []
+steps:
+  - exec: { cmd: [cargo, build, -q, -p, kition-kit-mock] }
+  - cargo-test: { package: kition-kits, filter: a_summary_keeps_to_its_bytes_and_counts_what_it_left_out }
+  - cargo-test: { package: kition-kits, filter: a_summarys_footprint_keeps_to_its_bytes }
+  - cargo-test: { package: kition-kits, filter: a_summary_keeps_a_shift_whole_and_a_small_change_as_it_was }
+  - cargo-test: { package: kition-kits, filter: a_summary_says_that_a_files_stored_parts_changed_and_not_how }
+  - cargo-test: { package: kition-kits, test: premise_guard, filter: a_large_writes_summary_keeps_to_its_bytes_and_the_guard_to_all_of_it }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2026-12-29"
+timeout_s: 600

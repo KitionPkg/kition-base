@@ -1,0 +1,17 @@
+format: 1
+id: regressions/issue-parts-each-kit-takes
+feature: sdk.agent.preview-view
+intent: >-
+  The inspect tool's `target` lists what its kit takes: a sheet's `range` and `cell` beside its id,
+  and that a kit that takes no run context draws the part named with `preview: true`. A diagnostic's
+  `target` is taken as the check tool gave it.
+layer: gate
+source: { kind: synthetic, from: "Tool calls of an agent, 2026-12-29", license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-kits, filter: a_kits_inspect_target_lists_what_it_takes }
+  - cargo-test: { package: kition-kits, filter: cells_are_drawn_of_the_sheet_they_were_read_of }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2026-12-29"
+timeout_s: 600
