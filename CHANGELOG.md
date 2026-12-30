@@ -24,6 +24,8 @@ by revision; the commit a version was built from has the tag `v<version>`.
 - The base is a repository of its own, `KitionPkg/kition-base`, with the history it had in
   `KitionAI/kition-sdk`. A kit names it in its Git dependencies; the crates, the package and their
   contents are the same.
+- On Unix, creating a workspace document from a template keeps the permissions of the file
+  the kit created, including when the original package is restored after a comments error.
 - The kit of websites and apps is Mockup (`kit.mockup`, `.kmockup`, tools `mockup_*`), which was
   Design: the list of published kits, the vocabulary and the templates name it so.
 - The 16 published kits are the new ones: Design (`kit.design`, `.kdesign`: posters, covers and
