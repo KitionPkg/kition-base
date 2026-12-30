@@ -2133,6 +2133,7 @@ features:
       - regressions/issue-serve-default-stack
       - regressions/issue-mcp-default-stack
       - regressions/issue-serve-tool-calls-at-once
+      - regressions/issue-serve-answer-order
       - regressions/issue-serve-unread-answers
     since: "2026-11-16"
   - id: sdk.host.encrypted-files

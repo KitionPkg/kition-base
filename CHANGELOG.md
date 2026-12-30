@@ -23,6 +23,8 @@ by revision; the commit a version was built from has the tag `v<version>`.
 - A unified tool (`--unified`) takes what any of the server's kits takes, whichever kit comes first, and says of an
   argument that not every kit takes which do.
 - The files that kits share are not downloaded by way of a link in the place of the host's folder for work in progress.
+- `kition-kits serve` answers the calls on one document in the order they came: a save's answer comes before that of an
+  edit asked for after it.
 
 ## 0.2.2026122821
 
