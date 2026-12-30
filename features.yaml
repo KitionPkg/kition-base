@@ -1,6 +1,6 @@
 format: 1
 kit: sdk
-updated: "2026-12-27"
+updated: "2026-12-29"
 gate_budget_s: 600
 features:
   - id: sdk.media.pipeline
@@ -3146,7 +3146,7 @@ features:
       - crates/kition-document-store/src/entry.rs
       - crates/kition-kits/src/document_data.rs
       - schemas/kits-service.schema.json
-    cases: [sdk.template.cli/kits-service, sdk.template.cli/service-codes, sdk.template.cli/workspace-store, regressions/issue-template-comments-alone]
+    cases: [sdk.template.cli/kits-service, sdk.template.cli/service-codes, sdk.template.cli/workspace-store, regressions/issue-template-comments-alone, regressions/issue-template-document-mode]
     since: "2026-12-19"
   - id: sdk.template.page-services
     title: The Kit UI protocol host services `template.list`, `template.read` and `template.save` (KitTemplates 1.0 section 5, UI-V4, UI-V9), the template list and template checked on both sides, and a kit's own edit formats opened new without `files.create` (FA19 as amended, TH6)
