@@ -43,6 +43,7 @@ mod book;
 mod face;
 pub mod interim;
 pub mod packaged;
+mod radicals;
 mod tables;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
@@ -58,3 +59,4 @@ pub mod kition_fonts {
 pub use book::{Family, Fontbook, Found};
 pub use face::Face;
 pub use packaged::{Package, PackagedFont};
+pub use radicals::ideograph_of_radical;

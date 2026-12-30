@@ -1,0 +1,16 @@
+format: 1
+id: regressions/issue-radical-glyphs
+feature: sdk.engine.package-resources
+intent: >-
+  Every Kangxi radical, and every radical of the supplement with an ideograph of the same length, has an
+  ideograph that the Chinese font of the kits has, so the kits draw the radicals that text copied out of a
+  PDF is full of.
+layer: gate
+source: { kind: issue, from: Test of the web tools with files of other programs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-fontbook, filter: "radicals::tests::" }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2026-12-30"
+timeout_s: 120
