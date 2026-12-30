@@ -5,9 +5,6 @@ by revision; the commit a version was built from has the tag `v<version>`.
 
 ## Unreleased
 
-- On Unix, creating a workspace document from a template keeps the permissions of the file
-  the kit created, including when the original package is restored after a comments error.
-
 - The base is a repository of its own, `KitionPkg/kition-base`, with the history it had in
   `KitionAI/kition-sdk`. A kit names it in its Git dependencies; the crates, the package and their
   contents are the same.
@@ -19,6 +16,8 @@ by revision; the commit a version was built from has the tag `v<version>`.
   `tools/check-kit-deps.mjs` refuses it, and each kit's Stop hook runs it. For that, the runner of
   the eval cases (`tools/eval-cases.mjs`) is here now, and the vocabulary check reads the commands
   of a kit from the kit's own engine (`tools/kit-catalogue.mjs`).
+- On Unix, creating a workspace document from a template keeps the permissions of the file
+  the kit created, including when the original package is restored after a comments error.
 
 ## 0.2.2026122821
 
