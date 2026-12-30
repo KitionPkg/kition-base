@@ -1,0 +1,16 @@
+format: 1
+id: regressions/issue-shapes-of-the-standard
+feature: sdk.office.preset-shapes
+intent: >-
+  Each of the 187 preset shapes of the Office formats has an outline of its own, so none is drawn as a
+  rectangle for want of one. Gears, the funnel, the swoosh, the two-way ribbon and the other shapes of smart
+  graphics and charts look and follow their adjustments as their names say.
+layer: gate
+source: { kind: issue, from: Test of the web tools with files of other programs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-office-core, filter: "preset::" }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2026-12-30"
+timeout_s: 120
