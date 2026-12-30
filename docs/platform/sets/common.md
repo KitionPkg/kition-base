@@ -761,7 +761,7 @@ lists the same kits: a kit leaves both when its package has the one form.
 | --- | --- | --- |
 | CM-C2a | Slide | `comment.delete` does not mark `id` as required. |
 | CM-C2a | PDF | `comment.add` and `comment.edit` make and restyle markup too, so `anchor` and `body` are not required. `comment.edit` and `comment.reply` take a `comment` beside the thread's `id`, and `comment.delete` a list of `ids`; deleting a thread's first comment deletes the thread. `comment.list` answers a `count` too, `comment.edit` and `comment.move` what they changed, `comment.delete` its steps. `comment.resolve` takes an `author` and a `name`. PDF stays here until markup has a command of its own. |
-| CM-C5 | Every kit | An agent's comment has the bare id of its person as author when that id has no `person:` before it; Film, Layout and Motion write every id so, and Sheet the agent's name alone. |
+| CM-C5 | Every kit | An agent's comment has the bare id of its person as author when that id has no `person:` before it; Film and Motion write every id so, and Sheet the agent's name alone. |
 | CM-C12 | Doc, Sheet, Slide | An agent may change the text of another author's comment. |
 | CM-C12 | PDF | A step the page runs for a person (`editor.commands.run`) changes the comments of a file whose author has the person's name. |
 | CM-C4 | PDF | A thread whose place is gone is not listed with `orphaned: true`. |

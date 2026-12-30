@@ -94,7 +94,7 @@ describe('helpers', () => {
   })
 
   it('takes the concept unit from the kit', () => {
-    expect(conceptUnit(concepts.byName.width, concepts.kitUnits.vector)).toBe('px')
+    expect(conceptUnit(concepts.byName.width, concepts.kitUnits.mockup)).toBe('px')
     expect(conceptUnit(concepts.byName.rotation, concepts.kitUnits.slide)).toBe('deg')
     expect(conceptUnit(concepts.byName.duration, concepts.kitUnits.film)).toBe('tick')
   })

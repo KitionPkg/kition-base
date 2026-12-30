@@ -511,7 +511,7 @@ after `export_kit_document!`. The macro reads and checks the part and the role
 word before the kit sees them. A TypeScript
 engine (`engine.runtime` `ts-worker`) implements contract 1. The KDM writes only in
 Rust: `@kition/sdk/kdm` reads KDM states. Word, Slide,
-Sheet, Photo, Vector, Motion, CAD, PDF, and Film implement contract 2, and
+Sheet, Photo, Motion, CAD, PDF, and Film implement contract 2, and
 Kition and `@kition/sdk/embed` host them through the Kit UI protocol's `kdm-state`
 capability. Table, a default kit Kition hosts itself, exchanges changes
 through `version`, `exportChanges`, `importChanges`, and `blobs`, and runs

@@ -106,14 +106,6 @@
       ],
       "notes": "`pnpm engine` runs `tools/build-wasm.sh`, which uses wasm-bindgen-cli 0.2.129: the executable `WASM_BINDGEN` names, else the one on the path, else the released executable it downloads into `target/tools/`."
     },
-    "kition-layout": {
-      "profile": "kit",
-      "title": "Kition Layout",
-      "github": "KitionAI/kition-layout",
-      "family": false,
-      "description": "Kition Layout: a page layout editor for flyers, posters and books, for people and AI agents",
-      "fonts": true
-    },
     "kition-mockup": {
       "profile": "kit",
       "title": "Kition Mockup",
@@ -213,14 +205,6 @@
         "pnpm --dir web test           # the built engine from Node",
         "pnpm --dir web test:unit      # the editor's own specs (vitest, jsdom)"
       ]
-    },
-    "kition-vector": {
-      "profile": "kit",
-      "title": "Kition Vector",
-      "github": "KitionAI/kition-vector",
-      "family": false,
-      "description": "Kition Vector: a vector graphics editor, for people and AI agents",
-      "fonts": true
     },
     "kition-base": {
       "profile": "project",

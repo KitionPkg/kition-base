@@ -352,7 +352,7 @@ describe('sync-quality: where the checks run', () => {
       '',
     ].join('\n')
     const contributing = '# Contributing\n\n- **Quality gates** before every commit: `cargo fmt --check`, `cargo test --workspace`.\n'
-    const dir = namedRepo('kition-layout', { 'docs/development.md': own, '.github/CONTRIBUTING.md': contributing })
+    const dir = namedRepo('kition-mockup', { 'docs/development.md': own, '.github/CONTRIBUTING.md': contributing })
     expect(CHECKED).toEqual(['docs/development.md', '.github/CONTRIBUTING.md'])
     const write = bare(dir)
     expect(write.code).toBe(0)
@@ -374,7 +374,7 @@ describe('sync-quality: where the checks run', () => {
     const local = namedRepo('khp', { 'docs/development.md': own })
     expect(bare(local).out).not.toContain('warning:')
     // AGENTS.md is not read for contradictions any more: it is an old file.
-    const agents = namedRepo('kition-layout', { 'AGENTS.md': own })
+    const agents = namedRepo('kition-mockup', { 'AGENTS.md': own })
     const old = bare(agents, '--verify')
     expect(old.code).toBe(1)
     expect(old.out).not.toContain('warning:')
