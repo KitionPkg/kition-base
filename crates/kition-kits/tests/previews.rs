@@ -139,10 +139,17 @@ async fn a_declared_render_command_draws_the_preview_at_the_asked_scale_and_size
 /// (regressions/issue-preview-of-a-part-by-id).
 #[tokio::test]
 async fn an_open_editor_that_keeps_no_current_part_draws_the_part_named_by_its_id() {
+    // Whether the kit's steps take `on` says nothing of a current part.
+    for on in ["none", "ids"] {
+        draws_a_part_without_a_current_one(on).await;
+    }
+}
+
+async fn draws_a_part_without_a_current_one(on: &str) {
     let manifest = json!({
         "khp": "1.0", "id": "kit.pvlive", "name": "Kition pvlive", "version": "0.0.0",
         "formats": [{ "id": "pvlive", "extensions": ["pvlive"], "role": "edit" }],
-        "agent": { "prefix": "pvlive", "tools": "document", "partIds": "page", "on": "none", "render": "file.render" }
+        "agent": { "prefix": "pvlive", "tools": "document", "partIds": "page", "on": on, "render": "file.render" }
     });
     let kit = KitDefinition::from_manifest(&manifest).unwrap_or_else(|error| panic!("{error}"));
     let workspace = tempfile::tempdir().unwrap_or_else(|err| panic!("{err}"));
@@ -160,7 +167,7 @@ async fn an_open_editor_that_keeps_no_current_part_draws_the_part_named_by_its_i
                     json!({ "result": { "documents": [{ "path": "a.pvlive", "kit": "kit.pvlive", "dirty": false, "revision": 1, "capabilities": ["changes"] }] } })
                 }
                 (Some("kit/call"), Some("inspect")) if params["arguments"].get("context").is_some() => {
-                    json!({ "error": { "code": -32000, "message": "the kit cannot isolate the inspection context" } })
+                    json!({ "error": { "code": -32000, "message": "the kit cannot isolate the inspection context", "data": { "reason": "unsupported" } } })
                 }
                 (Some("kit/call"), Some("inspect")) => json!({ "result": { "document": { "summary": "two pages" } } }),
                 (Some("kit/call"), Some("run")) => {

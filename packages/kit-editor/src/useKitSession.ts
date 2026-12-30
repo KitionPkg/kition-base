@@ -698,7 +698,10 @@ export function useKitSession<T>(host: HostConnection, manifest: KitModuleManife
       const summary = `${said ?? `${width} × ${height}`}${isDraft ? ', draft' : dirty ? ', unsaved' : ''}`
       // The kit's agent face (`agentInspect`) when it has one: what its headless executable serves.
       const at = params.context
-        ? await open.inspectAt(params.context, params.part, !hostRead)
+        ? await open.inspectAt(params.context, params.part, !hostRead).catch((error: unknown) => {
+            // A refusal keeps its reason: an engine that keeps no editor state cannot go to a part.
+            throw error instanceof KitEngineRefusal ? new KitRpcError(-32000, error.message, { reason: error.reason }) : error
+          })
         : { details: !hostRead && open.info.agentFace === true ? await open.agentInspect() : inspected }
       // An agent that speaks seconds (`times: "seconds"`) reads the details' times in seconds (kit.json `agent.details`).
       if (!hostRead && params.times === 'seconds' && host.agentDetails && at.details != null) at.details = secondsOut(host.agentDetails, at.details) as Record<string, unknown>
