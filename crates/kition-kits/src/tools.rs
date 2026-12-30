@@ -595,8 +595,9 @@ fn inspect_target_schema(kit: &KitDefinition) -> Value {
                 json!({ "type": "string", "description": "A spreadsheet's cell or cells (`B7`, `A1:C4`), as a diagnostic's `target` gives them." });
             more = ", with `range` for only those cells";
         }
-        // Whether the kit keeps a current part is known when it runs, not from its manifest.
-        let picture = if kit.agent.render.is_some() && kit.takes_no_run_context() {
+        // Whether the kit keeps a current part is known when it runs, not from its manifest: some
+        // kits of pages do not.
+        let picture = if kit.agent.render.is_some() && (ty == "page" || kit.takes_no_run_context()) {
             format!(" With `preview: true` the picture is of that {ty}; a kit that keeps no current {ty} takes `target` only with it.")
         } else {
             String::new()
@@ -4783,16 +4784,14 @@ async fn inspect(kits: &KitManager, kit: &'static KitDefinition, input: &Value, 
             inspection["part"] = json!(part);
         }
     }
-    // A kit that names its parts by id and takes no run context, whose editor lists no `context`
-    // either, keeps no current part: a picture's `target` goes to the render command as it is, and
-    // there is no part to read.
-    if let Some(ty) = crate::definitions::part_id_type(kit.agent.parts)
-        && kit.takes_no_run_context()
-        && open.as_ref().is_some_and(|document| !document.can("context"))
-        && inspection.as_object_mut().and_then(|inspection| inspection.remove("context")).is_some()
-        && !draws_target(kit, input)
+    // An editor of a kit that names its parts by id and keeps no current part (it lists no
+    // `context`) is not sent to the `target` of a picture: the render command takes it as it is.
+    let unkept = crate::definitions::part_id_type(kit.agent.parts).filter(|_| open.as_ref().is_some_and(|document| !document.can("context")));
+    if unkept.is_some()
+        && draws_target(kit, input)
+        && let Some(inspection) = inspection.as_object_mut()
     {
-        return Err(no_part_to_read(kit, ty));
+        inspection.remove("context");
     }
     if draft && !kits.headless_drafts() && (open.is_some() || explicit) {
         let document = draft_editor(kits, kit, &path).await?;
@@ -4816,7 +4815,11 @@ async fn inspect(kits: &KitManager, kit: &'static KitDefinition, input: &Value, 
     }
     if let Some(document) = open {
         inspection.as_object_mut().unwrap().remove("draft");
-        let mut answer = kits.bridge().call(&document, "inspect", inspection.clone()).await?;
+        let mut answer = match (kits.bridge().call(&document, "inspect", inspection.clone()).await, unkept) {
+            // There it has no part to read, and says so in words for its own caller.
+            (Err(refused), Some(ty)) if inspection.get("context").is_some() && is_unsupported(&refused) => return Err(no_part_to_read(kit, ty)),
+            (answer, _) => answer?,
+        };
         let content = live_content(kits, &document, &inspection, &answer, input).await;
         let shown = &drawn_as_read(input, content.as_ref());
         if let Some(content) = content {
@@ -4838,6 +4841,11 @@ async fn inspect(kits: &KitManager, kit: &'static KitDefinition, input: &Value, 
     }
     let view = kits.open(Caller::Agent, &path).await?;
     inspect_view(kits, kit, input, &path, view, false).await
+}
+
+/// Whether an editor refused a request as one its kit cannot do.
+fn is_unsupported(refused: &BridgeFailure) -> bool {
+    refused.data.as_ref().is_some_and(|data| data["reason"] == "unsupported")
 }
 
 /// The stored values the schema does not allow (A21a), which an open editor answers with the
