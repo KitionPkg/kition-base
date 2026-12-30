@@ -1,0 +1,16 @@
+format: 1
+id: regressions/issue-insert-names-what-it-does-not-take
+feature: sdk.office.drawing-commands
+intent: >-
+  drawing.insert refuses, naming it, what an object of the kind given cannot hold: a chart's data
+  without `kind: "chart"`, and the text and look of a shape on a chart, a picture or a table. The
+  plain rectangle every described object has for its geometry is taken, so a description inserts.
+layer: gate
+source: { kind: synthetic, from: "Tool calls of an agent, 2026-12-29", license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-office-core, filter: insert_refuses_what_the_kind_does_not_take }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2026-12-29"
+timeout_s: 600

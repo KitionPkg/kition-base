@@ -5,6 +5,9 @@ by revision; the commit a version was built from has the tag `v<version>`.
 
 ## Unreleased
 
+- `drawing.insert` refuses, naming it, what an object of its `kind` cannot hold: `chart` without
+  `kind: "chart"` (`table` and `picture` were refused so), and `text`, `warp`, `geometry`, `fill`,
+  `stroke` and `effects` of a chart, a picture or a table, each with the member that says it instead.
 - A document can be read before its fonts came: the page draws the characters it needs with the fonts of its
   system, and the engine lays its text out with those shapes at the widths and the line height of its own fonts, until
   those are there (engine contract E9c: `KitDocument::interim_text` and `add_interim_glyphs`,
