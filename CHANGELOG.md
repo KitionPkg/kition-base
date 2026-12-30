@@ -5,6 +5,14 @@ by revision; the commit a version was built from has the tag `v<version>`.
 
 ## Unreleased
 
+- `kition_office_core::encryption` reads and writes Office files that open with a password, for every Office kit:
+  agile encryption, which Office 2010 and later write, and the standard one of Office 2007, which is read.
+- Every preset shape of the Office formats has its own outline: gears with six and nine teeth, the funnel, the
+  swoosh, the two-way ribbon and circular arrow, the up-down arrow callout, the uneven trapezoid, offline storage,
+  the rising line, the corner tabs and the marks of chart points. A curved connector with one, three or
+  four bends turns where the one with corners does.
+- `kition_fontbook::ideograph_of_radical` names the ideograph a radical of Chinese characters looks like (U+2E80 to
+  U+2FD5), with whose glyph a kit draws it.
 - `drawing.insert` refuses, naming it, what an object of its `kind` cannot hold: `chart` without
   `kind: "chart"` (`table` and `picture` were refused so), and `text`, `warp`, `geometry`, `fill`,
   `stroke` and `effects` of a chart, a picture or a table, each with the member that says it instead.

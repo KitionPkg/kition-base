@@ -2825,7 +2825,7 @@ features:
     priority: P0
     status: has
     paths: [crates/kition-fontbook/**, crates/kition-kit/src/lib.rs, crates/kition-kit/src/resources.rs, crates/kition-headless/src/lib.rs, packages/kit-editor/src/engine/packageResources.ts, packages/kit-editor/src/engine/interimFont.ts, packages/kit-editor/src/engine/kitEngine.worker.ts, packages/kit-editor/src/engine/KitCanvas.tsx, tools/check-manifest.mjs, templates/kit/web.gitignore, docs/platform/kits/engine.md, docs/standards/kit-resources.md]
-    cases: [sdk.engine.package-resources/book, sdk.engine.package-resources/headless, sdk.engine.package-resources/interim, sdk.engine.package-resources/page, sdk.engine.package-resources/where-they-sit]
+    cases: [sdk.engine.package-resources/book, sdk.engine.package-resources/headless, sdk.engine.package-resources/interim, sdk.engine.package-resources/page, sdk.engine.package-resources/where-they-sit, regressions/issue-radical-glyphs]
     since: "2026-12-24"
   - id: sdk.resources.shared
     title: "The files the kits bring are kept once on a machine for every kit, named by their content: a kit's lock lists them with their SHA-256, license and npm package, its packages carry the lock and not the files, a host gets one when a kit asks for it and lends it to the kit's page and its program, and a file that cannot be had is refused by name and tried again later"
@@ -2883,6 +2883,22 @@ features:
     paths: [crates/kition-office-core/src/custgeom.rs]
     cases: [sdk.office.custom-geometry/round-trip]
     since: "2026-12-05"
+  - id: sdk.office.preset-shapes
+    title: An outline for every preset shape of the Office formats, with its adjustments
+    dimension: [fidelity]
+    priority: P1
+    status: has
+    paths: [crates/kition-office-core/src/preset.rs, crates/kition-office-core/src/preset/**]
+    cases: [regressions/issue-shapes-of-the-standard, regressions/issue-curved-connectors]
+    since: "2026-12-30"
+  - id: sdk.office.encryption
+    title: Office files that open with a password (agile and standard encryption), read and written the same way by every Office kit
+    dimension: [conversion, data-safety]
+    priority: P0
+    status: has
+    paths: [crates/kition-office-core/src/encryption.rs]
+    cases: [regressions/issue-office-password-standard]
+    since: "2026-12-30"
   - id: sdk.office.smart-graphics
     title: Smart graphics (DiagramML) drawn from their stored drawing, and laid out again by their layout definition in a frame of another size
     dimension: [fidelity, conversion]
