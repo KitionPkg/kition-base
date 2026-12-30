@@ -87,8 +87,8 @@ export type CommentThreadMentionProps = {
   onEdit?: (comment: string, body: string, mentions?: readonly CommentMention[]) => void
   searchPeople?: SearchPeople
 }
-/** `<CommentsPanel {...props} />`'s props with mentions. */
-export type MentioningPanelProps = Omit<CommentsPanelProps, keyof CommentsPanelMentionProps> & CommentsPanelMentionProps
+/** `<CommentsPanel {...props} />`'s props with mentions. A kit may call `onCancelNew` itself: it takes no argument. */
+export type MentioningPanelProps = Omit<CommentsPanelProps, keyof CommentsPanelMentionProps | 'onCancelNew'> & CommentsPanelMentionProps & { onCancelNew?: () => void }
 /** `<CommentThread {...props} />`'s props with mentions. */
 export type MentioningThreadProps = Omit<CommentThreadProps, keyof CommentThreadMentionProps> & CommentThreadMentionProps
 

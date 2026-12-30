@@ -2769,7 +2769,7 @@ features:
     priority: P1
     status: has
     paths: [packages/kit-editor/src/useComments.tsx, packages/kit-editor/src/mentions.tsx, packages/kit-editor/src/useCommentAnchors.ts, packages/kit-editor/src/frame/EditorFrame.tsx, packages/kit-ui-protocol/src/index.ts, packages/kdm/src/comment.ts, crates/kition-kdm/src/comment.rs]
-    cases: [sdk.editor.comments/one-anchor-and-panel, regressions/issue-comment-list-per-click, sdk.editor.comments/mention-suggestions, regressions/issue-comment-panel-navigation, sdk.editor.comments/mentions-people-notify, regressions/issue-comment-suggest-dropped, sdk.editor.comments/by-hand, regressions/issue-comment-sent-before-place, regressions/issue-comment-activate-any-answer, regressions/issue-commenter-new-without-commands, sdk.editor.comments/by-hand-second]
+    cases: [sdk.editor.comments/one-anchor-and-panel, regressions/issue-comment-list-per-click, sdk.editor.comments/mention-suggestions, regressions/issue-comment-panel-navigation, sdk.editor.comments/mentions-people-notify, regressions/issue-comment-suggest-dropped, sdk.editor.comments/by-hand, regressions/issue-comment-sent-before-place, regressions/issue-comment-cancel-takes-nothing, regressions/issue-comment-activate-any-answer, regressions/issue-commenter-new-without-commands, sdk.editor.comments/by-hand-second]
     since: "2026-12-01"
   - id: sdk.editor.shell-habits
     title: "Zoom, context menu clipboard rows, find and replace, properties, command palette, shortcut list and the shared editor test of KitCommon CM-S"
