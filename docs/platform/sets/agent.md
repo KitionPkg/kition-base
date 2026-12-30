@@ -611,8 +611,11 @@ port (section 8.4) instead.
   A host may have files only a person can open first, for it to make today's file
   of them. It names them with the reason (`KitManager::with_refused_files`): every
   call on one that no editor has open is refused as `unsupported` with that
-  reason, before the kit's program or an editor is asked for anything. A host
-  that cannot tell whether a file is one of them gives that as the reason.
+  reason, before the kit's program or an editor is asked for anything. So is a
+  call that reads one from the disk for something else, also while an editor has
+  it open: create with it as `from` or `source`, and Motion's media tool with it
+  as a source. A file that a command's own parameter names is not asked about. A
+  host that cannot tell whether a file is one of them gives that as the reason.
 
 ### 8.4 The embed's agent port
 

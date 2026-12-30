@@ -951,11 +951,15 @@ async fn refuse_without_executable(kits: &KitManager, kit: &KitDefinition, actio
 }
 
 /// A call that names a file the host lets no agent have opened ([`KitManager::with_refused_files`]), as its document
-/// or as the template of a new one: refused before anything is read for the call, whether the kit has an
-/// executable here or an editor. A file an editor has open is there for the agent as any other.
+/// or as what a new one is made from: refused before anything is read for the call, whether the kit has an
+/// executable here or an editor. A document an editor has open is there for the agent as any other; what a new
+/// file is made from (`from`, `source`) is read from the disk, open or not.
 async fn refuse_host_file(kits: &KitManager, kit: &KitDefinition, action: Action, input: &Value) -> Result<(), KitToolError> {
-    let named = if action == Action::Create { input["from"].as_str().map(str::to_owned) } else { kit_path(input, kit).ok() };
-    let Some(path) = named else { return Ok(()) };
+    if action == Action::Create {
+        ["from", "source"].into_iter().filter_map(|name| input[name].as_str()).try_for_each(|path| kits.refuse_to_agent(path))?;
+        return Ok(());
+    }
+    let Ok(path) = kit_path(input, kit) else { return Ok(()) };
     match kits.refuse_to_agent(&path) {
         Err(refused) if live(kits, kit, &path).await.is_none() => Err(refused.into()),
         _ => Ok(()),

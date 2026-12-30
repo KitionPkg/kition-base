@@ -6,8 +6,9 @@ intent: >-
   on one is refused before a kit's program or an editor is asked for anything. The refusal was asked for only
   where a kit has no program: with one, every tool opened the file, and a batch had opened it before the
   refusal could come, to read how the kit describes itself. Each tool is called here as the first of its kit,
-  by its own and by its unified name, and the program never starts; a new file is not made from such a file
-  either, and a person still opens it.
+  by its own and by its unified name, and the program never starts. Nor is a new file made from such a file, or a
+  photo of such a picture, or one read by Motion's media tool, also while an editor has it open; a person still
+  opens it.
 layer: gate
 source: { kind: issue, from: review of Kition Desktop before a release, license: owned }
 input: []
