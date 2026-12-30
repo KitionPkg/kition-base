@@ -146,9 +146,15 @@ could not be read) and answers whether the engine has something new. An engine
 that measures text while it reads a file answers the static
 `packageResourcesToOpen(name, bytes)` with the files opening that one needs, asked
 before it is opened. A document that keeps what it drew or measured of a text has
-`resourcesCame()`, called once files it asked for came. `export_kit_document!`
-adds the five from `KitDocument::package_resources`, `background_resources`,
-`add_package_resource`, `package_resources_to_open` and `resources_came`; the
+`resourcesCame()`, called once files it asked for came. An engine that draws its text with
+what the page drew until its fonts came has `interimText()`, the characters it has no
+font for yet (`[{ path, family, weight, italic, characters }]`), and the static
+`addInterimGlyphs(path, weight, glyphs)`, which takes them as whole numbers: for each glyph
+its character, its advance and how many outlines it has, and for each of those how many corners and
+their x and y, in 2048ths of an em from the baseline up. `export_kit_document!`
+adds the seven from `KitDocument::package_resources`, `background_resources`,
+`add_package_resource`, `package_resources_to_open`, `interim_text`, `add_interim_glyphs` and
+`resources_came`; the
 lock is `../resources.lock.json` seen from the engine manifest's `base`, and the
 folder the one the host names, else `../resources/`.
 

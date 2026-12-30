@@ -66,6 +66,14 @@ fn print(font: &Description) {
     println!("    italic: {},", font.italic);
     println!("    other_width: {},", font.other_width);
     println!("    full_width: {:?},", font.full_width);
+    for (table, bytes) in [("head", &font.head), ("hhea", &font.hhea), ("os2", &font.os2)] {
+        println!("    {table}: b\"{}\",", bytes.escape_ascii());
+    }
+    println!("    widths: &[");
+    for (weight, widths) in &font.widths {
+        println!("        ({weight}, &{widths:?}),");
+    }
+    println!("    ],");
     let ranges: Vec<String> = font.characters.iter().map(|(first, last)| format!("({first:#x}, {last:#x})")).collect();
     println!("    characters: &[");
     for line in ranges.chunks(8) {

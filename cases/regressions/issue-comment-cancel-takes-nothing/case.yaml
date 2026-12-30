@@ -1,0 +1,18 @@
+format: 1
+id: regressions/issue-comment-cancel-takes-nothing
+feature: sdk.editor.comments
+intent: >-
+  A kit calls the comment controller's panelProps.onCancelNew without an argument, and the type check
+  of the package accepts the call whatever the panel of Tessera gives its own handler. A new comment
+  with nothing typed in it goes, for the kit's call and for Escape in the field.
+layer: gate
+dimension: function
+source: { kind: synthetic, from: "docs/platform/sets/common.md, CM-C", license: owned }
+input: []
+steps:
+  - exec: { cmd: [pnpm, typecheck] }
+  - exec: { cmd: [pnpm, exec, vitest, run, packages/kit-editor/src/useComments.test.tsx, -t, takes a kit's cancel of a new comment without an argument] }
+expected:
+  - { actual: out:exit, compare: exit, value: 0 }
+since: "2026-12-30"
+timeout_s: 120

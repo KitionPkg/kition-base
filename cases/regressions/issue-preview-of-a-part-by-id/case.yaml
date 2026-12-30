@@ -1,0 +1,18 @@
+format: 1
+id: regressions/issue-preview-of-a-part-by-id
+feature: sdk.agent.preview-view
+intent: >-
+  An inspect with `preview: true` draws the part its `target` names by id in a kit that keeps no
+  current part, of the closed file and in its open editor; without `preview` the target is refused,
+  saying to ask for the picture, and a run's target is refused as before.
+layer: gate
+source: { kind: synthetic, from: "Tool calls of an agent, 2026-12-29", license: owned }
+input: []
+steps:
+  - exec: { cmd: [cargo, build, -q, -p, kition-kit-mock] }
+  - cargo-test: { package: kition-kits, test: preview_view, filter: a_part_named_by_its_id_is_drawn_by_a_kit_that_keeps_no_current_part }
+  - cargo-test: { package: kition-kits, test: previews, filter: an_open_editor_that_keeps_no_current_part_draws_the_part_named_by_its_id }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2026-12-29"
+timeout_s: 600

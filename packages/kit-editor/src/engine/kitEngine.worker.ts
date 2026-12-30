@@ -5,11 +5,12 @@
  * file is, and a failing engine cannot take the page down. Requests are
  * answered in the order they arrive.
  */
-import { commentsHomeOf, createKitModuleDocument, forkKitModuleKdmState, kitModuleCommands, kitModuleFileEncrypted, kitModuleFontHooks, kitModuleResources, kitModuleResourcesToOpen, loadKitModule, openKitModuleDocument, type KitModuleDocument, type KitModuleManifest, type KitModuleKdmState } from './kitModule'
+import { commentsHomeOf, createKitModuleDocument, forkKitModuleKdmState, kitModuleCommands, kitModuleFileEncrypted, kitModuleFontHooks, kitModuleInterim, kitModuleResources, kitModuleResourcesToOpen, loadKitModule, openKitModuleDocument, type KitModuleDocument, type KitModuleManifest, type KitModuleKdmState } from './kitModule'
 import type { KitCallContext, KitEngineEvent, KitEngineInfo, KitEngineRequest, KitEngineResponse, KitEngineSchema, KitFontsAnswer, KitModelChanges, KitToolMethod } from './kitEngine'
 import { KITION_COMMENTS_FORMAT, checkAxisMoves, fitComments, parseKitionComments, sha256Hex, type KitDiagnostic, type KitionComments } from '@kition/kit-ui-protocol'
 import { LentFonts, parseFontUses, type KitFontAsk, type KitFontHooks } from './lentFonts'
 import { parseResources, type PackageResources } from './packageResources'
+import type { DrawInterim, InterimFonts } from './interimFont'
 import { lendFiles, lendHandle } from './lentFiles'
 import { KitModelError, batchWrites, modelSupport } from './kitModel'
 import { READ_ONLY_RULES, ReadOnlyError, commentCommands, commentObjectsOf, commenterHistory, editsDocument } from './readOnly'
@@ -25,6 +26,10 @@ let fontHooks: KitFontHooks | null = null
 let lendsFonts = false
 /** Gives the engine files of its package's `resources/` folder (E9c); null for one that asks for none. */
 let resources: PackageResources | null = null
+/** Draws text with the fonts of the system until those files came; null when the engine or the browser cannot. */
+let interim: InterimFonts | null = null
+/** What it draws with; for the tests, which have no canvas ({@link drawWith}). */
+let drawing: DrawInterim | undefined
 /** The page's answers to `lendFonts` events, by id. */
 const fontAnswers = new Map<number, (answer: Awaited<ReturnType<KitFontAsk>>) => void>()
 let nextFontAsk = 1
@@ -225,6 +230,24 @@ function readInBackground() {
   tell()
 }
 
+/**
+ * Has text whose font is still on its way drawn with a font of the system (E9c), and the page draw again;
+ * a long text's in more than one turn. Answers whether the document has text drawn so.
+ */
+function drawMeanwhile(): boolean {
+  const open = doc
+  if (!interim || typeof open?.interimText !== 'function') return false
+  let given: ReturnType<InterimFonts['give']>
+  try {
+    given = interim.give(open.interimText())
+  } catch {
+    return false
+  }
+  if (given.added) resourcesCame(open, true)
+  if (given.more) setTimeout(() => void (doc === open && drawMeanwhile()))
+  return wantedResources().some((path) => interim?.standsFor(path))
+}
+
 /** How often one document is asked again which fonts it needs: more than the stand-ins an engine tries for one family. */
 const FONT_ROUNDS = 16
 
@@ -301,8 +324,14 @@ async function fontsWithin(fonts: Promise<void>, ms: number) {
   await within(fonts, ms)
 }
 
-/** Waits for the fonts on their way what is left of `FONTS_NEXT_MS`; fonts that need no reading are in then. */
-const fontsSoon = (fonts: Promise<void>) => fontsWithin(fonts, Math.max(0, settlingSince + FONTS_NEXT_MS - Date.now()))
+/**
+ * Waits for the fonts on their way what is left of `FONTS_NEXT_MS`; fonts that need no reading are in then.
+ * With nothing left it sets no timer: a browser makes one of no time take five milliseconds, for each request.
+ */
+async function fontsSoon(fonts: Promise<void>) {
+  const left = settlingSince + FONTS_NEXT_MS - Date.now()
+  if (left > 0) await fontsWithin(fonts, left)
+}
 
 /** The refusal of what needs files of the kit that did not come; `state` says what became of the document. */
 function resourcesRefusal(missing: readonly { path: string; why: string }[], state: string): KitEngineRefusal {
@@ -323,7 +352,11 @@ async function settleResourcesToOpen(sdk: Awaited<ReturnType<typeof loadKitModul
   if (!inTime || missing.length) throw resourcesRefusal(missing, 'the file was not opened')
 }
 
-/** Settles the fonts of the document just opened, before it is first laid out, so that is done once. */
+/**
+ * Settles the fonts of the document just opened, before it is first laid out, so that is done once. Fonts the
+ * browser has are in within a moment; for others an engine that takes drawn text does not wait: a person reads
+ * the document now, and sees it in its own fonts once they came.
+ */
 async function settleFontsOnOpen() {
   background = noBackground()
   clearTimeout(readAgain)
@@ -332,7 +365,9 @@ async function settleFontsOnOpen() {
   if (typeof doc?.fontFamilies !== 'function' && typeof doc?.packageResources !== 'function') return
   opening = true
   try {
-    await fontsWithin(settleFonts(), FONTS_WAIT_MS)
+    const fonts = settleFonts()
+    if ((await within(fonts, interim ? FONTS_NEXT_MS : FONTS_WAIT_MS)) || !interim || drawMeanwhile()) return
+    await fontsWithin(fonts, FONTS_WAIT_MS - FONTS_NEXT_MS)
   } finally {
     opening = false
   }
@@ -341,6 +376,11 @@ async function settleFontsOnOpen() {
 /** For the tests: the page to ask instead of a worker's (`handle` runs outside a worker there). */
 export function askFontsWith(ask: KitFontAsk) {
   lentFonts = new LentFonts(ask)
+}
+
+/** For the tests: what to draw text with instead of a canvas. */
+export function drawWith(draw: DrawInterim) {
+  drawing = draw
 }
 
 /** What is written out or answered to an agent, and so is not made with a stand-in for a font on its way. */
@@ -437,6 +477,7 @@ function changesNothing(request: KitEngineRequest): boolean {
 export async function afterRequest(request: KitEngineRequest) {
   readInBackground()
   await fontsSoon(settleFonts(MAY_USE_FONTS.has(request.method)))
+  drawMeanwhile()
 }
 /**
  * The file name the document was opened or made with. Saves pass it to the engine, which picks
@@ -1357,6 +1398,7 @@ export async function handle(request: KitEngineRequest): Promise<{ value: unknow
       listsComments = null
       commentsHome = commentsHomeOf(request.manifest)
       resources = await kitModuleResources(sdk, request.manifest, request.resources)
+      interim = kitModuleInterim(sdk, request.manifest, drawing)
       await settleResourcesToOpen(sdk, request.manifest, request.name, opened)
       const unread: string[] = []
       const stored = request.kdmState?.stored ?? null
@@ -1399,6 +1441,7 @@ export async function handle(request: KitEngineRequest): Promise<{ value: unknow
       lendsFonts = request.lendsFonts === true
       fontHooks = lendsFonts ? kitModuleFontHooks(sdk, request.manifest) : null
       resources = await kitModuleResources(sdk, request.manifest, request.resources)
+      interim = kitModuleInterim(sdk, request.manifest, drawing)
       resetLiveBlobs()
       reopenForPlan = forkKitModuleKdmState.bind(null, sdk, request.manifest, request.name)
       templateStatics = hasTemplateStatics(sdk, request.manifest)

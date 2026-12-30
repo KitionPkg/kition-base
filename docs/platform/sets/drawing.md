@@ -146,7 +146,7 @@ changes nothing.
 | Command | Parameters | Result |
 | --- | --- | --- |
 | `drawing.describe` | `{ ids? }`: the objects, or the person's selection, or every drawing object on the current slide, page, or sheet | `{ objects: DrawingObject[] }` |
-| `drawing.insert` | `{ kind, geometry?, frame?, placement?, fill?, stroke?, effects?, text?, warp? }` | `{ id }` |
+| `drawing.insert` | `{ kind, geometry?, frame?, placement?, fill?, stroke?, effects?, text?, warp?, chart?, picture?, table? }` | `{ id }` |
 | `drawing.delete` | `{ ids }` | `{ deleted: number }` |
 | `drawing.transform` | `{ ids, frame? \| dx?, dy?, rotateBy?, flipH?, flipV? }` | `{ frames: Frame[] }` |
 | `drawing.format` | `{ ids, fill?, stroke?, geometry? }` | `{}` |
@@ -167,7 +167,11 @@ changes nothing.
 - **DR11** A property the kit cannot set on the object (a preset it does not
   draw, a placement member the format cannot store) MUST fail the command
   with error code `unsupported` and the property's name in `data.property`.
-  A kit MUST NOT report success without changing the object. Other errors use
+  A kit MUST NOT report success without changing the object. So `drawing.insert`
+  refuses `text`, `warp`, `geometry`, `fill`, `stroke` and `effects` for a chart,
+  a picture and a table (the plain `rect` every described object has for its
+  geometry is taken), and `chart`, `picture` and `table` MUST be refused with
+  another `kind`, or with none. Other errors use
   `not-found` (an unknown id), `invalid` (a value outside its range), and
   `read-only` (the document is read-only for this person, UI-K7).
 

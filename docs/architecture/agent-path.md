@@ -234,9 +234,9 @@ nothing, and its result when it has one, cut to 8,000 characters with `truncated
 the call asked), `document` (summary, `dirty`, the caller's `canUndo` and `canRedo`, `warnings`
 when a part was not kept), `note` when a headless run is not saved, and `tools/receipts.rs`' receipt:
 
-- `changes`: the whole call's change set, from `model.changes` since the version read before the
-  first step, objects named by the ids the reads use; `changes: "summary"` by default (left out
-  by default for some Motion and Photo runs), `"all"` or `"none"` on request;
+- `changes`: the whole call's change set, from `model.changes` since the version before the first
+  step, by the ids the reads use: `"summary"` by default (left out for some Motion and Photo runs),
+  at most 50 objects and 8,000 bytes with `truncated` for the rest, or `"all"` or `"none"`;
 - `changesUnavailable` instead of an empty set when there is none to give (no object model, a
   document replaced during the call, an editor without `changes`);
 - `diagnostics: { new, resolved }`: `file.check` before and after, unless `check: false`, when

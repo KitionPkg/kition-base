@@ -153,9 +153,7 @@ asked about: the kit's own interface calls `putAssetRef`.
 
 ## Departures today
 
-| Rule | Where | What it does instead |
-| --- | --- | --- |
-| K1 (Vector) | kition-vector `web/src/io/VectorFileIo.tsx`, `web/src/io/files.ts` | Places, drops and pastes pictures with `file.place` and `clipboard.importImage`, which pass the bytes to the engine; the engine keeps them as the drawing's image blobs. |
+None.
 
 ## Changes
 

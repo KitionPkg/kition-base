@@ -10,7 +10,6 @@
     "kition-doc": { "check": "cargo fmt --all -- --check", "fullChecks": "kit-ci" },
     "kition-film": { "check": "cargo fmt --all -- --check", "fullChecks": "kit-ci" },
     "kition-html": { "check": "cargo fmt --all -- --check", "fullChecks": "kit-ci", "xtask": false },
-    "kition-layout": { "check": "cargo fmt --all -- --check", "fullChecks": "kit-ci" },
     "kition-mockup": { "check": "cargo fmt --all -- --check", "fullChecks": "kit-ci" },
     "kition-motion": { "check": "cargo fmt --all -- --check", "fullChecks": "kit-ci" },
     "kition-music": { "check": "cargo fmt --all -- --check", "fullChecks": "kit-ci" },
@@ -24,7 +23,6 @@
     "kition-slide": { "check": "cargo fmt --all -- --check", "fullChecks": "kit-ci" },
     "kition-table": { "check": "cargo fmt --all -- --check", "fullChecks": "kit-ci", "xtask": false },
     "kition-tessera": { "check": "pnpm check", "fullChecks": "ci", "xtask": false, "cases": "none" },
-    "kition-universe": { "check": "pnpm check:data && pnpm build", "xtask": false, "cases": "none" },
-    "kition-vector": { "check": "cargo fmt --all -- --check", "fullChecks": "kit-ci" }
+    "kition-universe": { "check": "pnpm check:data && pnpm build", "xtask": false, "cases": "none" }
   }
 }

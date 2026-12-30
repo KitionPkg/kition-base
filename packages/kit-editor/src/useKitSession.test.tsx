@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { connectHost, type HostConnection } from './host'
 import { kitModuleCommands, type KitCommand, type KitModuleManifest } from './engine/kitModule'
 import { AUTOSAVE_HOLD_MS, useKitSession, type KitSessionOptions } from './useKitSession'
-import { KitCommandFailure, KitEngineRefusal, KitParamsError, KitPlanStepError, REVISION_REASON } from './engine/refusal'
+import { KitCommandFailure, KitEngineRefusal, KitParamsError, KitPlanStepError, REVISION_REASON, UNSUPPORTED_REASON } from './engine/refusal'
 import { KitModelError } from './engine/kitModel'
 
 declare global {
@@ -396,6 +396,11 @@ describe('useKitSession', () => {
     await hostPeer.request('ai/inspect', { context: { part: { page: 2 } } })
     await hostPeer.request('ai/inspect', { context: { part: { page: 2 } }, origin: 'system' })
     expect(inspectAt.mock.calls).toEqual([[{ part: { page: 2 } }, undefined, true], [{ part: { page: 2 } }, undefined, false]])
+    // An engine that keeps no editor state goes to no part: the refusal says that is why.
+    inspectAt.mockRejectedValueOnce(new KitEngineRefusal(UNSUPPORTED_REASON, 'the kit cannot isolate the inspection context'))
+    await expect(hostPeer.request('ai/inspect', { context: { part: { id: 'page:2' } } })).rejects.toMatchObject({
+      message: 'the kit cannot isolate the inspection context', data: { reason: 'unsupported' },
+    })
     // document/check likewise: the agent's check is in its face, the host's the person's.
     const check = vi.fn(async () => [])
     Object.assign(doc, { check })

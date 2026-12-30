@@ -20,7 +20,7 @@ How the Kition desktop client implements each part:
 | CSP, CORS (H7) | `index.html`; `crates/kition-http/src/cors.rs` |
 | Embedded UI host (UI-H1 to UI-H6) | `@kition/sdk/host` (Kition SDK); Kition's `src/features/kits/kition/KitFrame.tsx`; first kit: `kit.slide` |
 | Embedded UI components (U2) | `@kition/base/editor` (Kition SDK) |
-| Engine tools (U8b; still the U8a shapes, `KitPointer 1.0` not yet implemented) | `@kition/base/editor` (Kition SDK, `packages/kit-editor/src/editor.tsx`, the tool rail); first kit: `kit.vector` |
+| Engine tools (U8b; still the U8a shapes, `KitPointer 1.0` not yet implemented) | `@kition/base/editor` (Kition SDK, `packages/kit-editor/src/editor.tsx`, the tool rail) |
 | Kit registry and creation (K4, H9) | `src/features/workspace/components/kits/kitEditors.ts`, `hooks/useKitCreations.ts` |
 | Agent tools (A3) | Kition's `crates/kition-kits/src/tools.rs` (adapted for its agent in `crates/kition-agent/src/tools/kits.rs`): `<prefix>_inspect`, `_commands`, `_run`, and `<prefix>_check` (A21 to A23) for every kit, from its definition; the draft tools only for a kit that declares `agent.drafts`, and the object-model tools `<prefix>_query` ([`KitModel 1.0`](../sets/model.md) A16, A17) only for a kit that declares `agent.objectModel` (A35) and `<prefix>_batch` only for one that also declares `agent.batch` (default false: an agent writes through commands); structured error codes (A18) |
 | Headless executables | `kition-headless` (Kition SDK) serves any `KitDocument` over the Kit Process Protocol; each kit's `bindings/headless`; checked by Kition's `kition-kit-conformance` |

@@ -521,28 +521,25 @@ kition-kits-mcp --schemas | --list-kits | --help
   | `drafts merge <path> [--draft-version <version>] [--overwrite [--file-version <sha256> --data-version <version>]]` | `{ path, merged: true, sha256, versions, warnings?, draftKept? }` (`versions`: `{ file, data }` as the merge left them, as compare names them, so a comparison of a kept draft with those versions holds only the merge's own changes; `warnings`: why the comments part was not kept beside the merged file, or why the draft could not be removed; `draftKept: true` with them, the draft stays; merging it again is a plain merge, refused as `stale`, then an overwrite naming the versions compared). `--overwrite` alone replaces a changed file; changed comments need the `versions` a comparison answered, and the merge is refused as `stale` again when either moved since |
   | `drafts discard <path> [--draft-version <version>]` | `{ path, discarded: true }`, or `{ path, discarded: false, warnings }` when the draft could not be removed |
 
-  `--draft-version` is a `version` that list or compare answered: the merge or
-  the discard is refused as `stale` with `changed: ['draft']` when the draft is of
-  another version as the command checks it. Without it no version of the draft is
-  checked.
+  `--draft-version` is a `version` that list or compare answered: the merge or the discard is
+  refused as `stale` with `changed: ['draft']` when the draft is of another version as the command
+  checks it. Without it no version of the draft is checked.
 
   Compare keeps at most 50 objects and 50 entries per nested list; long values use the receipt's
   80-character `{ excerpt, length }` form. `diff.truncated` counts omissions; see the
   [full shape and limits](../kits/implementations.md#manifests-and-headless-drafts).
 
-  A refusal prints `{ error: { code, message, data? } }` and exits 1; `code` is
-  `not-found`, `stale` (`data` has `changed`, and `versions` when the file or its
-  data changed), `unsaved`, `invalid`, or a tool error code (A18). An integrator's
-  server uses the same through `@kition/sdk/script/node`:
+  A refusal prints `{ error: { code, message, data? } }` and exits 1; `code` is `not-found`, `stale`
+  (`data` has `changed`, and `versions` when the file or its data changed), `unsaved`, `invalid`, or a
+  tool error code (A18). An integrator's server uses the same through `@kition/sdk/script/node`:
 
   ```ts
   workspaceDrafts({ server, serverArgs?, workspace, kits?: Record<string, string>, kitsDir?, env? })
     → { list(), compare(path, { previews? }), merge(path, { overwrite? }), discard(path) }
   // failures throw DraftCommandError { code } (the codes above; `failed` when unknown)
   ```
-- It takes no licence key: the kits are free in every form, on any machine.
-  Kition, when it runs, also
-serves it on loopback, where calls reach documents open in kit editors (A7).
+- It takes no licence key: the kits are free in every form, on any machine. Kition, when it runs,
+  also serves it on loopback, where calls reach documents open in kit editors (A7).
 
 ### 8.2 Headless Kit Process Protocol
 
@@ -609,10 +606,16 @@ port (section 8.4) instead.
   `not-open`, naming the file and the kit's editor; one the editor cannot run
   answers `unavailable`. Without the flag, a kit without its executable offers
   no tools; a kit with its executable offers every tool either way.
-  A draft an agent left beside a file is compared and merged by the kit's program:
-  such a host names where one is, if the person has it
-  (`KitManager::with_review_programs`), and without one the review is refused as
-  `not_installed`.
+  A draft an agent left beside a file is compared and merged by the kit's program: such a host names
+  where one is, if the person has it (`KitManager::with_review_programs`), and without one the
+  review is refused as `not_installed`.
+  A host may have files only a person can open first, for it to make today's file of them. It names
+  them with the reason (`KitManager::with_refused_files`): every call on one that no editor has open
+  is refused as `unsupported` with that reason, before the kit's program or an editor is asked for
+  anything. So is a call that reads one from the disk for something else, also while an editor has
+  it open: create with it as `from` or `source`, and Motion's media tool with it as a source. A file
+  that a command's own parameter names is not asked about. A host that cannot tell whether a file is
+  one of them gives that as the reason.
 
 ### 8.4 The embed's agent port
 

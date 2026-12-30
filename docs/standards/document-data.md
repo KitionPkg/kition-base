@@ -167,8 +167,6 @@ overwritten.
 | Rule | Where | What it does instead |
 | --- | --- | --- |
 | D2 (CAD) | kition-cad `bindings/wasm/src/lib.rs` | Saving a `.dxf` writes it again with the DXF writer, which leaves out comment threads; an agent's save of a drawing of which only the comments changed, or nothing, gives back the bytes as read. |
-| D3 (Layout) | kition-layout `crates/engine/engine/src/cmd/file.rs`, `src/recovery.rs` | Outside a host, `file.recovery.save` writes unsaved documents to a recovery folder of the engine's own; a hosted session refuses it. |
-| D6 (Vector) | kition-vector `kit.json`, `bindings/wasm/src/lib.rs` | Declares `.svg` comments `home`, and the SVG it saves for a drawing made as SVG also carries the drawing's `.kvector` package, threads and attachments included, in `<metadata>`. |
 | D7 (kition-base) | `crates/kition-document-store/src/lock.rs` | Two computers sharing a workspace by file sync have `store.lock` alone, which arrives late: `commit.lock` excludes the processes of one computer only, and so does nothing on a file system without locks. |
 | D7 (kition-base) | `crates/kition-kits/src/drafts.rs` (`merge`) | A draft merge writes the file and commits the draft's comments as two steps. Within one process nothing runs between them, and it looks for newer comments once more just before it writes the file; comments another process commits after that are found only once the file is written, and the merge then keeps the draft and says so in `warnings`. |
 | D17 (Photo) | kition-photo `crates/engine/engine/src/kdm_bridge.rs` | Writes the KDM `docId` into PSD and PSB files in a private `kDId` block and reads it on open; a fork writes a new one. |

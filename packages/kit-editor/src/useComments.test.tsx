@@ -585,6 +585,20 @@ describe('mentions in comments (CM-C11, people.mention, people.notify)', () => {
     ])
   })
 
+  it('takes a kit\'s cancel of a new comment without an argument', async () => {
+    await opened()
+    const field = () => byTestId('k-comments-panel')?.querySelector('textarea') ?? null
+    await act(async () => comments!.startNew())
+    await flush()
+    expect(field()).not.toBeNull()
+    await act(async () => panel().onCancelNew?.())
+    expect(field()).toBeNull()
+    await act(async () => comments!.startNew())
+    await flush()
+    act(() => void field()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+    expect(field()).toBeNull()
+  })
+
   it('searches the host\'s people as the person types after @ when it offers people.mention, and keeps the static people otherwise', async () => {
     const fake = await opened({ services: ['people.mention'] }, [{ id: 'u:kai', name: 'Kai' }])
     fake.hostService.mockImplementation((async (service: string, params: { query: string }) =>

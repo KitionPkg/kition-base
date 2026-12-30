@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-smoke-lost-import
+feature: sdk.packages.one-package
+intent: >-
+  The smoke check of a packed package lost its import of fileURLToPath, which only the branch for
+  @kition/sdk uses: it passed here, where @kition/base is checked, and would have stopped the release
+  of @kition/sdk with a ReferenceError. No program in tools/ uses a name it does not import or define,
+  whether or not this repository's own runs reach the line.
+layer: gate
+dimension: platform
+source:
+  kind: synthetic
+  from: tools/tool-names.test.mjs
+  license: owned
+input: []
+steps:
+  - exec: { cmd: [pnpm, exec, vitest, run, tools/tool-names.test.mjs] }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2026-12-28"
+timeout_s: 60
