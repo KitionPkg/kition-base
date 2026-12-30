@@ -1,0 +1,17 @@
+format: 1
+id: regressions/issue-serve-answer-order
+feature: sdk.host.kits-service
+intent: >-
+  The kits service answers the calls on one document in the order they came: the next call begins once the
+  answer of the one before it is in line for the host. The document's turn ended with the call, before its
+  answer was in line, so an edit asked for after a save could be answered before it, and a host that read the
+  save's `dirty: false` last dropped the edit.
+layer: gate
+dimension: data-safety
+source: { kind: issue, from: "the review before the launch, 2026-12-29", license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-kits, test: serve, filter: a_call_on_a_document_begins_once_the_answer_before_it_is_in_line }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2026-12-29"

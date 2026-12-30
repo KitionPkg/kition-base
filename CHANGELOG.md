@@ -24,6 +24,18 @@ by revision; the commit a version was built from has the tag `v<version>`.
   `tools/check-kit-deps.mjs` refuses it, and each kit's Stop hook runs it. For that, the runner of
   the eval cases (`tools/eval-cases.mjs`) is here now, and the vocabulary check reads the commands
   of a kit from the kit's own engine (`tools/kit-catalogue.mjs`).
+- The check of a packed `@kition/sdk` (`tools/smoke-sdk-package.mjs`) runs to its end again: it had lost an import that
+  the check of `@kition/base` does not use.
+- A host names the files no agent may have opened, with the reason (`KitManager::with_refused_files`), such as one
+  that a person has to open first: a kit tool called on one that no editor has open is refused before a kit's program
+  or an editor is asked. Open in an editor or not, no new file is made from one (`from`, `source`), and Motion's media
+  tool takes none as a source. A file that a command's own parameter names is not asked about.
+- A unified tool (`--unified`) takes what any of the server's kits takes that offers the tool, whichever kit comes
+  first, and says of an argument that not every one of them takes which do.
+- The files that kits share are not downloaded by way of a link in the place of the host's folder for work in progress.
+  A download works in a folder it made and marked there (`.kition-work`), and deletes no other.
+- `kition-kits serve` answers the calls on one document in the order they came: a save's answer comes before that of an
+  edit asked for after it.
 
 ## 0.2.2026122821
 

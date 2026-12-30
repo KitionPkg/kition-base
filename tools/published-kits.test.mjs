@@ -13,4 +13,11 @@ describe('published kit boundary', () => {
       .filter((name) => name.endsWith('.json')).map((name) => name.slice(0, -'.json'.length)).sort()
     expect(entries).toEqual(published)
   })
+
+  it('gives the formats of every published kit, and of no other, in the data architecture', () => {
+    const page = fs.readFileSync(path.join(root, 'docs/platform/data-architecture.md'), 'utf8')
+    const table = page.slice(page.indexOf('\n| Kit | Kition format |')).split('\n\n')[0]
+    const kits = [...table.matchAll(/^\| ([a-z]+) \|/gm)].map(([, kit]) => kit)
+    expect(kits).toEqual(JSON.parse(fs.readFileSync(path.join(root, 'published-kits.json'), 'utf8')))
+  })
 })

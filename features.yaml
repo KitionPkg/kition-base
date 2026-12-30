@@ -96,8 +96,8 @@ features:
     dimension: [platform, function]
     priority: P1
     status: has
-    paths: [tools/sdk-package.mjs, tools/build-sdk.mjs, tools/sdk-consumer.mjs, tools/smoke-sdk-package.mjs, tools/smoke-sdk-worker.mjs, tools/sdk-package.test.mjs]
-    cases: [sdk.packages.one-package/mapping, regressions/issue-sdk-undeclared-dist-import, regressions/issue-sdk-script-second-kdm]
+    paths: [tools/sdk-package.mjs, tools/build-sdk.mjs, tools/sdk-consumer.mjs, tools/smoke-sdk-package.mjs, tools/smoke-sdk-worker.mjs, tools/sdk-package.test.mjs, tools/tool-names.test.mjs]
+    cases: [sdk.packages.one-package/mapping, regressions/issue-sdk-undeclared-dist-import, regressions/issue-sdk-script-second-kdm, regressions/issue-smoke-lost-import]
     since: "2026-11-21"
   - id: sdk.packages.base
     title: "@kition/base is what a kit's editor is built on as one npm package: the base's TypeScript libraries (merged-package.json) under the subpaths @kition/sdk has them under (editor, engine, protocol, host, dev-host, kdm), and nothing of the SDK's own; built by the same bundler from the same sources, its texts and declarations naming @kition/base, with React and Tessera optional peers and no dependency; checked packed outside the workspace, the editor's worker in Chromium; released by release.yml (a dry run unless dry_run=false, from main only): its own version in packages/base/package.json, published with provenance once npm lacks it, and the commit tagged v<version>"
@@ -1510,6 +1510,7 @@ features:
       - regressions/issue-agent-attribution-ends-with-the-step
       - regressions/issue-agent-named-read
       - regressions/issue-agent-read-opens-a-tab
+      - regressions/issue-refused-file-with-an-executable
       - regressions/issue-preview-size-limit
     since: "2026-11-16"
   - id: sdk.agent.required-params
@@ -2132,6 +2133,7 @@ features:
       - regressions/issue-serve-default-stack
       - regressions/issue-mcp-default-stack
       - regressions/issue-serve-tool-calls-at-once
+      - regressions/issue-serve-answer-order
       - regressions/issue-serve-unread-answers
     since: "2026-11-16"
   - id: sdk.host.encrypted-files
@@ -2828,7 +2830,7 @@ features:
     priority: P0
     status: has
     paths: [crates/kition-resources/**, crates/kition-kit-host/src/resources.rs, crates/kition-headless/src/package_files.rs, packages/kit-editor/src/engine/packageResources.ts, packages/kit-editor/src/resourceNotices.ts, tools/resources.mjs, tools/resource-kinds.json, docs/standards/kit-resources.md]
-    cases: [sdk.resources.shared/fetches, sdk.resources.shared/npm, sdk.resources.shared/program, sdk.resources.shared/lock, sdk.resources.shared/told, sdk.resources.shared/waits, regressions/issue-kept-file-damaged, regressions/issue-pipe-in-a-files-place, regressions/issue-pipe-under-the-kition-home, regressions/issue-change-passes-a-waiting-one, regressions/issue-change-waits-unsaved, regressions/issue-waiting-change-other-document, regressions/issue-host-fonts-unanswered, regressions/issue-undo-while-fonts-load, regressions/issue-read-waits-for-package-file, regressions/issue-one-wait-for-a-read]
+    cases: [sdk.resources.shared/fetches, sdk.resources.shared/npm, sdk.resources.shared/program, sdk.resources.shared/lock, sdk.resources.shared/told, sdk.resources.shared/waits, regressions/issue-shared-files-through-a-link, regressions/issue-work-folder-of-somebody, regressions/issue-kept-file-damaged, regressions/issue-pipe-in-a-files-place, regressions/issue-pipe-under-the-kition-home, regressions/issue-change-passes-a-waiting-one, regressions/issue-change-waits-unsaved, regressions/issue-waiting-change-other-document, regressions/issue-host-fonts-unanswered, regressions/issue-undo-while-fonts-load, regressions/issue-read-waits-for-package-file, regressions/issue-one-wait-for-a-read]
     since: "2026-12-24"
   - id: sdk.file.container
     title: One reader and writer of the Kition document file for every kit whose format embeds its model
@@ -2990,8 +2992,8 @@ features:
     dimension: [ai]
     priority: P1
     status: has
-    paths: [crates/kition-kits/src/tools.rs, crates/kition-kits/src/tools/model.rs, crates/kition-kits/src/mcp.rs]
-    cases: [regressions/issue-unified-tool-texts]
+    paths: [crates/kition-kits/src/tools.rs, crates/kition-kits/src/tools/model.rs, crates/kition-kits/src/mcp.rs, crates/kition-kits/tests/unified_run_context.rs]
+    cases: [regressions/issue-unified-tool-texts, regressions/issue-unified-tool-arguments]
     since: "2026-12-28"
   - id: sdk.agent.late-launch
     title: A kit that did not start in time ends the call, which says so and that it can be made again, instead of going on without what it reads first
