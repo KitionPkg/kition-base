@@ -806,7 +806,7 @@ export function registeredCopy(kit, definition, shared, concepts) {
 
 /**
  * The registered exception (`exceptions.colorTypes` of the concepts file) that lets one kit keep its
- * own colour type beside kdm.Color (layout's print ink value, InkColor), or undefined.
+ * own colour type beside kdm.Color, or undefined.
  */
 export function registeredColourType(kit, definition, concepts) {
   return (concepts.exceptions?.colorTypes ?? []).find((x) => x.kit === kit && x.definition === definition)

@@ -49,15 +49,15 @@ describe('units from descriptions', () => {
   })
 
   it('checks a length against the kit of the value', () => {
-    expect(unitVerdicts(entry({ unit: 'pt', unitDeclared: true }), concepts.kitUnits.vector)).toEqual([{ current: 'pt', target: 'px', severity: 'violation', check: 'length', note: 'declared' }])
+    expect(unitVerdicts(entry({ unit: 'pt', unitDeclared: true }), concepts.kitUnits.mockup)).toEqual([{ current: 'pt', target: 'px', severity: 'violation', check: 'length', note: 'declared' }])
     expect(unitVerdicts(entry({ unit: 'pt', unitDeclared: true }), concepts.kitUnits.slide)).toEqual([])
     // photo: font sizes in points, lengths in pixels
     expect(unitVerdicts(entry({ name: 'fontSize', owner: 'fontSize', unit: 'pt', unitDeclared: true }), concepts.kitUnits.photo)).toEqual([])
     expect(unitVerdicts(entry({ unit: 'rad', unitDeclared: true }), concepts.kitUnits.scene)[0]).toMatchObject({ current: 'rad', target: 'deg' })
     expect(unitVerdicts(entry({ name: 'duration', owner: 'duration', unit: 'ms', unitDeclared: true }), concepts.kitUnits.film)[0]).toMatchObject({ current: 'ms', target: 'tick' })
     // From a description: only a review, and only on a value that holds a quantity
-    expect(unitVerdicts(entry({ hints: ['percent'] }), concepts.kitUnits.vector)[0]).toMatchObject({ current: 'percent', severity: 'review' })
-    expect(unitVerdicts(entry({ kind: 'boolean', hints: ['pt'] }), concepts.kitUnits.vector)).toEqual([])
+    expect(unitVerdicts(entry({ hints: ['percent'] }), concepts.kitUnits.mockup)[0]).toMatchObject({ current: 'percent', severity: 'review' })
+    expect(unitVerdicts(entry({ kind: 'boolean', hints: ['pt'] }), concepts.kitUnits.mockup)).toEqual([])
   })
 
   it('takes a position in music in beats, in every kit, and reports quarter notes and bars', () => {
@@ -771,10 +771,11 @@ describe('what the vocabulary allows', () => {
     expect(own).toEqual(['InkColor', 'LabelColor', 'ScreenColor'])
   })
 
-  // Owner, 2026-12-17: layout's InkColor (a print ink value: rgb, cmyk or gray components, gray as
-  // black ink) is the kit's own type, registered in `exceptions.colorTypes`; the same definition in
-  // another kit, and layout's DisplayColor, are still reported.
-  it('takes layout\'s registered InkColor as the kit\'s own colour type and still reports another', () => {
+  // A kit's own colour type (here a print ink value: rgb, cmyk or gray components, gray as black ink)
+  // is registered in `exceptions.colorTypes`; the same definition in another kit, and the kit's other
+  // colour type, are still reported. No kit has one now, so the test registers its own.
+  it('takes a registered InkColor as the kit\'s own colour type and still reports another', () => {
+    const registered = { ...concepts, exceptions: { ...concepts.exceptions, colorTypes: [{ kit: 'mockup', definition: 'InkColor' }] } }
     const ratio = { kind: 'number', unit: 'ratio' }
     const ink = { tag: 'kind', variants: { rgb: { members: { r: ratio, g: ratio, b: ratio } }, cmyk: { members: { c: ratio, m: ratio, y: ratio, k: ratio } }, gray: { members: { k: ratio } } } }
     const own = (kit) => {
@@ -783,10 +784,10 @@ describe('what the vocabulary allows', () => {
         definitions: { InkColor: ink, DisplayColor: { format: 'rgb' } },
       }
       const model = { root: null, kits: [kit], shared: { types: {} }, sharedShapes: new Map(), parts: [{ kit, side: 'storage', file: 'schema.json', schema, ...walkStorage(kit, schema, 'schema.json') }] }
-      return analyze(model, concepts).filter((f) => f.rule === 'S2' && f.check === 'color').map((f) => f.current).sort()
+      return analyze(model, registered).filter((f) => f.rule === 'S2' && f.check === 'color').map((f) => f.current).sort()
     }
-    expect(registeredColourType('layout', 'InkColor', concepts)).toMatchObject({ kit: 'layout', definition: 'InkColor' })
-    expect(own('layout')).toEqual(['DisplayColor'])
+    expect(registeredColourType('mockup', 'InkColor', registered)).toMatchObject({ kit: 'mockup', definition: 'InkColor' })
+    expect(own('mockup')).toEqual(['DisplayColor'])
     expect(own('photo')).toEqual(['DisplayColor', 'InkColor'])
   })
 })
