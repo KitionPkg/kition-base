@@ -35,6 +35,9 @@ by revision; the commit a version was built from has the tag `v<version>`.
   (`KitManager::with_review_programs`). Reviews of one file, one after another, may run in one process.
 - `kition-kits-mcp drafts merge` and `drafts discard` take `--draft-version`, the version a list
   or a comparison answered: a draft that is of another version when the command checks it is refused.
+  A merge writes the draft it checked, text and media together. An edit that an agent stores after that
+  check stays in the draft, which is kept, and the answer says so. A draft of the same content that
+  was made at another time, from another file or over other comments is of another version.
 - `drawing.insert` refuses, naming it, what an object of its `kind` cannot hold: `chart` without
   `kind: "chart"` (`table` and `picture` were refused so), and `text`, `warp`, `geometry`, `fill`,
   `stroke` and `effects` of a chart, a picture or a table, each with the member that says it instead.

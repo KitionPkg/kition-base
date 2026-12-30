@@ -366,6 +366,22 @@ async fn a_merge_refuses_while_the_document_holds_unsaved_edits() {
     f.kits.shutdown().await;
 }
 
+/// regressions/issue-draft-changed-as-it-merges: that is said at once, also while an edit of the draft is
+/// under way, which a merge waits for.
+#[tokio::test]
+async fn a_merge_over_unsaved_edits_is_refused_without_a_wait_for_the_draft() {
+    let f = Fixture::new();
+    f.file_draft("plan", "plan, drafted");
+    let id = f.open().await;
+    f.append(&id, " unsaved").await;
+    let store = f.store();
+    let editing = store.lock_drafts(&store.file_id(FILE).unwrap().unwrap()).unwrap();
+    let refused = kition_kits::drafts::merge(&f.kits, FILE, false, None).await.expect_err("merged over unsaved edits");
+    drop(editing);
+    assert_eq!(refused.code, "unsaved", "{}", refused.message);
+    f.kits.shutdown().await;
+}
+
 /// A draft kept as a copy of a file whose format holds no comments: comments the agent added to the
 /// copy cannot be kept by merging its bytes, so the draft, which holds their only copy, stays.
 #[tokio::test]
