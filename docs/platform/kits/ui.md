@@ -30,8 +30,10 @@ shows it in an `<iframe>` and talks to it over the **UI protocol**.
   audio contexts are resumed and playback clocks started inside the gesture
   (WebKit starts audio contexts suspended). This applies to kit UIs as well.
 - **U5a** An embedded kit SHOULD honor UI configuration (UI protocol section 9) and, when it
-  does, MUST follow rules UI-C1 to UI-C6 and give every element a person can press an id.
+  does, MUST follow rules UI-C1 to UI-C8 and give every element a person can press an id.
   `@kition/base/editor` implements it for kits that declare their elements with `defineKitUi`.
+  Every kit in the Kition collection MUST also let a host and a person arrange its menus
+  (UI protocol section 9a): see [Elements and menus](#elements-and-menus).
 - **U5b** A kit MAY declare a brand color, `ui.brand: { "light": "#rrggbb", "dark": "#rrggbb" }`
   in its manifest. `light` MUST give at least 4.5:1 with white text; `dark` at least 4.5:1
   with black text and 3:1 on `#1b1e23` and `#323232`. The kit uses it for its primary color
@@ -47,6 +49,60 @@ shows it in an `<iframe>` and talks to it over the **UI protocol**.
   declares none: it shows Menus. Without it, `@kition/base/editor` opens in `classic`; a read-only
   document opens in `menus`. `useFrameMode()` returns the mode the frame shows, for anything a
   kit draws differently by mode.
+
+## Elements and menus
+
+A host hides, disables and arranges a kit's elements, and a person arranges their own, without a line
+of configuration code in the kit ([UI protocol](../reference/ui-protocol.md) sections 9 and 9a). The
+kit does this, and then lists `ui-layout` in `connectHost`'s `capabilities`:
+
+- **U5d** *Declare every element once*, with `defineKitUi`, beside `connectHost`: its menus, pop-up
+  menus, tools, panels, tabs, groups, and controls. `label` is a key of the kit's strings; a menu
+  row's `path` is the menu's English name, which makes its id, and `labels` its name in the person's
+  language (UI-C19). A kit that draws one display mode alone names it in `modes`.
+
+  ```ts
+  const KIT_UI = defineKitUi({
+    menus: MENUS,
+    popups: [
+      { id: 'popup:context', label: 'contextMenu', rows: CONTEXT_ROWS },
+      { id: 'popup:slash', label: 'slashMenu', rows: SLASH_ROWS },
+    ],
+    controls: [
+      { id: 'control:sum-average', label: 'average', command: 'formula.autoSum', params: { function: 'AVERAGE' } },
+      { id: 'control:insert-picture', label: 'picture' },
+    ],
+  })
+  ```
+
+- **U5e** *One id for one thing to press.* `command:<id>` is the command run without parameters. A
+  button that gives it some is a control of its own, declared with its `command` and `params`. Draw a
+  button of a hand-written ribbon with `ElementButton`, which takes its name, icon and state from its
+  id and opens the person's menu on a right-click: `<ElementButton id="control:sum-average" />`.
+- **U5f** *A control that does more than run a command* (Picture asks for a file first) is registered
+  once in the kit's `App`, not in the button, so that it works while its ribbon tab is closed (UI-C18):
+
+  ```ts
+  useKitActions(editor, {
+    'control:insert-picture': { icon: ImageIcon, enabled: editor.enabled('image.insert'), run: insertPicture },
+  })
+  ```
+
+  An action may also be `checked`, be `hidden` while it has nothing to do, change its `label`, or
+  `render` a part of a pop-up menu whose content changes (spelling suggestions, a colour grid). A menu
+  row `kit:insert-picture` is the element `control:insert-picture`.
+- **U5g** *Pop-up menus* are drawn from their declaration. `KitPopup` opens one at a point; `top` holds
+  the clipboard rows (CM-S4), which no list moves, and `hidden` leaves out the rows that have nothing
+  to do with what was pressed:
+
+  ```tsx
+  <KitPopup id="popup:context" at={point} top={clipboardItems()} hidden={(row) => !fits(row, target)} onClose={close} />
+  ```
+
+  A menu the kit draws itself and filters by what is typed (a slash menu) takes its rows from
+  `usePopupRows('popup:slash')`, each with its `label`, `icon`, `keywords` and `run`. `await row.run()`
+  lasts as long as the parameters dialog or file picker it opens, and answers `null` when the command
+  was refused or failed, or the person cancelled: the kit then puts the typed text back (UI-C16).
 
 ## Co-editing on the canvas
 
@@ -216,7 +272,9 @@ components and connected by `@kition/base/editor`; a kit gives data, not a dialo
   headless caller passes `path`, and the engine finishes the job before it answers.
 - **U11b** *File menu.* `fileMenu(editor, { own })` answers the File menu's rows in the order of
   CM-S1 with the shared labels (CM-T1, in the host's locale): only the rows whose command the
-  engine has; Export… needs `exports`, Print… a host that prints.
+  engine has; Export… needs `exports`, Print… a host that prints. An entry of `own` is a row
+  (`{ label, command }`) or a submenu (`{ menu: 'Render', label: t('render'), rows }`), whose `menu` is its
+  English name and makes its id (`menu:File/Render`).
   Save a Copy… opens the host's save picker when available, then writes the bytes or outputs
   of `file.saveCopy` and shows a notice with the chosen name. Without a picker it writes beside
   the document. The suggested name combines the document name with the first extension accepted
@@ -366,7 +424,8 @@ components and connected by `@kition/base/editor`; a kit gives data, not a dialo
     may hide it, a kit does not.
   - Context menus (CM-S4): `clipboardItems(rows?)` answers Cut, Copy, Paste and Delete
     (`edit.cut`, `edit.copy`, `edit.paste`, `edit.delete`, those the engine has) and a separator,
-    for the start of a `ContextMenu`; `{ cut: false, copy: false }` gives none.
+    for the `top` of a `KitPopup` or the start of a `ContextMenu`; `{ cut: false, copy: false }` gives
+    none.
   - Find (CM-S7): when the engine has `edit.find`, Mod+F opens Tessera's `FindBar` at the top
     right of the content, Mod+Alt+F (and Ctrl+H off a Mac) with its Replace row (`edit.replace`);
     `edit.find` and `edit.replace` run without parameters open it too. Typing runs `edit.find`

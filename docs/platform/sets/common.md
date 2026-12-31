@@ -477,7 +477,8 @@ it; `prefix`, `suffix` and `occurrence` are read only to find the place.
   A row runs the common command (`edit.cut`, ...) or the editor's own
   clipboard (a canvas that copies by itself, a page's selected text); either
   way it is the same row in the same place. `clipboardItems()` of
-  `@kition/base/editor` draws the rows.
+  `@kition/base/editor` draws the rows. No host's or person's list moves them or
+  takes one away ([Kit UI protocol](../reference/ui-protocol.md) section 9a).
 - **CM-S5** Dialogs are the `Dialog` of `@kition/tessera/ui`. Buttons are
   right-aligned, Cancel before the primary button, which is last. A row that
   opens a dialog ends in "…".
@@ -523,7 +524,9 @@ it; `prefix`, `suffix` and `occurrence` are read only to find the place.
   and the metadata a person may change, from `file.properties`.
 - **CM-S11** The top bar is one quiet tool surface on the document's own
   surface (white), so a host's active tab above it runs into it. After the
-  menus or tabs, its right end holds, in order: the kit's actions (Comments),
+  menus or tabs comes the quick access bar, when it holds a button
+  ([Kit UI protocol](../reference/ui-protocol.md) section 9a); then the right end
+  holds, in order: the kit's actions (Comments),
   the host's buttons, the save state, Ask Agent (when the host has an agent),
   and More. Every control there is 28 px. The save state is "Saved" or
   "Saving…" in quiet text; while there are unsaved changes, Save shows in its

@@ -1,6 +1,6 @@
 format: 1
 kit: sdk
-updated: "2026-12-29"
+updated: "2026-12-31"
 gate_budget_s: 600
 features:
   - id: sdk.media.pipeline
@@ -763,6 +763,39 @@ features:
       - packages/kit-editor/src/host.ts
       - packages/kit-editor/src/shellHabits.tsx
     cases: [regressions/issue-12]
+    since: "2026-12-31"
+  - id: sdk.editor.ui-layout
+    title: "Menus, pop-up menus and the quick access bar follow the kit's default, then the host's list, then the person's (Kit UI protocol section 9a): one element with one name, state and run wherever it is drawn, ui/places for a host, the person's choices kept by the host, Customize and the right-click menu"
+    dimension: [function]
+    priority: P0
+    status: has
+    paths:
+      - packages/kit-editor/src/uiLayout.ts
+      - packages/kit-editor/src/uiPlaces.ts
+      - packages/kit-editor/src/uiElements.tsx
+      - packages/kit-editor/src/uiStore.ts
+      - packages/kit-editor/src/uiConfig.ts
+      - packages/kit-editor/src/uiCatalog.ts
+      - packages/kit-editor/src/catalogMenus.ts
+      - packages/kit-editor/src/PlaceList.tsx
+      - packages/kit-editor/src/QuickBar.tsx
+      - packages/kit-editor/src/ElementMenu.tsx
+      - packages/kit-editor/src/CustomizeDialog.tsx
+      - packages/kit-editor/src/CustomizeInterface.tsx
+      - packages/kit-editor/src/HostButtons.tsx
+      - packages/kit-editor/src/KitPopup.tsx
+      - packages/kit-editor/src/fileMenu.ts
+      - packages/kit-editor/src/frame/MenuNodes.tsx
+      - packages/kit-editor/src/frame/MenuRibbon.tsx
+      - packages/kit-editor/src/frame/EditorFrame.tsx
+      - packages/kit-editor/browser/layout.mjs
+      - packages/kit-editor/browser/editor.tsx
+      - packages/kit-ui-protocol/src/index.ts
+      - packages/kit-host/src/index.ts
+      - packages/kit-dev-host/src/index.ts
+      - packages/kit-dev-host/src/commonSmoke.mjs
+      - tools/check-common.mjs
+    cases: [sdk.editor.ui-layout/lists, sdk.editor.ui-layout/a-persons-choices, sdk.editor.ui-layout/pop-up-menus]
     since: "2026-12-31"
   - id: sdk.editor.display-modes
     title: The editor frame's two display modes (Menus and Classic, chosen from the mode button's menu; Classic when nothing names one, Menus for a read-only document or a frame without tabs); Classic's ribbon gives way before the frame steps down to Menus

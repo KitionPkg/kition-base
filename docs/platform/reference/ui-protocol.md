@@ -187,7 +187,8 @@ the tab:
 { "kit": { "id": "kit.slide", "version": "0.1.0" }, "capabilities": ["ai"] }
 ```
 
-A kit that honors UI configuration lists `ui-config` in its `capabilities`. A kit whose editor
+A kit that honors UI configuration lists `ui-config` in its `capabilities`, and one whose menus
+follow a host's lists and a person's also `ui-layout` (section 9a). A kit whose editor
 tells the person itself that a `host/kdmStateWrite` was refused as `conflict` (section 7, UI-R9)
 and offers to read the data again lists `data-conflict` (`DATA_CONFLICT_CAPABILITY`).
 
@@ -1906,10 +1907,10 @@ them (engine contract E9b); a page reads no font of the machine itself.
 
 ## 9. UI configuration and brand colors
 
-A host can hide or disable the elements of a kit's editor, add its own buttons, and keep what
-the person hid. A kit that honors it lists `ui-config` in its `ui/initialize`
-answer; a host that relies on `hide` or `disable` for permissions MAY refuse to show a kit
-that does not.
+A host can hide or disable the elements of a kit's editor, add its own buttons, arrange its menus
+(section 9a), and keep what the person chose for themselves. A kit that honors it lists `ui-config`
+in its `ui/initialize` answer; a host that relies on `hide` or `disable` for permissions MAY refuse
+to show a kit that does not.
 
 ### Element ids
 
@@ -1922,11 +1923,15 @@ that does not.
 | `tab:` | `tab:insert` | A tab of the editor's frame: a ribbon tab, or a menu tab, whose own id is its menu's (`menu:File`) and which `tab:File` hides from the bar too |
 | `group:` | `group:insert/media` | A ribbon group, `<tab>/<group>` |
 | `action:` | `action:undo`, `action:redo`, `action:agent`, `action:mode`, `action:save`, `action:more` | The document actions |
-| `control:` | `control:colors` | Any other element a kit draws |
+| `control:` | `control:colors` | Any other element a kit draws; also a command with parameters of its own (`control:sum-average`), since `command:<id>` is the command run without any |
+| `popup:` | `popup:context`, `popup:slash`, `popup:context/Format` | A pop-up menu, or a submenu of one |
+| `host:` | `host:submit` | A button of the host's (`add`), in the lists of section 9a; `hide` and `disable` do not take it |
 
 A pattern is an id, or an id ending in `*` that matches every id with that prefix. A `menu:`
 pattern also matches the menus below it and every command in them; `action:undo` and
-`action:redo` also cover the `edit.undo` and `edit.redo` commands. Ids are a kit's public
+`action:redo` also cover the `edit.undo` and `edit.redo` commands. A `popup:` pattern matches the
+submenus below it; hiding one takes the menu away, not the commands in it (UI-C16), and disabling one
+greys its rows there. Ids are a kit's public
 interface; renaming one is a breaking change.
 
 A kit may draw a command in another menu than the engine's own (`KitCommand.menu`), or in several.
@@ -1952,14 +1957,20 @@ state itself.
   "hide": ["command:file.export.*", "menu:Help"],
   "disable": ["action:save"],
   "add": [
-    { "id": "submit", "place": "action", "label": { "en-US": "Submit" }, "icon": "send", "shortcut": "Cmd+Enter" }
+    { "id": "submit", "place": "action", "label": { "en-US": "Submit" }, "icon": "send", "shortcut": "Cmd+Enter" },
+    { "id": "ticket", "place": "menu:Tickets", "label": { "en-US": "Link a ticket…" } },
+    { "id": "warning", "place": "popup:slash", "label": { "en-US": "Warning box" }, "command": "callout.insert", "params": { "kind": "warning" } }
   ],
-  "personal": { "hide": ["menu:Filter/Video"] },
-  "modes": { "allowed": ["menus", "classic"], "default": "classic" }
+  "menuLabels": { "menu:Tickets": { "en-US": "Tickets", "zh-CN": "工单" } },
+  "modes": { "allowed": ["menus", "classic"], "default": "classic" },
+  "layout": { "menu:Insert": ["command:table.insert", "---", "*"], "quick": ["command:format.bold"] },
+  "personal": { "hide": ["menu:Filter/Video"], "layout": { "quick": ["*", "host:ticket"] }, "mode": "menus" }
 }
 ```
 
-`add[].place` is `menu:<path>`, `group:<tab>/<group>`, or `action`. A ribbon group built from
+`add[].place` is `menu:<path>`, `popup:<name>`, `quick`, `group:<tab>/<group>`, or `action`. A
+top-level menu the kit does not have (`menu:Tickets`) is made by its first button, in an editor
+with menus; `menuLabels` names such menus by locale, and does nothing to a menu of the kit's. A ribbon group built from
 the engine's command paths (`@kition/base/editor`'s `CommandTab`) has the id of its menu path, so it
 takes buttons at `menu:<menu>/<group>` (or `menu:<menu>` for commands with one segment), not at
 a `group:` place. `add[].shortcut` is checked after the active tool and the kit's own keys but
@@ -1972,16 +1983,23 @@ draws a plain square, never a missing icon. `add[].label`
 maps locales to text, falling back to `en-US`, then the id; every locale's text MUST be a
 non-empty string. `add[].disabled` and `add[].pressed` are optional and default to unset: a
 button with no `pressed` draws with no pressed state at all (no `aria-pressed`), not `pressed:
-false`.
+false`. A button with `command` (and `params`, only with it) runs that command of the kit; one
+without tells the host (`ui/action`).
+
+`personal` is what the person chose: `hide`, `layout` (section 9a) and `mode`. The host gives back
+what `host/customize` handed it, unread.
 
 ### Display modes
 
 `@kition/base/editor`'s editor frame draws in one of two display modes: `menus` (the tabs open as
 drop-down menus or drop-down ribbon panels; no command area) and `classic` (the full ribbon of the
 selected tab). The person chooses with the mode button (`action:mode`), a menu of the allowed
-modes with the chosen one checked. The editor keeps the person's choice per kit in the page's
-storage; a stored value that is not one of the two modes is no choice. A kit's `kit.json` names
-its default (`ui.display`, platform U5c). An editor without tabs draws the same in both modes, so
+modes with the chosen one checked. The host keeps the person's choice (`personal.mode`) when it has
+the capability `customize`; with another host the editor keeps it per kit in the page's storage. A
+stored value that is not one of the two modes is no choice. A kit's `kit.json` names its default
+(`ui.display`, platform U5c), and a kit that draws one mode alone says so
+(`defineKitUi({ modes: ['menus'] })`): the other is then no choice, whatever the host presets. An
+editor without tabs draws the same in both modes, so
 it shows Menus and no mode button. Without a tab the kit selects, the editor opens on its first
 tab that is not File.
 
@@ -1994,21 +2012,29 @@ tab that is not File.
 
 | Method | Direction | Params | Result |
 | --- | --- | --- | --- |
-| `ui/configure` | host to kit, notification | `{ ui }` | |
+| `ui/configure` | host to kit, notification | `{ ui }`; without `ui.personal`, what the person chose stays | |
 | `ui/elements` | host to kit | `{}` | `[{ id, kind, label, parent, hidden, disabled }]` |
-| `ui/action` | kit to host, notification | `{ id, document: { path, dirty, revision } }` | |
-| `host/customize` | kit to host, capability `customize` | `{ personal: { hide } }` | `{}` |
+| `ui/places` | host to kit, kit capability `ui-layout` | `{}` | `{ modes, places: [{ id, label, arrangeable, defaults, shown }] }` (section 9a) |
+| `ui/action` | kit to host, notification | `{ id, place, document: { path, dirty, revision } }`; `place` is where it was pressed | |
+| `host/customize` | kit to host, capability `customize` | `{ personal: { hide, layout, mode } }`, whole | `{}` |
 
 `ui/elements` lists `action:agent` only when the host's `capabilities` include `agent`.
 
-`@kition/base/editor`'s shared editor adds "Customize interface…" to its More menu, and offers Hide
-on the context menu of command buttons and command menu items and on tool slots (on a slot's
-right-click, or in its flyout), only when the host's `ui/initialize` `capabilities` include
-`customize` and the kit declares its UI (`connectHost`'s `ui`); otherwise the person cannot
-change what they see. Panels, ribbon groups, and a kit's own controls offer no Hide; the person
-hides them in the Customize dialog. The dialog does not list `action:more`, and a personal hide
-never covers it, so the person cannot lock themselves out of Customize (a host may still hide
-it). Nor does it list elements under a host-hidden parent.
+The kit sends one `host/customize` at a time: a change made meanwhile waits for the answer, and of
+several only the last is sent, so an older choice never lands on a newer one. When the host could not
+keep a choice, the kit says so, and the choice holds until the document is closed. The host refuses a
+`personal` over 64 KB of JSON (`error.data.reason` `too-large`).
+
+Only when the host's `ui/initialize` `capabilities` include `customize` and the kit declares its UI
+(`connectHost`'s `ui`) can the person change what they see. `@kition/base/editor`'s shared editor
+then opens a menu on a right-click of a command button, a menu row, a declared control, a button of
+the quick access bar, or a tool slot: Add to or Remove from quick access, Hide (a notice takes it
+back), and Customize interface…, which its More menu has too. A host's button offers no Hide
+(UI-C13). The Customize dialog has two pages: what to show, and what the quick access bar holds;
+its Restore defaults takes back all of the person's choices. Panels and ribbon groups are hidden in
+the dialog alone. It does not list `action:more`, and a personal hide never covers it, so the person
+cannot lock themselves out of Customize (a host may still hide it). Nor does it list elements under a
+host-hidden parent.
 
 ### Rules
 
@@ -2030,9 +2056,9 @@ it). Nor does it list elements under a host-hidden parent.
   tool replaces it (for an engine's tools, the hand tool when none is allowed). A kit query (`editor.query`)
   of a command that edits answers null when the host denies the command; read-only queries are
   not refused.
-- **UI-C3** `personal.hide` changes drawing only. Host-hidden elements are not offered to the
+- **UI-C3** `personal` changes drawing only. Host-hidden elements are not offered to the
   person. While the kit is still waiting for `host/customize`, a `ui/configure` does not undo
-  the person's new hides.
+  the person's new choices.
 - **UI-C4** Unknown ids and invalid entries are ignored one by one; the rest applies, and
   `ui/initialize` never fails because of them. A button whose id repeats an earlier one in the
   same `add` list is dropped the same way, keeping the first.
@@ -2041,9 +2067,10 @@ it). Nor does it list elements under a host-hidden parent.
 - **UI-C6** `ai/run` checks every step before it runs any; if one is refused, none run. If the
   configuration changes during a run, the next refused step stops the run with the same
   refusal.
-- **UI-C7** The editor opens in the person's stored mode when `modes.allowed` includes it, else
-  in `modes.default` when allowed, else in Menus for a read-only document, else in the kit's
-  `ui.display`, else in `classic`. Invalid entries of `modes` are dropped one by one (UI-C4).
+- **UI-C7** The editor opens in the first of these that the kit draws and `modes.allowed` includes:
+  the person's mode (`personal.mode`, or the page's stored one when the host does not keep it),
+  `modes.default`, Menus for a read-only document, the kit's `ui.display`, `classic`; else in the
+  first mode that is allowed. Invalid entries of `modes` are dropped one by one (UI-C4).
 - **UI-C8** When Classic's ribbon does not fit the editor's width, it gives way first, in steps:
   large buttons draw small, then buttons with an icon draw the icon alone, then groups collapse
   to one button each (opening the group whole), from the last group. Only when every group is
@@ -2059,3 +2086,105 @@ A kit's `kit.json` MAY declare `ui.brand: { light, dark }` (standard U5b). Unles
 `colorScheme`, `--kit-primary-text` to white or black (whichever contrasts more), and
 `--kit-primary-soft` to the color at low alpha. When a later theme says `brand: "host"`, the
 kit removes the brand's primary tokens before applying the host's, so none are left behind.
+
+## 9a. Arranged menus (capability `ui-layout`)
+
+What a menu, a pop-up menu or the quick access bar holds, and in which order, comes from three
+layers: the kit's default, the host's list (`ui.layout`), and the person's (`ui.personal.layout`). A
+kit lists `ui-layout` in its `ui/initialize` answer when it does all of this section; the shared
+components never list it for a kit. With a kit that does not, a host's lists may do nothing.
+
+### Places
+
+| Place | What it is | `add` | `layout` | What its list may name | Not in its list |
+| --- | --- | --- | --- | --- | --- |
+| `menu:<path>` | A menu or a submenu | Yes | Yes, but `menu:File` and its submenus | Pressable elements; its own submenus | |
+| `popup:<name>` | A pop-up menu, or a submenu of one (`popup:context/Format`) | Yes | Yes | Pressable elements; its own submenus | The clipboard rows a context menu starts with ([`KitCommon`](../sets/common.md) CM-S4) |
+| `quick` | The quick access bar, after the menus and before the document actions; empty by default, and not drawn while empty | Yes | Yes | Pressable elements | |
+| `group:<tab>/<group>` | A ribbon group | Yes, at its end | No | | |
+| `action` | The document actions | Yes | No | | |
+
+A **pressable element** is `command:<id>`, `control:<name>` (one that runs a command, or that the kit
+registered an action for), `tool:<id>`, or `host:<button id>`. Its name, icon, shortcut, checked and
+enabled state are the same wherever it is drawn: the name is the one of its menu row, else the
+command's title. The document's context menu is `popup:context`, a slash menu `popup:slash`; a kit
+with other pop-up menus names each.
+
+### Lists
+
+| Entry | Meaning |
+| --- | --- |
+| An element's id | Draws the element here. Where it is by default, it stays there too |
+| `---` | A separator |
+| `*` | The rest of the default, in its order, at the first `*`; without one, at the end |
+| `-<id>`, `-<prefix>*` | Takes away from this place what the rest would draw; an element the list names is drawn all the same |
+| `-*` | Takes away all of the rest; `*` then does nothing |
+
+An id named twice counts the first time. To move an element to another place, name it there and write
+`-<id>` where it was.
+
+A place is worked out in this order:
+
+1. The kit's default, then the host's buttons whose `place` it is.
+2. Arranged by the host's list.
+3. Arranged by the person's list, in which `-` does nothing to a `host:` element.
+4. Without what cannot be drawn: what the host or the person hid, what a read-only document does not
+   offer, what does not exist.
+5. Without separators that lead, trail or follow another. A menu left empty is not drawn.
+
+For a default of `a b --- c d`:
+
+| Lists | Drawn |
+| --- | --- |
+| None, or `[]` | `a b --- c d` |
+| `["c", "*"]`, or `["c"]` | `c a b --- d` |
+| `["*", "a"]` | `b --- c d a` |
+| `["x", "---", "*"]`, `x` from another menu | `x --- a b --- c d` |
+| `["-c", "-d"]` | `a b` |
+| `["d", "a", "-*"]` | `d a` |
+| `["zz", "b"]`, no `zz` | `b a --- c d` |
+| The host adds `host:t` with `["host:t", "*"]`; the person has `["d", "*"]` | `d host:t a b --- c` |
+| The same host; the person has `["d", "-*"]` | `d host:t` |
+| The person has `["b", "a", "---", "d", "c"]`, and the kit later adds `e` after `b` | `b a --- d c e` |
+
+### `ui/places`
+
+`modes` are the display modes the kit draws. Each place has its `id`, its `label` in the person's
+language, whether a list arranges it (`arrangeable`), the kit's own list (`defaults`) and what is drawn
+now (`shown`), both as the lists above, without what is not in a list. For `action` and a `group:`,
+`defaults` is empty and `shown` holds the host's buttons alone.
+
+### Rules
+
+- **UI-C9** Each place is worked out as above: the kit's default, the host's list, the person's.
+- **UI-C10** `hide` and `disable` go before any list: a command the host hides is drawn nowhere, the
+  quick access bar included, and one it disables is drawn greyed.
+- **UI-C11** `layout` is not a permission. A command taken away from a place still runs from its
+  shortcut, the command palette and the other places that draw it, and a person may put it back. A
+  host that wants a permission uses `hide` or `disable`.
+- **UI-C12** An element the kit adds later is drawn with the rest of the default, so not in a place
+  whose list has `-*`.
+- **UI-C13** The person moves a host's button and cannot take it away: `-host:<id>` in their list and a
+  `host:` id in `personal.hide` do nothing. A menu the person hides stays while it holds a host's
+  button, with the host's buttons alone. A copy that the person put in the quick access bar is
+  theirs to remove.
+- **UI-C14** An unknown place or id, an element a place cannot hold, and an entry that is not text are
+  ignored one by one (as UI-C4). The kit keeps the places and ids it does not know in the person's
+  choices it hands back, so that a choice holds again when its element is back.
+- **UI-C15** A button with `command` is that command: hidden, disabled and refused with it, read-only
+  included, one undo step in the person's history, a failure shown as for any command. It is not
+  drawn when the kit has no such command. It gives an agent no command.
+- **UI-C16** Hiding a pop-up menu keeps it from opening and refuses none of its commands. A slash menu
+  takes the typed `/text` out only when the chosen row can run, puts it back when the command is
+  refused or fails or the person cancels its dialog, and leaves one undo step for both.
+- **UI-C17** The host stores `personal` and does not read it: one per person and kit, given back as it
+  came, never written into the document. Whether it serves `customize` is said in `ui/initialize`
+  and does not change while the document is open.
+- **UI-C18** An element does the same wherever it is pressed: it opens the same file picker or dialog
+  and is enabled at the same times, whether or not the ribbon tab it comes from is open.
+- **UI-C19** Ids are the same in every language: a menu's path is its English name, and what the person
+  reads is translated apart from it.
+- **UI-C20** Every kit in the Kition collection does this section, with no exemption (`commonExempt`).
+  `tools/check-common.mjs` and the shared editor test ([`KitCommon`](../sets/common.md) section 9)
+  check it: a kit that does not list `ui-layout` yet gets a warning, and one that lists it fails when
+  a part is missing.

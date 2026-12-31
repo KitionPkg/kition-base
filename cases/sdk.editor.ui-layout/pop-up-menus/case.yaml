@@ -1,0 +1,18 @@
+format: 1
+id: sdk.editor.ui-layout/pop-up-menus
+feature: sdk.editor.ui-layout
+intent: >-
+  A pop-up menu is drawn from its declaration, follows the lists, keeps its clipboard rows first, and
+  does not open when the host hides it, while its commands still run. A row of a menu filtered by
+  typing says when its command was refused, failed or was cancelled in its dialog, so that the kit
+  puts the typed text back.
+layer: gate
+dimension: function
+source: { kind: synthetic, from: packages/kit-editor/src/kitPopup.test.tsx, license: owned }
+input: []
+steps:
+  - exec: { cmd: [pnpm, exec, vitest, run, packages/kit-editor/src/kitPopup.test.tsx] }
+expected:
+  - { actual: out:exit, compare: exit, value: 0 }
+since: "2026-12-31"
+timeout_s: 60
