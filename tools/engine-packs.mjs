@@ -72,22 +72,28 @@ async function wasmSplit() {
   return program
 }
 
-/** What the tool reads of a WebAssembly module. */
+/** What the tool reads of a WebAssembly module; throws for one that is cut off. */
 export function readModule(bytes) {
   let at = 8
+  /** Where the part being read ends. */
+  let until = bytes.length
+  const within = (place) => {
+    if (place > until) throw new Error(`the module is cut off or damaged at byte ${at}`)
+    return place
+  }
   const u32 = () => {
     let value = 0
-    let shift = 0
-    for (;;) {
+    for (let shift = 0; shift < 35; shift += 7) {
+      within(at + 1)
       const byte = bytes[at++]
       value += (byte & 127) * 2 ** shift
       if (byte < 128) return value
-      shift += 7
     }
+    throw new Error(`the module is damaged at byte ${at}: a number of more than five bytes`)
   }
   const text = () => {
     const length = u32()
-    at += length
+    at = within(at + length)
     return bytes.toString('utf8', at - length, at)
   }
   const limits = () => {
@@ -99,9 +105,11 @@ export function readModule(bytes) {
   const module = { importedFunctions: 0, sizes: [], names: new Map(), tables: [], exportedTables: new Map(), nameless: [bytes.subarray(0, 8)] }
   while (at < bytes.length) {
     const start = at
+    until = bytes.length
     const id = bytes[at++]
     const length = u32()
-    const end = at + length
+    const end = within(at + length)
+    until = end
     let named = false
     if (id === 2) {
       for (let count = u32(); count > 0; count--) {
@@ -144,7 +152,7 @@ export function readModule(bytes) {
       while (at < end) {
         const part = bytes[at++]
         const partLength = u32()
-        const partEnd = at + partLength
+        const partEnd = within(at + partLength)
         if (part === 1) for (let count = u32(); count > 0; count--) module.names.set(u32(), text())
         at = partEnd
       }
@@ -167,9 +175,21 @@ const lastingName = (name) =>
 /** A function as the list knows it: a short digest of its lasting name. */
 export const digestOf = (name) => createHash('sha256').update(lastingName(name)).digest('hex').slice(0, 10)
 
-function readList(file) {
-  const { runs, whole, functions } = JSON.parse(fs.readFileSync(file, 'utf8'))
-  return { runs, whole, functions: Object.fromEntries(Object.entries(functions).map(([pack, lines]) => [pack, new Set(lines.join(' ').split(' '))])) }
+export function readList(file) {
+  const { runs, whole = {}, functions } = JSON.parse(fs.readFileSync(file, 'utf8'))
+  const wrong = (why) => new Error(`${file} is no list of packs: ${why}; make it with \`record\``)
+  const words = (list) => Array.isArray(list) && list.every((word) => typeof word === 'string' && word.length)
+  const sets = {}
+  for (const pack of ['core', 'edit']) {
+    if (!words(runs?.[pack])) throw wrong(`runs.${pack} is not a list of names`)
+    if (whole[pack] !== undefined && !words(whole[pack])) throw wrong(`whole.${pack} is not a list of names`)
+    if (!words(functions?.[pack])) throw wrong(`functions.${pack} is not a list of digests`)
+    const digests = functions[pack].join(' ').split(' ').filter(Boolean)
+    const odd = digests.find((digest) => !/^[0-9a-f]{10}$/.test(digest))
+    if (odd !== undefined) throw wrong(`${JSON.stringify(odd)} in functions.${pack} is no digest`)
+    sets[pack] = new Set(digests)
+  }
+  return { runs, whole, functions: sets }
 }
 
 /**
@@ -194,35 +214,52 @@ export function assign(module, { functions, whole = {} }) {
   return { packs, known: listed.filter((digest) => found.has(digest)).length / listed.length }
 }
 
+/** The section of `core` that names the build it was cut in: the module beside it says the same (`packs.build`). */
+export const BUILD_SECTION = 'kition.engine-build'
+
 /** The part of the generated module that reads the packs. */
-const loader = (packs, table, runs) => `
+const loader = (packs, table, runs, build) => `
 // The packs of this engine (Kition Base, tools/engine-packs.mjs). This module starts with the one that opens and draws a
 // document; the others hold the rest of its functions, and share its memory and its table of functions.
 const __packs = ${JSON.stringify(packs)};
+const __build = ${JSON.stringify(build)};
+for (const pack of Object.values(__packs)) pack.came = new Promise((resolve) => (pack.arrived = resolve));
 const __at = (name) => new URL(__packs[name].file, import.meta.url);
+const __node = () => typeof process === 'object' && typeof XMLHttpRequest !== 'function';
+/** The pack is in, whoever read it: every reader hears of it, and one still on its way is not read to its end. */
 function __joined(name) {
-    __packs[name].ready = true;
-    __packs[name].module = undefined;
+    const pack = __packs[name];
+    pack.ready = true;
+    pack.arrived();
+    pack.stop?.();
+}
+/** Puts a compiled pack in, once: a second time would take the place of functions in use. */
+function __join(name, module) {
+    if (__packs[name].ready) return;
+    new WebAssembly.Instance(module, { primary: wasm });
+    __joined(name);
+}
+/** An answer that is not the pack, and will not be: \`gone\`. */
+const __gone = (error) => Object.assign(error, { gone: true });
+function __read_now(name) {
+    if (__node()) return process.getBuiltinModule('node:fs').readFileSync(__at(name));
+    const request = new XMLHttpRequest();
+    request.open('GET', __at(name), false);
+    request.responseType = 'arraybuffer';
+    request.send();
+    if (request.status !== 200 && !(request.status === 0 && request.response?.byteLength)) throw new Error('HTTP ' + request.status);
+    return request.response;
 }
 /** Reads a pack at once: one of its functions is called before it came. */
 function __now(name) {
-    if (__packs[name].ready) return;
-    try {
-        let bytes;
-        if (typeof XMLHttpRequest === 'function') {
-            const request = new XMLHttpRequest();
-            request.open('GET', __at(name), false);
-            request.responseType = 'arraybuffer';
-            request.send();
-            if (request.status !== 200 && !(request.status === 0 && request.response?.byteLength)) throw new Error('HTTP ' + request.status);
-            bytes = request.response;
-        } else bytes = process.getBuiltinModule('node:fs').readFileSync(__at(name));
-        new WebAssembly.Instance(new WebAssembly.Module(bytes), { primary: wasm });
-    } catch (error) {
-        // The call ends in the middle of its work, as one that traps does.
-        throw new WebAssembly.RuntimeError('the engine\\'s part ' + name + ' could not be read (' + (error?.message ?? error) + ')');
+    for (let tries = 1; !__packs[name].ready; tries++) {
+        try {
+            __join(name, new WebAssembly.Module(__read_now(name)));
+        } catch (error) {
+            // The call ends in the middle of its work, as one that traps does.
+            if (tries === 3) throw Object.assign(new WebAssembly.RuntimeError('the engine\\'s part ' + name + ' could not be read (' + (error?.message ?? error) + ')'), { pack: name });
+        }
     }
-    __joined(name);
 }
 function __with_packs(imports) {
     for (const name of Object.keys(__packs)) {
@@ -235,38 +272,64 @@ function __with_packs(imports) {
     }
     return imports;
 }
-async function __compiled(url) {
-    const response = await fetch(url);
-    if (!response.ok) throw new Error('HTTP ' + response.status + ' for ' + url);
-    if (response.headers.get('Content-Type')?.startsWith('application/wasm')) return WebAssembly.compileStreaming(response);
-    return WebAssembly.compile(await response.arrayBuffer());
+async function __compiled(url, signal, again) {
+    const response = await fetch(url, { signal, cache: again ? 'reload' : 'default' });
+    if (!response.ok) throw (response.status === 404 || response.status === 410 ? __gone : (error) => error)(new Error('HTTP ' + response.status + ' for ' + url));
+    const typed = response.headers.get('Content-Type')?.startsWith('application/wasm');
+    return typed ? WebAssembly.compileStreaming(response) : WebAssembly.compile(await response.arrayBuffer());
+}
+async function __fetched(name, signal) {
+    const pack = __packs[name];
+    const reading = new AbortController();
+    pack.stop = () => reading.abort();
+    signal?.addEventListener('abort', pack.stop);
+    try {
+        const module = await __compiled(__at(name), reading.signal, pack.failed);
+        // A page's own thread may not start a large module at once; nothing runs there before every pack is in.
+        if (typeof document !== 'object') return __join(name, module);
+        await WebAssembly.instantiate(module, { primary: wasm });
+        __joined(name);
+    } catch (error) {
+        pack.failed = true;
+        throw error instanceof WebAssembly.CompileError || error instanceof WebAssembly.LinkError ? __gone(error) : error;
+    } finally {
+        signal?.removeEventListener('abort', pack.stop);
+        pack.loading = pack.stop = undefined;
+    }
 }
 /** The packs that come after the first, in the order to read them; \`runs\` names what a document does with the packs read so far. */
 export const packs = {
+    build: __build,
     names: Object.keys(__packs),
     files: Object.values(__packs).map((pack) => pack.file),
     runs: ${JSON.stringify(runs)},
     ready: (name) => __packs[name].ready === true,
-    /** Reads one while the engine goes on; asked again after it failed, it tries again. */
-    load(name) {
+    /**
+     * Reads one while the engine goes on, until \`signal\` ends it; asked again after it failed, it tries again. What it
+     * rejects with is \`gone\` where the server has something else in its place, or nothing.
+     */
+    load(name, signal) {
         const pack = __packs[name];
         if (pack.ready) return Promise.resolve();
-        if (typeof process === 'object' && typeof XMLHttpRequest !== 'function') return Promise.resolve(name).then(__now);
-        pack.loading ??= (async () => {
-            try {
-                const module = await __compiled(__at(name));
-                if (pack.ready) return;
-                await WebAssembly.instantiate(module, { primary: wasm });
-                __joined(name);
-            } finally {
-                pack.loading = undefined;
-            }
-        })();
-        return pack.loading;
+        if (__node()) return Promise.resolve(name).then(__now);
+        pack.loading ??= __fetched(name, signal);
+        return Promise.race([pack.came, pack.loading]);
     },
 };
+/** Refuses a first pack of another build: the others would put their functions in the places of different ones. */
+function __same_build() {
+    const [section] = WebAssembly.Module.customSections(wasmModule, ${JSON.stringify(BUILD_SECTION)});
+    const build = section ? String.fromCharCode(...new Uint8Array(section)) : 'none';
+    if (build !== __build) throw new Error('the engine and its module are of two builds (' + build + ', ' + __build + '): load the page again');
+}
+function __start_sync(input) {
+    const started = initSync(input);
+    __same_build();
+    return started;
+}
 async function __start(input) {
     const started = await __wbg_init(input);
+    __same_build();
     // A page's own thread may not stop to read a pack, so there the engine starts with all of them.
     if (typeof document === 'object') await Promise.all(packs.names.map((name) => packs.load(name)));
     return started;
@@ -275,29 +338,38 @@ async function __start(input) {
 
 /**
  * What the page's HTML runs first (`early.js`): the engine is read and compiled while the page's own scripts are
- * on their way. The editor takes it from there and hands it to its worker (kit-editor `compileKitEngine`).
+ * on their way. `kitionEngines` has what the page compiles, by its address, whoever of the two comes first; the
+ * editor hands it to its worker (kit-editor `compileKitEngine`).
  */
 const early = (wasm) => `const href = new URL('${wasm}', import.meta.url).href;
-if (typeof WebAssembly.compileStreaming === 'function') {
+const engines = (globalThis.kitionEngines ??= new Map());
+if (typeof WebAssembly.compileStreaming === 'function' && !engines.has(href)) {
     const module = fetch(href).then(async (response) => {
         if (!response.ok) throw new Error('HTTP ' + response.status + ' for ' + href);
         return response.headers.get('Content-Type')?.startsWith('application/wasm') ? WebAssembly.compileStreaming(response) : WebAssembly.compile(await response.arrayBuffer());
     });
-    module.catch(() => undefined);
-    globalThis.kitionEngine = { href, module };
+    engines.set(href, module);
+    module.catch(() => engines.delete(href));
 }
 `
 
 /** The generated module with the loader in it. */
-export function withLoader(script, packs, table, runs) {
+export function withLoader(script, packs, table, runs, build) {
   const swap = (text, from, to, times) => {
     const parts = text.split(from)
     if (parts.length !== times + 1) throw new Error(`the generated module has ${parts.length - 1} of ${JSON.stringify(from)}, not ${times}: wasm-bindgen writes it differently now`)
     return parts.join(to)
   }
   let out = swap(script, 'const imports = __wbg_get_imports();', 'const imports = __with_packs(__wbg_get_imports());', 2)
-  out = swap(out, 'export { initSync, __wbg_init as default };', `${loader(packs, table, runs)}\nexport { initSync, __start as default };`, 1)
+  out = swap(out, 'export { initSync, __wbg_init as default };', `${loader(packs, table, runs, build)}\nexport { __start_sync as initSync, __start as default };`, 1)
   return out
+}
+
+/** `bytes` with a custom section `name` that says `text`. */
+export function withSection(bytes, name, text) {
+  const number = (value) => (value < 128 ? [value] : [(value & 127) | 128, ...number(value >>> 7)])
+  const content = Buffer.concat([Buffer.from(number(Buffer.byteLength(name))), Buffer.from(name), Buffer.from(text)])
+  return Buffer.concat([bytes, Buffer.from([0, ...number(content.length)]), content])
 }
 
 /** Cuts the engine in `dir`, in place. Answers what it made. */
@@ -313,7 +385,9 @@ export async function split({ dir, module: name, list }) {
     fs.writeFileSync(path.join(work, 'whole.wasm'), module.nameless)
     fs.writeFileSync(path.join(work, 'manifest'), PACKS.map((pack) => `${pack}\n${packs[pack].join('\n')}\n`).join('\n'))
     execFileSync(await wasmSplit(), ['--multi-split', ...FEATURES, `--manifest=${path.join(work, 'manifest')}`, `--out-prefix=${work}/`, path.join(work, 'whole.wasm'), '-o', path.join(work, 'core.wasm'), '--import-namespace=primary', '--placeholder-namespace-prefix=later'], { stdio: ['ignore', 'ignore', 'inherit'] })
-    const core = fs.readFileSync(path.join(work, 'core.wasm'))
+    // The build: the engine that was cut, and where.
+    const build = createHash('sha256').update(module.nameless).update(fs.readFileSync(path.join(work, 'manifest'))).digest('hex').slice(0, 16)
+    const core = withSection(fs.readFileSync(path.join(work, 'core.wasm')), BUILD_SECTION, build)
     // The table with the functions of the packs: until a pack came, each place holds a call to its reader.
     const slots = WebAssembly.Module.imports(new WebAssembly.Module(core)).filter((item) => item.module.startsWith('later.')).length
     const read = readModule(core)
@@ -327,7 +401,7 @@ export async function split({ dir, module: name, list }) {
       fs.writeFileSync(path.join(dir, file), bytes)
       files[pack] = { file }
     }
-    fs.writeFileSync(scriptFile, withLoader(fs.readFileSync(scriptFile, 'utf8'), files, tables[0][0], runs))
+    fs.writeFileSync(scriptFile, withLoader(fs.readFileSync(scriptFile, 'utf8'), files, tables[0][0], runs, build))
     fs.writeFileSync(path.join(dir, 'early.js'), early(path.basename(wasmFile)))
     fs.writeFileSync(wasmFile, core)
     const sizes = { core: core.length, ...Object.fromEntries(PACKS.map((pack) => [pack, fs.statSync(path.join(dir, files[pack].file)).size])) }
@@ -350,20 +424,24 @@ export async function record({ dir, module: name, list, work: script, files }) {
     execFileSync(tool, ['--instrument', ...FEATURES, path.join(work, 'whole.wasm'), '-o', path.join(work, `${name}_bg.wasm`)])
     const functions = {}
     const runs = {}
+    const skipped = []
     const seen = new Set()
     for (const pack of ['core', 'edit']) {
       const names = new Set()
-      // Each document in an engine of its own, a few at once; a file the engine refuses says nothing.
+      // Each document in an engine of its own, a few at once; one the engine refuses says nothing, and is told.
       const waiting = [...files.entries()]
       const one = async () => {
         for (let next = waiting.shift(); next; next = waiting.shift()) {
           const [index, file] = next
           const args = [fileURLToPath(import.meta.url), 'run', path.join(work, `${name}.js`), path.resolve(script), pack, path.resolve(file), path.join(work, `${pack}-${index}`)]
           const { stdout } = await promisify(execFile)(process.execPath, args, { encoding: 'utf8', maxBuffer: 1 << 26 })
-          for (const run of JSON.parse(stdout.trim().split('\n').at(-1))) names.add(run)
+          const said = JSON.parse(stdout.trim().split('\n').at(-1))
+          for (const run of said.names) names.add(run)
+          if (said.refused !== undefined) skipped.push({ pack, file, why: said.refused })
         }
       }
       await Promise.all(Array.from({ length: Math.max(1, Math.floor(os.availableParallelism() / 2)) }, one))
+      if (skipped.filter((skip) => skip.pack === pack).length === files.length) throw new Error(`the work \`${pack}\` failed on every document: ${skipped.at(-1).why}`)
       const profiles = files.map((_, index) => path.join(work, `${pack}-${index}`)).filter((profile) => fs.existsSync(profile))
       const merged = path.join(work, `${pack}.all`)
       execFileSync(tool, ['--merge-profiles', ...profiles, '-o', merged])
@@ -382,7 +460,7 @@ export async function record({ dir, module: name, list, work: script, files }) {
     const { whole = {} } = await import(pathToFileURL(path.resolve(script)).href)
     const note = 'Which functions of the engine go into the packs `core` and `edit`, as digests of their names and by whole modules; the rest goes into `rare`. Made by kition-base tools/engine-packs.mjs record; do not edit.'
     fs.writeFileSync(list, `${JSON.stringify({ note, runs, whole, functions: Object.fromEntries(Object.entries(functions).map(([pack, digests]) => [pack, lines(digests)])) }, null, 1)}\n`)
-    return Object.fromEntries(Object.entries(functions).map(([pack, digests]) => [pack, digests.length]))
+    return { functions: Object.fromEntries(Object.entries(functions).map(([pack, digests]) => [pack, digests.length])), skipped }
   } finally {
     fs.rmSync(work, { recursive: true })
   }
@@ -403,12 +481,12 @@ async function run([module, script, pack, file, profile]) {
     await work[pack](sdk, path.basename(file), new Uint8Array(fs.readFileSync(file)), (name) => names.add(name), another)
   } catch (error) {
     if (error instanceof WebAssembly.RuntimeError) throw error
-    return console.log('[]')
+    return console.log(JSON.stringify({ names: [], refused: error instanceof Error ? error.message : String(error) }))
   }
   const room = 1 << 20
   const at = wasm.__wbindgen_malloc(room, 8)
   fs.writeFileSync(profile, Buffer.from(wasm.memory.buffer, at, wasm.__write_profile(at, room)))
-  console.log(JSON.stringify([...names]))
+  console.log(JSON.stringify({ names: [...names] }))
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -425,8 +503,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       console.error('usage: engine-packs.mjs split --engine <dir> --module <name> --list <file>\n       engine-packs.mjs record --engine <dir> --module <name> --list <file> --work <script> <document>...')
       process.exit(2)
     }
-    if (command === 'record') console.log(`engine-packs: ${JSON.stringify(await record(asked))} functions listed in ${asked.list}`)
-    else {
+    if (command === 'record') {
+      const { functions, skipped } = await record(asked)
+      console.log(`engine-packs: ${JSON.stringify(functions)} functions listed in ${asked.list}`)
+      for (const { pack, file, why } of skipped) console.warn(`engine-packs: ${pack} without ${file}: ${why}`)
+    } else {
       const { known, functions, sizes } = await split(asked)
       const mb = (bytes) => `${(bytes / 1e6).toFixed(1)} MB`
       console.log(`engine-packs: ${Object.keys(functions).map((pack) => `${pack} ${functions[pack]} functions, ${mb(sizes[pack])}`).join('; ')}`)

@@ -1,7 +1,7 @@
 /**
  * A `ts-worker` engine module for the tests of an engine in packs (Kition Base `tools/engine-packs.mjs`):
- * its first pack opens and draws, `edit` inserts text, and `rare` exports. `state.asked` lists the packs
- * read, in order; `state.come(name)` has one arrive, `state.lose(name)` has it fail.
+ * its first pack opens and draws, `edit` writes and saves, and `rare` puts charts in. `state.asked` lists
+ * the packs read, in order; `state.come(name)` has one arrive, `state.lose(name)` has it fail.
  */
 import { NotesDocument } from './notes_engine.js'
 
@@ -11,22 +11,31 @@ export const state = {
   asked: [],
   /** What ran before its pack was there: an engine would have stopped to read it. */
   early: [],
+  /** What the document was asked, in order. */
+  did: [],
+  /** What opening a document does instead, once. */
+  opening: null,
   start() {
     ready.clear()
     waiting.clear()
     state.asked = []
     state.early = []
+    state.did = []
+    state.opening = null
   },
   come(name) {
     ready.add(name)
     waiting.get(name).resolve()
   },
-  lose: (name) => waiting.get(name).reject(new Error('HTTP 404')),
+  lose: (name, gone = false) => waiting.get(name).reject(Object.assign(new Error(gone ? 'HTTP 404' : 'HTTP 503'), gone ? { gone } : {})),
 }
 
 export const packs = {
   names: ['edit', 'rare'],
-  runs: { core: ['edit.copy'], edit: ['text.insert'] },
+  runs: {
+    core: ['edit.copy', 'version'],
+    edit: ['text.insert', 'comment.add', 'typeKeys', 'tools', 'save', 'snapshot', 'blobs', 'startLive', 'exportLive', 'receiveLive', 'acceptLive'],
+  },
   ready: (name) => ready.has(name),
   load(name) {
     state.asked.push(name)
@@ -36,21 +45,77 @@ export const packs = {
 
 export default async function prepare() {}
 
-const PACK = { 'edit.copy': null, 'text.insert': 'edit' }
+const COMMANDS = ['text.insert', 'chart.insert', 'comment.add'].map((id) => ({ id, title: id, menu: ['Edit'], mutates: true, enabled: true }))
+const PACK = new Map([...packs.runs.core.map((name) => [name, null]), ...packs.runs.edit.map((name) => [name, 'edit'])])
 
 export class PackedDocument extends NotesDocument {
   static open(_name, bytes) {
+    const opening = state.opening
+    state.opening = null
+    opening?.()
     return new PackedDocument(new TextDecoder().decode(bytes))
   }
 
-  render() {
-    return new Uint8Array(4)
+  static openWithKdmState(name, bytes) {
+    return PackedDocument.open(name, bytes)
+  }
+
+  /** The document does something of a pack, which must be there. */
+  does(what, text = '') {
+    const pack = PACK.has(what) ? PACK.get(what) : 'rare'
+    if (pack && !ready.has(pack)) state.early.push(what)
+    state.did.push(what)
+    if (!text) return
+    this.title += text
+    this.revision += 1n
+    this.dirty = true
+  }
+
+  commands() {
+    return JSON.stringify(COMMANDS)
   }
 
   execute(command, params) {
-    const pack = command in PACK ? PACK[command] : 'rare'
-    if (pack && !ready.has(pack)) state.early.push(command)
-    if (command === 'text.insert') this.title += JSON.parse(params).text
+    if (command === 'engine.trap') throw new WebAssembly.RuntimeError('unreachable')
+    this.does(command, JSON.parse(params).text)
     return JSON.stringify(this.title)
+  }
+
+  typeKeys(text) {
+    this.does('typeKeys', text)
+    return this.title
+  }
+
+  tools() {
+    this.does('tools')
+    return '[]'
+  }
+
+  save() {
+    this.does('save')
+    return super.save()
+  }
+
+  importChanges() {
+    this.does('importChanges')
+    return 'null'
+  }
+
+  startLive() {
+    this.does('startLive')
+  }
+
+  exportLive() {
+    this.does('exportLive')
+    return new TextEncoder().encode(this.title)
+  }
+
+  receiveLive() {
+    this.does('receiveLive')
+    return 'null'
+  }
+
+  acceptLive() {
+    this.does('acceptLive')
   }
 }

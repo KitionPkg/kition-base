@@ -654,8 +654,8 @@ export function useKitSession<T>(host: HostConnection, manifest: KitModuleManife
       return { dirty: (open ? unsavedIn(open) : false) || latest.current.held === true || latest.current.dataUnkept === true, revision: open?.info.revision ?? 0, title: host.init.document.name }
     })
     peer.handle('document/save', async () => {
-      // Of a commenter's document, the comments a write did not keep are all there is to save.
-      if (readOnly && latest.current.dataUnkept !== true) throw new KitRpcError(-32000, 'the document is read-only', { reason: READ_ONLY_REASON })
+      // Of a commenter's document, the comments a write did not keep, or that wait to be made, are all there is to save.
+      if (readOnly && latest.current.dataUnkept !== true && latest.current.doc?.commentWaits !== true) throw new KitRpcError(-32000, 'the document is read-only', { reason: READ_ONLY_REASON })
       // It writes in any case: the host's Save As asks for a save too, and gives the bytes another place.
       const kept = (await latest.current.save({ always: true })) !== false
       if (readOnly) return { saved: kept, version: null }

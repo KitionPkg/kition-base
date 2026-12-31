@@ -758,26 +758,35 @@ describe('check-manifest with an engine in packs (tools/engine-packs.mjs)', () =
   const extras = Object.keys(example.extras ?? {}).map((name) => `${name}() {}`).join(' ')
   const PACK = 'the rest of the engine'
   const file = `edit-${crypto.createHash('sha256').update(PACK).digest('hex').slice(0, 16)}.wasm`
-  const check = ({ files, load = 'async () => {}' }) => {
+  const check = ({ files, load = 'async () => {}', compiled = false, start = 'undefined' }) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kit-packs-'))
-    const module = `export class ${example.engine.class} { static contractVersion() { return 1 } ${extras} }\nexport const packs = { names: ['edit'], files: ['${file}'], load: ${load} }`
+    const module = `export class ${example.engine.class} { static contractVersion() { return 1 } ${extras} }\nexport const packs = { names: ['edit'], files: ['${file}'], load: ${load} }\nexport default ${start}`
     for (const [name, content] of Object.entries({ [`engine/${manifest.engine.module}.js`]: module, ...files })) {
       fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true })
       fs.writeFileSync(path.join(dir, name), content)
     }
-    fs.writeFileSync(path.join(dir, 'kit.json'), JSON.stringify(manifest))
+    fs.writeFileSync(path.join(dir, 'kit.json'), JSON.stringify({ ...manifest, engine: { ...manifest.engine, runtime: compiled ? undefined : 'ts-worker' } }))
     const result = spawnSync(process.execPath, [path.join(root, 'tools/check-manifest.mjs'), path.join(dir, 'kit.json'), '--module', path.join(dir, 'engine')], { encoding: 'utf8' })
     fs.rmSync(dir, { recursive: true, force: true })
-    return result.stdout
+    return result
   }
 
   it('accepts one with all its packs', () => {
-    expect(check({ files: { [`engine/${file}`]: PACK } })).not.toContain(file)
+    const { status, stdout } = check({ files: { [`engine/${file}`]: PACK } })
+    expect(stdout).not.toContain('FAIL')
+    expect(status).toBe(0)
   })
 
   it('refuses one without a pack, with other bytes in it, or with one of another build', () => {
-    expect(check({ files: {} })).toContain(`FAIL engine/${file}: is not there`)
-    expect(check({ files: { [`engine/${file}`]: 'half of it' } })).toContain(`FAIL engine/${file}: has not the content its name says`)
-    expect(check({ files: { [`engine/${file}`]: PACK }, load: "async () => { throw new Error('a function is missing') }" })).toContain(`FAIL engine/${file}: does not fit`)
+    const refused = (given, why) => {
+      const { status, stdout } = check(given)
+      expect(stdout).toContain(why)
+      expect(status).toBe(1)
+    }
+    refused({ files: {} }, `FAIL engine/${file}: is not there`)
+    refused({ files: { [`engine/${file}`]: 'half of it' } }, `FAIL engine/${file}: has not the content its name says`)
+    refused({ files: { [`engine/${file}`]: PACK }, load: "async () => { throw new Error('a function is missing') }" }, `FAIL engine/${file}: does not fit`)
+    const core = `engine/${manifest.engine.module}_bg.wasm`
+    refused({ files: { [`engine/${file}`]: PACK, [core]: '' }, compiled: true, start: "async () => { throw new Error('two builds') }" }, `FAIL ${core}: does not fit ${manifest.engine.module}.js: two builds`)
   })
 })

@@ -36,7 +36,7 @@ describe('the engine a page compiles for its workers', () => {
   }
   afterEach(() => {
     AskingWorker.given = []
-    delete (globalThis as { kitionEngine?: unknown }).kitionEngine
+    delete (globalThis as { kitionEngines?: unknown }).kitionEngines
     vi.unstubAllGlobals()
   })
 
@@ -53,10 +53,22 @@ describe('the engine a page compiles for its workers', () => {
     const asked = served(() => new Response(WASM))
     const manifest = manifestOf()
     const module = await WebAssembly.compile(WASM)
-    Object.assign(globalThis, { kitionEngine: { href: `${manifest.base}some_kit_bg.wasm`, module: Promise.resolve(module) } })
+    Object.assign(globalThis, { kitionEngines: new Map([[`${manifest.base}some_kit_bg.wasm`, Promise.resolve(module)]]) })
     await open(manifest)
     expect(asked).toEqual([])
     expect(AskingWorker.given).toEqual([module])
+  })
+
+  it('is read again when what the page began failed', async () => {
+    const asked = served(() => new Response(WASM))
+    const manifest = manifestOf()
+    const failed = Promise.reject(new Error('HTTP 503'))
+    Object.assign(globalThis, { kitionEngines: new Map([[`${manifest.base}some_kit_bg.wasm`, failed]]) })
+    await open(manifest)
+    expect(AskingWorker.given).toEqual([null])
+    await open(manifest)
+    expect(asked).toHaveLength(1)
+    expect(AskingWorker.given[1]).toBeInstanceOf(WebAssembly.Module)
   })
 
   it('is left to the worker when the page cannot have it, and read again for the next', async () => {

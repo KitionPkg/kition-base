@@ -2,8 +2,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { afterAll, describe, expect, it } from 'vitest'
-import { assign, digestOf, readModule, withLoader } from './engine-packs.mjs'
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
+import { BUILD_SECTION, assign, digestOf, readList, readModule, withLoader, withSection } from './engine-packs.mjs'
 
 /** WebAssembly by hand: a vector, a name and a section. */
 const vec = (items) => [items.length, ...items.flat()]
@@ -14,7 +14,7 @@ const names = (entries) => section(0, [...text('name'), 1, ...(([body]) => [body
 const INT = [0x60, 0, 1, 0x7f] // () -> i32
 
 /** The first pack of an engine: `answer` calls the function at place 0 of the table, which the pack `edit` holds. */
-const first = wasm(
+const plain = wasm(
   section(1, vec([INT])),
   section(2, vec([[...text('later.edit'), ...text('0'), 0, 0]])),
   section(3, vec([[0]])),
@@ -24,6 +24,7 @@ const first = wasm(
   section(10, vec([[7, 0, 0x41, 0, 0x11, 0, 0, 0x0b]])),
   names([[0, 'taken in'], [1, 'answer::h0123456789abcdef']]),
 )
+const first = withSection(plain, BUILD_SECTION, 'build one')
 /** The pack `edit`: puts its one function, which answers 42, at place 0 of the first pack's table. */
 const second = wasm(
   section(1, vec([INT])),
@@ -33,17 +34,20 @@ const second = wasm(
   section(10, vec([[4, 0, 0x41, 42, 0x0b]])),
 )
 /** What wasm-bindgen makes of an engine, as far as the tool changes it. */
-const generated = `let wasm;
+const generated = `let wasm, wasmModule;
 function __wbg_get_imports() { return {}; }
 export function answer() { return wasm.answer(); }
 function initSync({ module }) {
     const imports = __wbg_get_imports();
-    wasm = new WebAssembly.Instance(new WebAssembly.Module(module), imports).exports;
+    wasmModule = new WebAssembly.Module(module);
+    wasm = new WebAssembly.Instance(wasmModule, imports).exports;
     return wasm;
 }
 async function __wbg_init(input) {
     const imports = __wbg_get_imports();
-    wasm = (await WebAssembly.instantiate(input, imports)).instance.exports;
+    const { instance, module } = await WebAssembly.instantiate(input, imports);
+    wasmModule = module;
+    wasm = instance.exports;
     return wasm;
 }
 export { initSync, __wbg_init as default };`
@@ -55,13 +59,13 @@ async function engine(name, there = true) {
   const home = path.join(dir, name)
   fs.mkdirSync(home)
   if (there) fs.writeFileSync(path.join(home, 'edit.wasm'), second)
-  fs.writeFileSync(path.join(home, 'engine.mjs'), withLoader(generated, { edit: { file: 'edit.wasm' } }, 'table', { core: ['look'], edit: ['type'] }))
+  fs.writeFileSync(path.join(home, 'engine.mjs'), withLoader(generated, { edit: { file: 'edit.wasm' } }, 'table', { core: ['look'], edit: ['type'] }, 'build one'))
   return { home, module: await import(pathToFileURL(path.join(home, 'engine.mjs')).href) }
 }
 
 describe('readModule', () => {
   it('reads the functions, their names and the tables, and leaves the names out', () => {
-    const module = readModule(first)
+    const module = readModule(plain)
     expect(module.importedFunctions).toBe(1)
     expect(module.sizes).toEqual([7])
     expect([...module.names]).toEqual([[0, 'taken in'], [1, 'answer::h0123456789abcdef']])
@@ -69,6 +73,36 @@ describe('readModule', () => {
     expect(module.tables).toEqual([1])
     expect(readModule(module.nameless).names.size).toBe(0)
     expect(WebAssembly.validate(module.nameless)).toBe(true)
+  })
+
+  it('refuses one that is cut off or damaged, and does not read on', () => {
+    // Cut between two sections, it is a shorter module.
+    const ends = new Set([8])
+    for (let at = 8; at < plain.length; at += 2 + plain[at + 1]) ends.add(at + 2 + plain[at + 1])
+    expect(ends.has(plain.length)).toBe(true)
+    for (let length = 9; length < plain.length; length++) if (!ends.has(length)) expect(() => readModule(plain.subarray(0, length)), `${length} bytes`).toThrow('cut off')
+    // A number without an end inside the names, which a browser does not look at.
+    const endless = wasm(section(0, [...text('name'), 1, 0x80]))
+    expect(WebAssembly.validate(endless)).toBe(true)
+    expect(() => readModule(endless)).toThrow('cut off')
+    expect(() => readModule(wasm(section(0, [...text('name'), 1, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80])))).toThrow('five bytes')
+  })
+})
+
+describe('readList', () => {
+  const list = { runs: { core: ['look'], edit: ['type'] }, whole: { core: ['kit::'] }, functions: { core: ['0123456789 abcdef0123'], edit: ['0000000000'] } }
+  const read = (value) => {
+    const file = path.join(dir, 'list.json')
+    fs.writeFileSync(file, JSON.stringify(value))
+    return readList(file)
+  }
+
+  it('reads the names and the digests, and refuses a list with anything else in it', () => {
+    expect(read(list).functions).toEqual({ core: new Set(['0123456789', 'abcdef0123']), edit: new Set(['0000000000']) })
+    expect(() => read({ ...list, functions: { ...list.functions, core: ['0123456789 abcdef012'] } })).toThrow('"abcdef012" in functions.core is no digest')
+    expect(() => read({ ...list, functions: { core: [] } })).toThrow('functions.edit')
+    expect(() => read({ ...list, runs: { core: ['look'] } })).toThrow('runs.edit')
+    expect(() => read({ ...list, whole: { core: 'kit::' } })).toThrow('whole.core')
   })
 })
 
@@ -125,7 +159,129 @@ describe('the packs of an engine', () => {
     expect(module.answer()).toBe(42)
   })
 
+  it('refuses a first pack of another build, before a document is opened', async () => {
+    const { module } = await engine('mixed')
+    await expect(module.default(withSection(plain, BUILD_SECTION, 'build two'))).rejects.toThrow('two builds (build two, build one)')
+    const other = await engine('mixed-sync')
+    expect(() => other.module.initSync({ module: plain })).toThrow('two builds (none, build one)')
+  })
+
   it('refuses a module that wasm-bindgen writes differently', () => {
-    expect(() => withLoader('export {}', {}, 'table', {})).toThrow('wasm-bindgen')
+    expect(() => withLoader('export {}', {}, 'table', {}, 'build one')).toThrow('wasm-bindgen')
+  })
+})
+
+describe('the packs of an engine in a worker', () => {
+  /** What the worker has of a browser: files read while it waits, and in the background, as the test lets them come. */
+  function worker(home) {
+    const asked = []
+    const background = []
+    vi.stubGlobal('XMLHttpRequest', class {
+      open(_, url) {
+        this.url = url
+      }
+      send() {
+        asked.push('now')
+        this.status = 200
+        this.response = fs.readFileSync(new URL(this.url))
+      }
+    })
+    vi.stubGlobal('fetch', (url, { signal, cache }) => {
+      asked.push(cache)
+      return new Promise((resolve, reject) => {
+        signal.addEventListener('abort', () => reject(new Error('aborted')))
+        background.push({ signal, come: (status = 200, bytes = fs.readFileSync(new URL(url))) => resolve(new Response(status === 200 ? bytes : null, { status })), lose: reject })
+      })
+    })
+    const made = []
+    const { Instance } = WebAssembly
+    vi.spyOn(WebAssembly, 'Instance', 'get').mockReturnValue(class extends Instance {
+      constructor(...args) {
+        super(...args)
+        made.push(this)
+      }
+    })
+    return { asked, background, made, home }
+  }
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
+
+  it('puts a pack in once, when it is read at once while it comes in the background, and lets go who waits', async () => {
+    const { home, module } = await engine('raced')
+    module.initSync({ module: first })
+    const { asked, background, made } = worker(home)
+    const waits = [module.packs.load('edit'), module.packs.load('edit')]
+    expect(module.answer()).toBe(42)
+    await Promise.all(waits)
+    expect(background).toHaveLength(1)
+    expect(background[0].signal.aborted, 'the other read ends').toBe(true)
+    background[0].come()
+    await settle()
+    expect(made).toHaveLength(1)
+    expect(asked).toEqual(['default', 'now'])
+  })
+
+  it('does not put it in again when it was compiled in the background already', async () => {
+    const { home, module } = await engine('compiled')
+    module.initSync({ module: first })
+    const { background, made } = worker(home)
+    const compile = WebAssembly.compile
+    let compiled
+    vi.spyOn(WebAssembly, 'compile').mockImplementation(async (bytes) => {
+      const done = await compile(bytes)
+      await new Promise((resolve) => (compiled = resolve))
+      return done
+    })
+    const waits = module.packs.load('edit')
+    background[0].come()
+    await vi.waitFor(() => expect(compiled).toBeDefined())
+    expect(module.answer()).toBe(42)
+    compiled()
+    await waits
+    await settle()
+    expect(made).toHaveLength(1)
+    expect(module.answer()).toBe(42)
+  })
+
+  it('says which failure is for good, and reads past the cache the next time', async () => {
+    const { home, module } = await engine('failing')
+    module.initSync({ module: first })
+    const { asked, background } = worker(home)
+    const failure = async (how) => {
+      const reading = module.packs.load('edit').catch((error) => error)
+      how(background.at(-1))
+      return (await reading).gone === true
+    }
+    expect(await failure((read) => read.lose(new TypeError('no connection')))).toBe(false)
+    expect(await failure((read) => read.come(503))).toBe(false)
+    expect(await failure((read) => read.come(404))).toBe(true)
+    // A server that answers every address with its page.
+    expect(await failure((read) => read.come(200, '<!doctype html>'))).toBe(true)
+    const ending = new AbortController()
+    const ended = module.packs.load('edit', ending.signal)
+    ending.abort()
+    await expect(ended).rejects.toThrow('aborted')
+    const last = module.packs.load('edit')
+    background.at(-1).come()
+    await last
+    expect(asked).toEqual(['default', 'reload', 'reload', 'reload', 'reload', 'reload'])
+    expect(module.answer()).toBe(42)
+  })
+
+  it('names the pack of a call that ended because it could not be read', async () => {
+    const { home, module } = await engine('ended', false)
+    module.initSync({ module: first })
+    worker(home)
+    let ended
+    try {
+      module.answer()
+    } catch (error) {
+      ended = error
+    }
+    expect(ended).toBeInstanceOf(WebAssembly.RuntimeError)
+    expect(ended.pack).toBe('edit')
   })
 })

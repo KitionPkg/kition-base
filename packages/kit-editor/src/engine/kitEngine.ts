@@ -268,6 +268,9 @@ export class KitEngine {
    * `onResources` tells when it changes.
    */
   held: { readonly waiting: number; readonly refused: number } = { waiting: 0, refused: 0 }
+  /** A commenter's comment is not made yet: it waits for its part of the engine or for files. `onUnsaved` tells when it changes. */
+  commentWaits = false
+  private readOnly = false
   /**
    * Why the stored document data given to `open` did not come in (its snapshot does not open in
    * this engine, or its comments part could not be reconciled), or `null`: the stored data may be
@@ -300,6 +303,7 @@ export class KitEngine {
     const worker = new Worker(new URL('./kitEngine.worker.ts', import.meta.url), { type: 'module' })
     const engine = new KitEngine(worker, CLOSED_INFO)
     engine.fonts = fonts
+    engine.readOnly = readOnly
     worker.onmessage = (event: MessageEvent<KitEngineResponse | KitEngineEvent>) => engine.settle(event.data)
     worker.onerror = (event) => engine.stop(event.message || 'the worker failed')
     try {
@@ -326,6 +330,7 @@ export class KitEngine {
     const worker = new Worker(new URL('./kitEngine.worker.ts', import.meta.url), { type: 'module' })
     const engine = new KitEngine(worker, CLOSED_INFO)
     engine.fonts = fonts
+    engine.readOnly = readOnly
     worker.onmessage = (event: MessageEvent<KitEngineResponse | KitEngineEvent>) => engine.settle(event.data)
     worker.onerror = (event) => engine.stop(event.message || 'the worker failed')
     try {
@@ -373,6 +378,7 @@ export class KitEngine {
     }
     if ('unsaved' in response) {
       this.info = { ...this.info, dirty: response.unsaved }
+      this.commentWaits = this.readOnly && response.unsaved
       for (const listener of [...this.unsavedListeners]) listener()
       return
     }

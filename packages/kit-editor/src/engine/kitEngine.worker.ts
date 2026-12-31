@@ -16,8 +16,8 @@ import { KitModelError, batchWrites, modelSupport } from './kitModel'
 import { READ_ONLY_RULES, ReadOnlyError, commentCommands, commentObjectsOf, commenterHistory, editsDocument } from './readOnly'
 import { KitCommandFailure, KitEngineRefusal, KitParamsError, KitPlanStepError, RESOURCES_REASON, REVISION_REASON, UNSUPPORTED_REASON, KitPasswordError, commandFailure, encryptedRefusal, paramsRefusal, passwordRefusal } from './refusal'
 import type { ChangeAudit, Origin } from '@kition/kdm'
-import { watched } from './engineStopped'
-import { packGate, type PackGate } from './enginePacks'
+import { lostPack, watched } from './engineStopped'
+import { packGate, runsAtOnce, type PackGate } from './enginePacks'
 
 declare const self: DedicatedWorkerGlobalScope
 
@@ -860,10 +860,11 @@ let infoSent: KitEngineInfo | null = null
 let fileMovedOn = false
 
 /**
- * Whether something is left to save: a change that still waits for its fonts or files (`turns`) too, which
- * no save holds yet. A viewer has nothing: room imports make the engine unsaved, but not the viewer's edits.
+ * Whether something is left to save: a change that still waits for its fonts, files or part of the engine
+ * (`turns`) too, which no save holds yet. A viewer has nothing: room imports make the engine unsaved, but
+ * not the viewer's edits; a commenter only the comment that waits, as one made is kept by itself.
  */
-const unsaved = (open: KitModuleDocument) => !readOnly && (open.dirty || fileMovedOn || changeWaits(open))
+const unsaved = (open: KitModuleDocument) => (!readOnly && (open.dirty || fileMovedOn)) || changeWaits(open)
 
 /** What `info` depends on that can change: the size, revision, saved state, KDM state, history, and schema versions. */
 function infoKey(open: KitModuleDocument) {
@@ -1391,7 +1392,8 @@ function openWithStored(sdk: Awaited<ReturnType<typeof loadKitModule>>, manifest
     open.free()
     return openKitModuleDocument(sdk, manifest, name, bytes)
   } catch (error) {
-    if (passwordRefusal(error)) throw error
+    // A part of the engine did not come: that says nothing of what is stored.
+    if (passwordRefusal(error) || lostPack(error) !== null) throw error
     console.warn('[kit] the stored KDM state does not open; the file opens without it', error)
     unread(`the stored KDM state does not open: ${error instanceof Error ? error.message : String(error)}`)
     return openKitModuleDocument(sdk, manifest, name, bytes)
@@ -1826,6 +1828,8 @@ function trapped(error: unknown) {
   if (stopped) return
   stopped = true
   post({ stopped: error instanceof Error ? error.message : String(error) })
+  // What still runs, or comes later (a font), finds no document.
+  doc = null
 }
 
 self.onmessage = (event: MessageEvent<{ id: number; request: KitEngineRequest } | KitFontsAnswer | KitCompiledEngine>) => {
@@ -1858,81 +1862,163 @@ function takesTurns(request: KitEngineRequest): boolean {
   }
 }
 
-/**
- * The changes that wait for fonts or files, and the requests that wait behind them (`go`, how each
- * goes on), by their number: a later one does not run before an earlier one, or the text typed after
- * a file was placed would stand before it. Only a person's work goes on while an agent's waits.
- */
-const turns = new Map<number, { open: KitModuleDocument | null; another: boolean; go: (() => void) | null }>()
+/** What only answers or writes out what there is: what comes after it does not wait for it. */
+const READS: ReadonlySet<KitEngineRequest['method']> = new Set<KitEngineRequest['method']>([
+  'agentInspect',
+  'agentCommands',
+  'check',
+  'invalidValues',
+  'inspectAt',
+  'takeOutput',
+  'premiseRead',
+  'save',
+  'saveWithKdmState',
+  'touchedObjects',
+  'kdmStateSnapshot',
+  'kdmStateVersion',
+  'kdmStateDocId',
+  'kdmStateExport',
+  'kdmStateCompare',
+  'modelVersion',
+  'modelChanges',
+  'modelDescribe',
+])
+
+/** What a person writes with in the engine's own tools; the others say or show something. */
+const WRITING_TOOLS: ReadonlySet<KitToolMethod> = new Set<KitToolMethod>(['toolText', 'toolKey', 'toolPreedit'])
+
+/** Whether the request may change what is kept of the document, which is unsaved then as long as that waits. */
+function mayChange(request: KitEngineRequest): boolean {
+  if (!doc) return false
+  switch (request.method) {
+    case 'execute':
+      // Of a read-only document only a commenter's own comments change.
+      if (readOnly && !comments.has(request.command) && !commenterHistory(request.command, comments)) return false
+      return commandEdits(doc, request.command, request.params)
+    case 'invoke':
+      return !readOnly && packs?.looks(request.name) !== true
+    case 'tool':
+      // The pointer changes something once it is pressed: not while it only passes over the document.
+      return !readOnly && (WRITING_TOOLS.has(request.name) || (request.name === 'pointer' && !String(request.args[0]).includes('"action":"move"')))
+    case 'takeBack':
+    case 'kdmStateMerge':
+    case 'kdmStateRestore':
+      return !readOnly
+    case 'modelBatch':
+      return !readOnly && batchWrites(request.request)
+    default:
+      return false
+  }
+}
+
+type Turn = {
+  open: KitModuleDocument | null
+  /** An agent, a script or the host asked: a person's work goes on while theirs waits. */
+  another: boolean
+  /** It acts on the document in its turn (`takesTurns`). What does not waits behind nothing but a part of the engine. */
+  takes: boolean
+  /** What comes later waits behind it. */
+  holds: boolean
+  /**
+   * It waits for a part of the engine, or behind something that does: everything later then waits behind
+   * it, in the order it was asked, what is typed and saved too. A person sees such a wait at the start of
+   * their work only, and nothing they did may be missing from what is saved or stand in another order.
+   */
+  part: boolean
+  /** `mayChange`: the document is unsaved as long as it waits. */
+  change: boolean
+  /** How it goes on once nothing it waits behind is left; null for one that waits by itself, or goes on now. */
+  go: (() => void) | null
+}
+
+/** What waits, by its number: a later one does not run before an earlier one, or the text typed after a file was placed would stand before it. */
+const turns = new Map<number, Turn>()
+
+/** Whether what comes after the request rests on it: its text stands where this one put the caret. */
+const holdsUp = (request: KitEngineRequest) => !READS.has(request.method) && !changesNothing(request)
+
+/** Has the request wait: by itself, or behind others until it can `go` on. */
+function takeTurn(id: number, request: KitEngineRequest, part: boolean, go: Turn['go']) {
+  turns.set(id, { open: doc, another: byAnother(request), takes: takesTurns(request), holds: holdsUp(request), part, change: mayChange(request), go })
+  tellWaiting()
+}
 
 /** Whether a change of `open` waits. */
-const changeWaits = (open: KitModuleDocument) => [...turns.values()].some((turn) => turn.open === open)
+const changeWaits = (open: KitModuleDocument) => [...turns.values()].some((turn) => turn.open === open && turn.change)
 
 /** Whether the page knows of a change that waits. */
 let toldWaiting = false
 /** Tells the page when the first change waits, and when the last one was made or refused: the document is unsaved from then on, or may be saved again. */
 function tellWaiting() {
+  // The engine is asked nothing any more; the page knows why.
+  if (stopped) return
   const waiting = doc !== null && changeWaits(doc)
   if (waiting === toldWaiting) return
   toldWaiting = waiting
   if (doc) post({ unsaved: unsaved(doc) })
 }
 
-/** Whether a change of the open document that came before this request still waits. */
-function isBehind(id: number, another: boolean): boolean {
-  return [...turns].some(([earlier, turn]) => earlier < id && turn.open === doc && (another || !turn.another))
+/** What came before this request, of the open document, and holds it up. */
+function before(id: number, { another, takes }: Pick<Turn, 'another' | 'takes'>): Turn[] {
+  return [...turns].filter(([earlier, turn]) => earlier < id && turn.open === doc && turn.holds && (another || !turn.another) && (takes || turn.part)).map(([, turn]) => turn)
 }
 
-/** The request no longer holds up what came after it: that goes on, in its order. */
+/** The request no longer holds up what came after it. */
 function turnOver(id: number) {
   if (!turns.delete(id)) return
   tellWaiting()
+  goOn()
+}
+
+/** Has what nothing holds up any more go on, in its order. */
+function goOn() {
   for (const [later, turn] of [...turns].sort(([one], [other]) => one - other)) {
-    if (!turn.go || isBehind(later, turn.another)) continue
+    if (!turn.go || before(later, turn).length) continue
     const { go } = turn
     turn.go = null
     go()
   }
 }
 
-/** Has the request wait by itself for fonts or files; the changes behind it wait too when it is one. */
+/** Has the request wait by itself for fonts or files; the changes behind it wait too when it is one, and nothing else. */
 function waits(id: number, request: KitEngineRequest) {
   if (!takesTurns(request) || changesNothing(request)) return turnOver(id)
-  turns.set(id, { open: doc, another: byAnother(request), go: null })
-  tellWaiting()
+  takeTurn(id, request, false, null)
+  goOn()
 }
 
 /**
  * Answers one request of the page, and what follows it, before the worker takes its next one. One that
  * waited acts on the document it was asked of (`asked`), or not at all: another may be open by its turn.
+ * `whole`: what it needs of the engine is there.
  */
 async function answer(id: number, request: KitEngineRequest, tries = 0, waited = false, asked?: KitModuleDocument | null, whole = false) {
   // The page answered what waits itself when it heard that the engine stopped.
   if (stopped) return
   if (asked !== undefined && doc !== asked) return refuse(id, new Error('the document was closed'))
   const open = doc
-  const again = (withFonts: boolean) => () => {
-    queue = queue.then(() => answer(id, request, tries, withFonts, open, true))
+  const again = (withFonts: boolean, withParts: boolean) => () => {
+    queue = queue.then(() => answer(id, request, tries, withFonts, open, withParts))
   }
-  if (takesTurns(request) && isBehind(id, byAnother(request))) {
-    return void turns.set(id, { open, another: byAnother(request), go: again(waited) })
-  }
-  // Its part of the engine is on its way (`whole`: it waited for that already).
-  const part = whole ? null : packs?.wait(request, readOnly)
+  const earlier = runsAtOnce(request) ? [] : before(id, { another: byAnother(request), takes: takesTurns(request) })
+  if (earlier.length) return takeTurn(id, request, earlier.some((turn) => turn.part), again(waited, whole))
+  // Its part of the engine is on its way. What a person did in the document would be lost if it were refused.
+  const part = whole ? null : packs?.wait(request, readOnly, !readOnly && !byAnother(request) && holdsUp(request))
   if (part) {
-    waits(id, request)
+    takeTurn(id, request, true, null)
     post({ held: ++held })
-    return void part.then(() => {
-      post({ held: --held })
-      again(waited)()
-    })
+    const over = () => post({ held: --held })
+    return void part.then(
+      () => (over(), again(waited, true)()),
+      (error) => (over(), refuse(id, error)),
+    )
   }
   const fonts = waited || tries > 0 ? null : waitsForFonts(request)
   // It waits by itself: an agent that reads the document must not hold up who goes on typing.
   if (fonts) {
     waits(id, request)
     // Also when they do not come: what waits behind it goes on.
-    return void fonts.then(again(true), again(true))
+    return void fonts.then(again(true, true), again(true, true))
   }
   try {
     // The fonts the host lends for what the request's commands draw or write (E9b).
@@ -1944,8 +2030,11 @@ async function answer(id: number, request: KitEngineRequest, tries = 0, waited =
     self.postMessage({ id, ok: true, value } satisfies KitEngineResponse, transfer)
     turnOver(id)
   } catch (thrown) {
+    // An engine that lost a part while it opened the document stands in the middle of that.
+    if (lostPack(thrown) !== null) trapped(thrown)
     refuse(id, thrown)
   }
+  if (stopped) return
   // The fonts the host lends for what the document now uses, before the next request (E9b).
   await afterRequest(request)
 }
@@ -1953,7 +2042,7 @@ async function answer(id: number, request: KitEngineRequest, tries = 0, waited =
 /** Whether a request may not be made yet for a file on its way; after so many times it is, with what there is. */
 const lacksItsFiles = (request: KitEngineRequest, tries: number) => tries < FONT_ROUNDS && needsItsFiles(request) && wantedResources().length > 0
 
-/** How many requests wait for files of the package now. */
+/** How many requests wait for files of the package, or for a part of the engine, now. */
 let held = 0
 
 /** Answers a request once its files are there; what draws, reads or saves the document goes on meanwhile. */

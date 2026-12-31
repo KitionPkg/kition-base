@@ -505,7 +505,10 @@ if (moduleDir && manifest.engine) {
     const base = pathToFileURL(moduleDir + path.sep).href
     if (typeof sdk.default === 'function') await sdk.default({ base, read: async (name) => new Uint8Array(fs.readFileSync(path.join(moduleDir, name))) })
   } else {
-    await sdk.default({ module_or_path: fs.readFileSync(path.join(moduleDir, `${manifest.engine.module}_bg.wasm`)) })
+    const started = sdk.default({ module_or_path: fs.readFileSync(path.join(moduleDir, `${manifest.engine.module}_bg.wasm`)) })
+    // One in packs refuses a first pack of another build.
+    if (sdk.packs) await started.catch((error) => fail(`engine/${manifest.engine.module}_bg.wasm`, `does not fit ${manifest.engine.module}.js: ${error.message}`))
+    else await started
   }
   // An engine in packs (tools/engine-packs.mjs) comes with all of them, as they were cut from this one.
   for (const [index, name] of (sdk.packs?.names ?? []).entries()) {

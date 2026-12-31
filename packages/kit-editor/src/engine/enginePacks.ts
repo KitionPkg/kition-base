@@ -1,4 +1,5 @@
 import type { KitEngineRequest } from './kitEngine'
+import { KitEngineRefusal, RESOURCES_REASON } from './refusal'
 
 /**
  * An engine in packs (Kition Base `tools/engine-packs.mjs`): its module starts with the pack that opens
@@ -14,119 +15,189 @@ export type EnginePacks = {
    */
   readonly runs: Readonly<Record<string, readonly string[]>>
   ready(name: string): boolean
-  /** Reads one pack while the engine goes on; rejects when it cannot be had, and tries again when asked again. */
-  load(name: string): Promise<void>
+  /**
+   * Reads one pack while the engine goes on, until `signal` ends it; tries again when asked again. The
+   * error it rejects with is `gone` where the server has nothing in its place, or something else.
+   */
+  load(name: string, signal?: AbortSignal): Promise<void>
 }
+
+type Method = KitEngineRequest['method']
 
 /** What is asked at once, whatever is there: it opens, draws or only describes the document. */
-const AT_ONCE: ReadonlySet<KitEngineRequest['method']> = new Set(['open', 'create', 'render', 'renderArea', 'info', 'commands', 'summary', 'lendHandle', 'modelReply'])
+const AT_ONCE: ReadonlySet<Method> = new Set<Method>(['open', 'create', 'render', 'renderArea', 'info', 'commands', 'summary', 'lendHandle', 'modelReply'])
 
-/** The engine's member behind a request, where the request is not named after it. */
-const MEMBER: { readonly [method in KitEngineRequest['method']]?: string } = {
-  save: 'save',
-  saveWithKdmState: 'snapshot',
-  markSaved: 'markSaved',
-  saveDropped: 'saveDropped',
-  disabledCommands: 'disabledCommands',
-  kdmStateSnapshot: 'snapshot',
-  kdmStateVersion: 'version',
-  kdmStateDocId: 'version',
-  liveStart: 'startLive',
-  liveExport: 'exportLive',
-  liveReceive: 'receiveLive',
+/** Whether a request waits for no part of the engine, and for nothing that does. */
+export const runsAtOnce = (request: KitEngineRequest) => AT_ONCE.has(request.method)
+
+/** The engine's members behind a request that is not named after one. */
+const MEMBERS: { readonly [method in Method]?: readonly string[] } = {
+  takeBack: ['takeBackStep'],
+  agentInspect: ['agentInspect'],
+  agentCommands: ['agentCommands'],
+  disabledCommands: ['disabledCommands'],
+  check: ['check', 'invalidValues'],
+  invalidValues: ['invalidValues'],
+  takeOutput: ['takeOutput'],
+  save: ['save'],
+  saveWithKdmState: ['save', 'snapshot', 'blobs', 'version'],
+  markSaved: ['markSaved'],
+  saveDropped: ['saveDropped'],
+  kdmStateSnapshot: ['snapshot', 'blobs', 'version'],
+  kdmStateVersion: ['version'],
+  kdmStateDocId: ['version'],
+  kdmStateExport: ['exportChanges', 'blobsSince'],
+  kdmStateImport: ['importChanges'],
+  kdmStateMerge: ['mergeChanges'],
+  kdmStateCompare: ['compareChanges'],
+  kdmStateRestore: ['restoreState'],
+  touchedObjects: ['touchedObjects'],
+  liveStart: ['startLive', 'version'],
+  liveExport: ['exportLiveBatch', 'exportLive', 'blobsSince'],
+  liveReceive: ['receiveLive', 'editorState', 'restoreEditorState'],
+  liveAccept: ['acceptLive'],
+  modelVersion: ['version'],
+  modelChanges: ['changesSince', 'version'],
+  modelDescribe: ['modelDescribe'],
+  modelBatch: ['modelBatch'],
+  premiseRead: ['premiseRead'],
 }
 
-/** The name `runs` knows a request by; null for one it cannot know. */
-function nameOf(request: KitEngineRequest): string | null {
+/** The names `runs` knows a request by; none for one it cannot know. */
+function namesOf(request: KitEngineRequest): readonly string[] {
   // An agent's step runs in a state of its own, which the everyday work has none of.
-  if (request.method === 'execute') return request.agent === undefined ? request.command : null
-  if (request.method === 'invoke' || request.method === 'tool') return request.name
-  return MEMBER[request.method] ?? null
+  if (request.method === 'execute') return request.agent === undefined ? [request.command] : []
+  if (request.method === 'invoke' || request.method === 'tool') return [request.name]
+  return MEMBERS[request.method] ?? []
 }
 
 /** How long a pack that could not be read waits until it is read again (milliseconds): twice as long each time, to half a minute. */
 const RETRY_MS = 1000
 const RETRY_MAX_MS = 30_000
+/** After so many tries a request that may be refused is. */
+const TRIES = 5
+/** How long one read may take (milliseconds), twice as long after each that took longer: a connection that stands still ends by itself only after minutes, or never. */
+const READ_MS = 60_000
+const READ_MAX_MS = 480_000
+
+/** Who waits for a pack, and whether it is refused once that failed often enough: `gone`, that the server has it no more. */
+type Waiter = { givesUp: (gone: boolean) => boolean; came: () => void; refused: (error: Error) => void }
+/** A pack being read: how often that failed since it was last asked for, who waits for it, and how the pause after a failure ends. */
+type Reading = { failed: number; waiters: Set<Waiter>; now: (() => void) | null }
 
 /**
- * Has requests wait for the pack they need, in the order they were asked, while the document is drawn
- * and scrolled. A pack that cannot be had is read again for as long as it takes, so what a person typed
- * is not lost: it is done once the pack is there.
+ * Says what a request needs of the engine that is not there yet, and reads it. The pack of everyday editing
+ * is read again for as long as it takes, so what a person typed is not lost: it is done once the pack is
+ * there. What can be asked again, or needs a later pack, is refused after a while instead, and what came
+ * after it goes on; so is everything when the server has no such pack any more.
  */
 export class PackGate {
   private readonly runs: ReadonlyMap<string, ReadonlySet<string>>
-  private readonly reading = new Map<string, Promise<void>>()
-  /** Ends the wait of the packs that could not be read. */
-  private readonly again = new Set<() => void>()
-  /** The request that waits last: whatever is asked now comes after it. */
-  private last: Promise<void> | null = null
+  private readonly reading = new Map<string, Reading>()
+  /** They are read in the background. */
+  private all = false
 
   constructor(private readonly packs: EnginePacks) {
     this.runs = new Map(Object.entries(packs.runs).map(([pack, names]) => [pack, new Set(names)]))
   }
 
   /**
-   * What `request` waits for; null when it can run now. Who only looks at the document (`readOnly`) reads
-   * no more than what is done needs: the first pack answers what it was seen to answer.
+   * The wait of `request` for what it needs; null when it can run now. Who only looks at the document
+   * (`readOnly`) reads no more than what is done needs: the first pack answers what it was seen to
+   * answer. `keep`: it would be lost when it is refused, or what comes after it done in another place.
    */
-  wait(request: KitEngineRequest, readOnly: boolean): Promise<void> | null {
-    if (AT_ONCE.has(request.method)) return null
-    const packs = this.needed(request, readOnly)
-    if (!this.last && packs.every((name) => this.packs.ready(name))) return null
-    const turn: Promise<void> = Promise.all([this.last, this.read(packs)]).then(() => {
-      if (this.last === turn) this.last = null
-    })
-    this.last = turn
-    return turn
+  wait(request: KitEngineRequest, readOnly: boolean, keep: boolean): Promise<void> | null {
+    const packs = runsAtOnce(request) ? [] : this.needed(request, readOnly).filter((name) => !this.packs.ready(name))
+    return packs.length ? this.read(packs, keep) : null
+  }
+
+  /** Whether who only looks at a document asks the engine for this. */
+  looks(name: string): boolean {
+    return this.runs.get('core')?.has(name) === true
   }
 
   /** Reads every pack in the background, one after the other. */
   readAll() {
-    void this.read(this.packs.names)
+    if (this.all || this.packs.names.every((name) => this.packs.ready(name))) return
+    this.all = true
+    void (async () => {
+      for (const name of this.packs.names) await new Promise<void>((came) => this.bring(name, { givesUp: () => false, came, refused: () => came() }))
+      this.all = false
+    })()
   }
 
   /** Reads what could not be had again now: the connection is back. */
   retry() {
-    for (const again of [...this.again]) again()
+    for (const { now } of this.reading.values()) now?.()
   }
 
   private needed(request: KitEngineRequest, readOnly: boolean): readonly string[] {
-    const name = nameOf(request)
     const { names } = this.packs
-    if (name === null) return names
-    if (readOnly && this.runs.get('core')?.has(name)) return []
-    const last = names.findIndex((pack, index) => this.runs.get(pack)?.has(name) || (index === 0 && this.runs.get('core')?.has(name)))
-    return last < 0 ? names : names.slice(0, last + 1)
+    const order = ['core', ...names]
+    const places = namesOf(request).map((name) => order.findIndex((pack) => this.runs.get(pack)?.has(name))).filter((place) => place >= 0)
+    if (!places.length) return names
+    // For who edits, the first pack's own work needs the next one too: a document that changes is laid out and followed in other ways.
+    return names.slice(0, Math.max(...places, readOnly ? 0 : 1))
   }
 
-  private async read(names: readonly string[]) {
-    for (const name of names) if (!this.packs.ready(name)) await this.bring(name)
+  private async read(names: readonly string[], keep: boolean) {
+    for (const name of names) await new Promise<void>((came, refused) => this.bring(name, { givesUp: (gone) => gone || !keep || name !== this.packs.names[0], came, refused }))
   }
 
-  private bring(name: string): Promise<void> {
+  private bring(name: string, waiter: Waiter) {
+    if (this.packs.ready(name)) return waiter.came()
     let reading = this.reading.get(name)
-    if (!reading) {
-      reading = this.keepReading(name).finally(() => this.reading.delete(name))
-      this.reading.set(name, reading)
+    if (reading) {
+      reading.waiters.add(waiter)
+      return reading.now?.()
     }
-    return reading
+    reading = { failed: 0, waiters: new Set([waiter]), now: null }
+    this.reading.set(name, reading)
+    void this.keepReading(name, reading)
   }
 
-  private async keepReading(name: string) {
-    for (let failed = 0; ; failed++) {
+  private async keepReading(name: string, reading: Reading) {
+    let slow = 0
+    while (reading.waiters.size) {
+      const deadline = new AbortController()
+      const timer = setTimeout(() => {
+        slow++
+        deadline.abort()
+      }, Math.min(READ_MS * 2 ** slow, READ_MAX_MS))
       try {
-        return await this.packs.load(name)
-      } catch {
-        await new Promise<void>((resolve) => {
-          const go = () => {
-            clearTimeout(timer)
-            this.again.delete(go)
-            resolve()
-          }
-          const timer = setTimeout(go, Math.min(RETRY_MS * 2 ** failed, RETRY_MAX_MS))
-          this.again.add(go)
-        })
+        await this.packs.load(name, deadline.signal)
+        this.reading.delete(name)
+        for (const { came } of reading.waiters) came()
+        return
+      } catch (error) {
+        reading.failed++
+        this.refuse(name, reading, error)
+      } finally {
+        clearTimeout(timer)
       }
+      if (!reading.waiters.size) break
+      await new Promise<void>((resolve) => {
+        const go = () => {
+          clearTimeout(pause)
+          reading.now = null
+          resolve()
+        }
+        const pause = setTimeout(go, Math.min(RETRY_MS * 2 ** (reading.failed - 1), RETRY_MAX_MS))
+        reading.now = go
+      })
+    }
+    this.reading.delete(name)
+  }
+
+  /** Refuses who has waited long enough for a pack that could not be read again. */
+  private refuse(name: string, reading: Reading, error: unknown) {
+    if (reading.failed < TRIES) return
+    const gone = (error as { gone?: boolean } | null)?.gone === true
+    const why = `it needs the engine's part ${name}, which could not be downloaded (${error instanceof Error ? error.message : String(error)})`
+    for (const waiter of [...reading.waiters]) {
+      if (!waiter.givesUp(gone)) continue
+      reading.waiters.delete(waiter)
+      waiter.refused(new KitEngineRefusal(RESOURCES_REASON, `the document was not changed: ${why}; ${gone ? 'load the page again' : 'try again once there is a connection'}`))
     }
   }
 }

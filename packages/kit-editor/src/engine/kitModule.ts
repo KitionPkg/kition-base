@@ -365,8 +365,12 @@ async function kitModuleLock(manifest: KitModuleManifest): Promise<ReadonlyMap<s
   return lock
 }
 
-/** The engines a page compiled for its workers, by their addresses. */
-const compiled = new Map<string, Promise<WebAssembly.Module | null>>()
+/**
+ * The engines a page compiles for its workers, by their addresses: `early.js` (Kition Base
+ * `tools/engine-packs.mjs`) and this file share them, whichever of the two runs first. One that
+ * could not be had is not kept.
+ */
+const compiled = (): Map<string, Promise<WebAssembly.Module>> => ((globalThis as { kitionEngines?: Map<string, Promise<WebAssembly.Module>> }).kitionEngines ??= new Map())
 
 /** Whether the page compiles this kit's engine for its workers (`compileKitEngine`). */
 export const compilesInPage = (manifest: KitModuleManifest) => manifest.runtime !== 'ts-worker' && typeof document === 'object' && typeof WebAssembly.compileStreaming === 'function'
@@ -379,21 +383,18 @@ async function compileFrom(href: string) {
 
 /**
  * The kit's engine, read and compiled by the page once for all its workers: what the package's
- * `early.js` (Kition Base `tools/engine-packs.mjs`) began while the page's scripts were on their way,
- * or else read now. Null where that does not work; a worker then reads the engine itself.
+ * `early.js` began while the page's scripts were on their way, or else read now. Null where that
+ * does not work; a worker then reads the engine itself, and the next document has it read again.
  */
 export function compileKitEngine(manifest: KitModuleManifest): Promise<WebAssembly.Module | null> {
   const { href } = sdkURL(manifest, `${manifest.module}_bg.wasm`)
-  let module = compiled.get(href)
-  if (!module) {
-    const early = (globalThis as { kitionEngine?: { href: string; module: Promise<WebAssembly.Module> } }).kitionEngine
-    module = (early?.href === href ? early.module : compileFrom(href)).catch(() => {
-      compiled.delete(href)
-      return null
-    })
-    compiled.set(href, module)
-  }
-  return module
+  const engines = compiled()
+  let module = engines.get(href)
+  if (!module) engines.set(href, (module = compileFrom(href)))
+  return module.catch(() => {
+    if (engines.get(href) === module) engines.delete(href)
+    return null
+  })
 }
 
 /** Loads and starts a kit's SDK once per page or worker; `engine` is the engine the page compiled for this worker, when it did. */

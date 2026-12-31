@@ -20,6 +20,9 @@ export function isTrap(error: unknown): boolean {
   return error instanceof WebAssembly.RuntimeError || (error instanceof Error && /call stack|too much recursion/i.test(error.message))
 }
 
+/** The part of an engine in packs that could not be read when one of its functions was called, which ended the call as a trap does; null for any other error. */
+export const lostPack = (error: unknown): string | null => (error instanceof WebAssembly.RuntimeError ? ((error as { pack?: string }).pack ?? null) : null)
+
 /**
  * `target`, an engine's document, whose calls tell `trapped` when one traps, also where the caller
  * takes the error for a plain refusal.

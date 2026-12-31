@@ -942,6 +942,26 @@ describe('document data a commit did not keep is unsaved work', () => {
     })
   })
 
+  it("in a commenter's document, a save waits for the comment that waits for its part of the engine, and keeps it", async () => {
+    const open = engine() as ReturnType<typeof engine> & { commentWaits?: boolean; kdmStateVersion?: () => Promise<ArrayBuffer> }
+    const { host, writes } = storeHost()
+    const current = await openDocument(host, { readOnly: true, canComment: true })
+    const order: string[] = []
+    open.commentWaits = true
+    open.kdmStateVersion = async () => {
+      order.push('the comment is made')
+      open.commentWaits = false
+      return new ArrayBuffer(1)
+    }
+    open.kdmStateSnapshot.mockImplementationOnce(async () => {
+      order.push('and taken')
+      return { snapshot: new ArrayBuffer(1), blobs: new ArrayBuffer(0), version: new ArrayBuffer(1) } as never
+    })
+    await act(async () => void expect(await current.session.save()).toBe(true))
+    expect(order).toEqual(['the comment is made', 'and taken'])
+    expect(writes).toHaveLength(1)
+  })
+
   it("in a commenter's document, until the engine gave it to none of three writes", async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     try {

@@ -1076,7 +1076,11 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
    * another place for the bytes (its Save As).
    */
   const save = useCallback(async ({ auto = false, always = false }: { auto?: boolean; always?: boolean } = {}): Promise<boolean> => {
-    if (keepsComments && unkeptNow.current) {
+    // A commenter's comment that waits for its part of the engine: what is asked after it is answered once it is made.
+    const commented = docRef.current?.commentWaits === true
+    if (commented) await docRef.current!.kdmStateVersion()
+    if (commented && !keepsComments) return true
+    if (keepsComments && (commented || unkeptNow.current)) {
       await commentsWritten.current()
       return !unkeptNow.current
     }
