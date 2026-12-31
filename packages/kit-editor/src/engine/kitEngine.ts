@@ -1,4 +1,5 @@
 import type { KitCommand, KitModuleCreation, KitModuleManifest, KitModuleKdmState, KitSavedKdmState } from './kitModule'
+import { compileKitEngine, compilesInPage } from './kitModule'
 import type { KitFontFamilyEntry, KitFontUse, KitionComments, KitLentFace, LiveExport } from '@kition/kit-ui-protocol'
 import type { LentFiles } from './lentFiles'
 import type { RasterPins } from './rasterViewport'
@@ -125,8 +126,8 @@ export type KitEngineSchema = { reads: number; newestAuthor: number | null }
 export type KitEngineKdmState = { stored: KitModuleKdmState | null; follow: boolean; comments?: KitionComments | null }
 
 export type KitEngineRequest =
-  | { method: 'open'; manifest: KitModuleManifest; name: string; bytes: ArrayBuffer; lent: LentFiles | null; kdmState?: KitEngineKdmState | null; readOnly?: boolean; canComment?: boolean; commentName?: string; lendsFonts?: boolean; resources?: string | null; password?: string | null }
-  | { method: 'create'; manifest: KitModuleManifest; name: string; width: number; height: number; lent: LentFiles | null; readOnly?: boolean; lendsFonts?: boolean; resources?: string | null; creation?: KitModuleCreation }
+  | { method: 'open'; manifest: KitModuleManifest; name: string; bytes: ArrayBuffer; lent: LentFiles | null; kdmState?: KitEngineKdmState | null; readOnly?: boolean; canComment?: boolean; commentName?: string; lendsFonts?: boolean; resources?: string | null; password?: string | null; compiled?: boolean }
+  | { method: 'create'; manifest: KitModuleManifest; name: string; width: number; height: number; lent: LentFiles | null; readOnly?: boolean; lendsFonts?: boolean; resources?: string | null; creation?: KitModuleCreation; compiled?: boolean }
   | { method: 'execute'; command: string; params: Record<string, unknown>; origin?: Origin; agent?: { state: string | null; set: KitCallContext | null }; published?: boolean; revision?: number; replaces?: { step: number | null } }
   | { method: 'takeBack'; step: number }
   | { method: 'render'; x: number; y: number; scale: number; width: number; height: number }
@@ -185,7 +186,8 @@ export type KitEngineResponse =
   | { id: number; ok: false; error: string; reason?: string; data?: ModelErrorData; errors?: KitParamError[]; step?: number; command?: string }
 
 /**
- * What the worker tells the page unasked: `lendFonts`,
+ * What the worker tells the page unasked: `wantsEngine`, that it starts with the engine the page
+ * compiled (the page answers with a `KitCompiledEngine`); `lendFonts`,
  * the fonts it asks the host for (the page answers with a `KitFontsAnswer`); `resourcesCame`,
  * that the engine has something new to draw or play with, fonts the host lent (engine contract E9b) or
  * files of its package (E9c); `background`, the files of its package being read in the background;
@@ -195,6 +197,7 @@ export type KitEngineResponse =
  * request any more (`engineStopped.ts`).
  */
 export type KitEngineEvent =
+  | { wantsEngine: true }
   | { lendFonts: { id: number; list: boolean; fontFamilies: KitFontUse[] } }
   | { resourcesCame: true }
   | { background: KitBackgroundResources }
@@ -215,6 +218,9 @@ export type KitMissingResource = { readonly path: string; readonly why: string }
 
 /** The page's answer to a `lendFonts` event: what the host lent (nothing when it lends no fonts), and whether it `failed` to answer. */
 export type KitFontsAnswer = { lentFonts: { id: number; fontFamilies?: KitFontFamilyEntry[]; faces?: KitLentFace[]; failed?: boolean } }
+
+/** The page's answer to a `wantsEngine` event: the engine it compiled for its workers; null when that failed, and the worker reads it itself. */
+export type KitCompiledEngine = { engine: WebAssembly.Module | null }
 
 /** Where the page gets the fonts the host lends (the Kit UI protocol's `lend-fonts`, section 7o). */
 export type KitFonts = {
@@ -274,6 +280,8 @@ export class KitEngine {
   commandList: KitCommand[] = []
 
   private fonts: KitFonts | null = null
+  /** The engine the page compiles for the worker. */
+  private compiled: Promise<WebAssembly.Module | null> = Promise.resolve(null)
 
   private constructor(private readonly worker: Worker, public info: KitEngineInfo) {}
 
@@ -296,7 +304,7 @@ export class KitEngine {
     worker.onerror = (event) => engine.stop(event.message || 'the worker failed')
     try {
       const stored = kdmState?.stored
-      const answer = (await engine.call({ method: 'open', manifest, name, bytes, lent, kdmState, readOnly, canComment, commentName, lendsFonts: fonts !== null, resources: sharedResources(), ...(password === null ? {} : { password }) }, stored ? [bytes, stored.snapshot, stored.blobs] : [bytes])) as KitEngineInfo & { commandList: KitCommand[]; storedUnread?: string; partUnread?: boolean }
+      const answer = (await engine.call({ method: 'open', manifest, name, bytes, lent, kdmState, readOnly, canComment, commentName, lendsFonts: fonts !== null, resources: sharedResources(), ...engine.compile(manifest), ...(password === null ? {} : { password }) }, stored ? [bytes, stored.snapshot, stored.blobs] : [bytes])) as KitEngineInfo & { commandList: KitCommand[]; storedUnread?: string; partUnread?: boolean }
       const { commandList, storedUnread, partUnread, ...info } = answer
       engine.info = info
       engine.commandList = commandList
@@ -321,7 +329,7 @@ export class KitEngine {
     worker.onmessage = (event: MessageEvent<KitEngineResponse | KitEngineEvent>) => engine.settle(event.data)
     worker.onerror = (event) => engine.stop(event.message || 'the worker failed')
     try {
-      const { commandList, ...info } = (await engine.call({ method: 'create', manifest, name, width, height, lent, readOnly, lendsFonts: fonts !== null, resources: sharedResources(), creation })) as KitEngineInfo & { commandList: KitCommand[] }
+      const { commandList, ...info } = (await engine.call({ method: 'create', manifest, name, width, height, lent, readOnly, lendsFonts: fonts !== null, resources: sharedResources(), ...engine.compile(manifest), creation })) as KitEngineInfo & { commandList: KitCommand[] }
       engine.info = info
       engine.commandList = commandList
       return engine
@@ -349,6 +357,7 @@ export class KitEngine {
 
   private settle(response: KitEngineResponse | KitEngineEvent) {
     if ('stopped' in response) return this.stop(response.stopped)
+    if ('wantsEngine' in response) return void this.giveEngine()
     if ('lendFonts' in response) return void this.lendFonts(response.lendFonts)
     if ('background' in response) {
       this.background = response.background
@@ -401,6 +410,23 @@ export class KitEngine {
       for (const face of answer.faces ?? []) if (!transfer.includes(face.bytes)) transfer.push(face.bytes)
     }
     this.worker.postMessage({ lentFonts: answer } satisfies KitFontsAnswer, transfer)
+  }
+
+  /** Has the page compile the engine for this worker, which asks for it (`giveEngine`); what the first request says of it. */
+  private compile(manifest: KitModuleManifest): { compiled?: true } {
+    if (!compilesInPage(manifest)) return {}
+    this.compiled = compileKitEngine(manifest)
+    return { compiled: true }
+  }
+
+  private async giveEngine() {
+    const engine = await this.compiled
+    try {
+      this.worker.postMessage({ engine } satisfies KitCompiledEngine)
+    } catch {
+      // A browser that hands no compiled engine to a worker, which reads it itself.
+      this.worker.postMessage({ engine: null } satisfies KitCompiledEngine)
+    }
   }
 
   private stop(why: string) {

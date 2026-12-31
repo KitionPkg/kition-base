@@ -8,6 +8,7 @@ import type { AxisMove, KitionComments } from '@kition/kit-ui-protocol'
 import { PackageResources, nameOf, parseLock, parseResources, type AddPackageResource, type LockedFile } from './packageResources'
 import { InterimFonts, drawInterim, type AddInterimGlyphs, type DrawInterim } from './interimFont'
 import type { KitFontHooks } from './lentFonts'
+import type { EnginePacks } from './enginePacks'
 
 /** One engine command, as the editor's menus and shortcuts show it. */
 export type KitCommand = {
@@ -328,7 +329,9 @@ export type KitModuleKdmState = {
 export type KitSavedKdmState = KitModuleKdmState & { version: ArrayBuffer }
 
 type KitModuleExports = {
-  default: (input?: { module_or_path?: string | URL }) => Promise<unknown>
+  /** The rest of an engine that comes in packs (`enginePacks.ts`); absent for one in one piece. */
+  packs?: EnginePacks
+  default: (input?: { module_or_path?: string | URL | WebAssembly.Module }) => Promise<unknown>
   /**
    * Optional: the document a person's New makes, beside the document class's `create` and with its
    * arguments (Table: the starter table with empty records to type into).
@@ -362,8 +365,39 @@ async function kitModuleLock(manifest: KitModuleManifest): Promise<ReadonlyMap<s
   return lock
 }
 
-/** Loads and starts a kit's SDK once per page or worker. */
-export function loadKitModule(manifest: KitModuleManifest): Promise<KitModuleExports> {
+/** The engines a page compiled for its workers, by their addresses. */
+const compiled = new Map<string, Promise<WebAssembly.Module | null>>()
+
+/** Whether the page compiles this kit's engine for its workers (`compileKitEngine`). */
+export const compilesInPage = (manifest: KitModuleManifest) => manifest.runtime !== 'ts-worker' && typeof document === 'object' && typeof WebAssembly.compileStreaming === 'function'
+
+async function compileFrom(href: string) {
+  const response = await fetch(href)
+  if (!response.ok) throw new Error(`HTTP ${response.status} for ${href}`)
+  return response.headers.get('Content-Type')?.startsWith('application/wasm') ? WebAssembly.compileStreaming(response) : WebAssembly.compile(await response.arrayBuffer())
+}
+
+/**
+ * The kit's engine, read and compiled by the page once for all its workers: what the package's
+ * `early.js` (Kition Base `tools/engine-packs.mjs`) began while the page's scripts were on their way,
+ * or else read now. Null where that does not work; a worker then reads the engine itself.
+ */
+export function compileKitEngine(manifest: KitModuleManifest): Promise<WebAssembly.Module | null> {
+  const { href } = sdkURL(manifest, `${manifest.module}_bg.wasm`)
+  let module = compiled.get(href)
+  if (!module) {
+    const early = (globalThis as { kitionEngine?: { href: string; module: Promise<WebAssembly.Module> } }).kitionEngine
+    module = (early?.href === href ? early.module : compileFrom(href)).catch(() => {
+      compiled.delete(href)
+      return null
+    })
+    compiled.set(href, module)
+  }
+  return module
+}
+
+/** Loads and starts a kit's SDK once per page or worker; `engine` is the engine the page compiled for this worker, when it did. */
+export function loadKitModule(manifest: KitModuleManifest, engine?: Promise<WebAssembly.Module | null>): Promise<KitModuleExports> {
   let module = loading.get(manifest.kitId)
   if (!module) {
     module = (async () => {
@@ -374,7 +408,7 @@ export function loadKitModule(manifest: KitModuleManifest): Promise<KitModuleExp
         const init = (loaded as Record<string, unknown>).default
         if (typeof init === 'function') await (init as (init: { base: string }) => Promise<unknown>)({ base: sdkURL(manifest, './').href })
       } else {
-        await loaded.default({ module_or_path: sdkURL(manifest, `${manifest.module}_bg.wasm`) })
+        await loaded.default({ module_or_path: (await engine) ?? sdkURL(manifest, `${manifest.module}_bg.wasm`) })
       }
       return loaded
     })()

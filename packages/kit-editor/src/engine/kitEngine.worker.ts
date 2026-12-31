@@ -6,7 +6,7 @@
  * answered in the order they arrive.
  */
 import { commentsHomeOf, createKitModuleDocument, forkKitModuleKdmState, kitModuleCommands, kitModuleFileEncrypted, kitModuleFontHooks, kitModuleInterim, kitModuleResources, kitModuleResourcesToOpen, loadKitModule, openKitModuleDocument, type KitModuleDocument, type KitModuleManifest, type KitModuleKdmState } from './kitModule'
-import type { KitCallContext, KitEngineEvent, KitEngineInfo, KitEngineRequest, KitEngineResponse, KitEngineSchema, KitFontsAnswer, KitModelChanges, KitToolMethod } from './kitEngine'
+import type { KitCallContext, KitCompiledEngine, KitEngineEvent, KitEngineInfo, KitEngineRequest, KitEngineResponse, KitEngineSchema, KitFontsAnswer, KitModelChanges, KitToolMethod } from './kitEngine'
 import { KITION_COMMENTS_FORMAT, checkAxisMoves, fitComments, parseKitionComments, sha256Hex, type KitDiagnostic, type KitionComments } from '@kition/kit-ui-protocol'
 import { LentFonts, parseFontUses, type KitFontAsk, type KitFontHooks } from './lentFonts'
 import { parseResources, type PackageResources } from './packageResources'
@@ -17,6 +17,7 @@ import { READ_ONLY_RULES, ReadOnlyError, commentCommands, commentObjectsOf, comm
 import { KitCommandFailure, KitEngineRefusal, KitParamsError, KitPlanStepError, RESOURCES_REASON, REVISION_REASON, UNSUPPORTED_REASON, KitPasswordError, commandFailure, encryptedRefusal, paramsRefusal, passwordRefusal } from './refusal'
 import type { ChangeAudit, Origin } from '@kition/kdm'
 import { watched } from './engineStopped'
+import { packGate, type PackGate } from './enginePacks'
 
 declare const self: DedicatedWorkerGlobalScope
 
@@ -26,8 +27,18 @@ let fontHooks: KitFontHooks | null = null
 let lendsFonts = false
 /** Gives the engine files of its package's `resources/` folder (E9c); null for one that asks for none. */
 let resources: PackageResources | null = null
+/** Has the engine the page compiled for this worker (`compiled` in the first request); none outside a worker, as in the tests. */
+let pageEngineCame: (engine: WebAssembly.Module | null) => void = () => undefined
+function pageEngine() {
+  if (typeof self === 'undefined' || typeof window !== 'undefined' || typeof self.postMessage !== 'function') return undefined
+  const engine = new Promise<WebAssembly.Module | null>((resolve) => (pageEngineCame = resolve))
+  post({ wantsEngine: true })
+  return engine
+}
 /** Draws text with the fonts of the system until those files came; null when the engine or the browser cannot. */
 let interim: InterimFonts | null = null
+/** Has requests wait for the pack of the engine they need; null for an engine in one piece. */
+let packs: PackGate | null = null
 /** What it draws with; for the tests, which have no canvas ({@link drawWith}). */
 let drawing: DrawInterim | undefined
 /** The page's answers to `lendFonts` events, by id. */
@@ -172,6 +183,7 @@ function readAgainLater(open: KitModuleDocument, from: PackageResources) {
 
 if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') {
   self.addEventListener('online', () => {
+    packs?.retry()
     resources?.retry()
     if (doc) void settleFonts(false)
   })
@@ -475,6 +487,8 @@ function changesNothing(request: KitEngineRequest): boolean {
  * Exported for tests.
  */
 export async function afterRequest(request: KitEngineRequest) {
+  // The document is shown: who edits it has the rest of the engine come now; who only looks at it does without.
+  if (!readOnly && (request.method === 'render' || request.method === 'renderArea')) packs?.readAll()
   readInBackground()
   await fontsSoon(settleFonts(MAY_USE_FONTS.has(request.method)))
   drawMeanwhile()
@@ -1388,7 +1402,8 @@ function openWithStored(sdk: Awaited<ReturnType<typeof loadKitModule>>, manifest
 export async function handle(request: KitEngineRequest): Promise<{ value: unknown; transfer?: Transferable[] }> {
   switch (request.method) {
     case 'open': {
-      const sdk = await loadKitModule(request.manifest)
+      const sdk = await loadKitModule(request.manifest, request.compiled ? pageEngine() : undefined)
+      packs = packGate(sdk)
       lendFiles(request.lent)
       clearPremisePlans()
       doc?.free()
@@ -1429,7 +1444,8 @@ export async function handle(request: KitEngineRequest): Promise<{ value: unknow
       return { value: unread.length || partUnread ? { ...value, ...(unread.length ? { storedUnread: unread.join('; ') } : {}), ...(partUnread ? { partUnread } : {}) } : value }
     }
     case 'create': {
-      const sdk = await loadKitModule(request.manifest)
+      const sdk = await loadKitModule(request.manifest, request.compiled ? pageEngine() : undefined)
+      packs = packGate(sdk)
       lendFiles(request.lent)
       clearPremisePlans()
       doc?.free()
@@ -1812,7 +1828,8 @@ function trapped(error: unknown) {
   post({ stopped: error instanceof Error ? error.message : String(error) })
 }
 
-self.onmessage = (event: MessageEvent<{ id: number; request: KitEngineRequest } | KitFontsAnswer>) => {
+self.onmessage = (event: MessageEvent<{ id: number; request: KitEngineRequest } | KitFontsAnswer | KitCompiledEngine>) => {
+  if ('engine' in event.data) return pageEngineCame(event.data.engine)
   // The page's answer to a `lendFonts` event: the worker is waiting for it inside the queue.
   if ('lentFonts' in event.data) {
     const { id, ...answer } = event.data.lentFonts
@@ -1889,16 +1906,26 @@ function waits(id: number, request: KitEngineRequest) {
  * Answers one request of the page, and what follows it, before the worker takes its next one. One that
  * waited acts on the document it was asked of (`asked`), or not at all: another may be open by its turn.
  */
-async function answer(id: number, request: KitEngineRequest, tries = 0, waited = false, asked?: KitModuleDocument | null) {
+async function answer(id: number, request: KitEngineRequest, tries = 0, waited = false, asked?: KitModuleDocument | null, whole = false) {
   // The page answered what waits itself when it heard that the engine stopped.
   if (stopped) return
   if (asked !== undefined && doc !== asked) return refuse(id, new Error('the document was closed'))
   const open = doc
   const again = (withFonts: boolean) => () => {
-    queue = queue.then(() => answer(id, request, tries, withFonts, open))
+    queue = queue.then(() => answer(id, request, tries, withFonts, open, true))
   }
   if (takesTurns(request) && isBehind(id, byAnother(request))) {
     return void turns.set(id, { open, another: byAnother(request), go: again(waited) })
+  }
+  // Its part of the engine is on its way (`whole`: it waited for that already).
+  const part = whole ? null : packs?.wait(request, readOnly)
+  if (part) {
+    waits(id, request)
+    post({ held: ++held })
+    return void part.then(() => {
+      post({ held: --held })
+      again(waited)()
+    })
   }
   const fonts = waited || tries > 0 ? null : waitsForFonts(request)
   // It waits by itself: an agent that reads the document must not hold up who goes on typing.
@@ -1941,7 +1968,7 @@ async function waitThenAnswer(id: number, request: KitEngineRequest, tries: numb
   } finally {
     post({ held: --held })
   }
-  queue = queue.then(() => answer(id, request, tries, false, open))
+  queue = queue.then(() => answer(id, request, tries, false, open, true))
 }
 
 /** Answers a request with why it was not done. */

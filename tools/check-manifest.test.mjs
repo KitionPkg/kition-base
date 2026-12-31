@@ -752,3 +752,32 @@ describe('check-manifest resources (kit resources RS)', () => {
     expect(result.out).toContain('fonts of 900, 900 KB are compiled into')
   })
 })
+
+describe('check-manifest with an engine in packs (tools/engine-packs.mjs)', () => {
+  const manifest = { ...example, capabilities: [], engine: { ...example.engine, runtime: 'ts-worker' } }
+  const extras = Object.keys(example.extras ?? {}).map((name) => `${name}() {}`).join(' ')
+  const PACK = 'the rest of the engine'
+  const file = `edit-${crypto.createHash('sha256').update(PACK).digest('hex').slice(0, 16)}.wasm`
+  const check = ({ files, load = 'async () => {}' }) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kit-packs-'))
+    const module = `export class ${example.engine.class} { static contractVersion() { return 1 } ${extras} }\nexport const packs = { names: ['edit'], files: ['${file}'], load: ${load} }`
+    for (const [name, content] of Object.entries({ [`engine/${manifest.engine.module}.js`]: module, ...files })) {
+      fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true })
+      fs.writeFileSync(path.join(dir, name), content)
+    }
+    fs.writeFileSync(path.join(dir, 'kit.json'), JSON.stringify(manifest))
+    const result = spawnSync(process.execPath, [path.join(root, 'tools/check-manifest.mjs'), path.join(dir, 'kit.json'), '--module', path.join(dir, 'engine')], { encoding: 'utf8' })
+    fs.rmSync(dir, { recursive: true, force: true })
+    return result.stdout
+  }
+
+  it('accepts one with all its packs', () => {
+    expect(check({ files: { [`engine/${file}`]: PACK } })).not.toContain(file)
+  })
+
+  it('refuses one without a pack, with other bytes in it, or with one of another build', () => {
+    expect(check({ files: {} })).toContain(`FAIL engine/${file}: is not there`)
+    expect(check({ files: { [`engine/${file}`]: 'half of it' } })).toContain(`FAIL engine/${file}: has not the content its name says`)
+    expect(check({ files: { [`engine/${file}`]: PACK }, load: "async () => { throw new Error('a function is missing') }" })).toContain(`FAIL engine/${file}: does not fit`)
+  })
+})

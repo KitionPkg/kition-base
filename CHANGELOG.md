@@ -5,6 +5,13 @@ by revision; the commit a version was built from has the tag `v<version>`.
 
 ## Unreleased
 
+- `tools/engine-packs.mjs` cuts a kit's compiled engine into three packs: `core` opens and draws a document, `edit` is
+  everyday editing, `rare` the rest. `record` makes the kit's list of what goes where by running its work on documents;
+  `split` cuts by it at every build. `@kition/base/editor` shows a document with the first, reads the others in the
+  background for who may edit it, and does what was asked meanwhile, in order, once its pack is there. A read-only
+  document reads another pack only for what needs one. `check-manifest.mjs` refuses a package that lacks a pack or has
+  one of another build. A kit whose engine is one file works as before.
+- The page reads and compiles the engine once for all its documents and hands it to their workers.
 - `drawing.insert` refuses, naming it, what an object of its `kind` cannot hold: `chart` without
   `kind: "chart"` (`table` and `picture` were refused so), and `text`, `warp`, `geometry`, `fill`,
   `stroke` and `effects` of a chart, a picture or a table, each with the member that says it instead.

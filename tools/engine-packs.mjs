@@ -1,0 +1,437 @@
+#!/usr/bin/env node
+// Cuts a kit's compiled engine into packs that come one after the other, so a page shows a document
+// before the whole engine is there:
+//
+//   core   opens a document, lays it out and draws it; keeps the engine's file name, <module>_bg.wasm
+//   edit   everyday editing
+//   rare   everything else
+//
+// It writes early.js too, which a page runs first: it reads `core` while the page's own scripts are on their way.
+//
+// Nothing is compiled again and nothing is left out: the three hold every function of the engine once,
+// and share its memory and its table of functions. Which function goes where is the kit's list
+// (engine-packs.json): made by running the kit's own work on documents (`record`), and read at every build (`split`).
+//
+//   engine-packs.mjs split  --engine <dir> --module <name> --list <file>
+//   engine-packs.mjs record --engine <dir> --module <name> --list <file> --work <script> <document>...
+//
+// The engine must have its function names (wasm-opt -g); the packs do not.
+import { createHash } from 'node:crypto'
+import { execFile, execFileSync } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { promisify } from 'node:util'
+
+/** The packs after `core`, in the order a page reads them. */
+export const PACKS = ['edit', 'rare']
+
+/** Binaryen, which has wasm-split: one version, by the digests its release page names. */
+const BINARYEN = {
+  version: 'version_134.a',
+  archives: {
+    'linux-x64': ['x86_64-linux', '1d36402f83ccef82f7d53ed5cc4a1f55b73b4e9e141e469397cdcdc33d46f6dd'],
+    'linux-arm64': ['aarch64-linux', '9dee1c7735f4aaff2a18bd62b6087147f49dff66e709de436ffa7560a208c4df'],
+    'darwin-x64': ['x86_64-macos', 'd79456af91d338282f04bce729445c84da569442b91fb1f0eab2c94175ed99ac'],
+    'darwin-arm64': ['arm64-macos', '59b85a599916ea2956cf2cd83d7daf26911b3aa695c2102bb1daf39b818d732c'],
+  },
+}
+
+/** What Rust's wasm32-unknown-unknown engines use of WebAssembly. */
+const FEATURES = ['-mvp', ...['bulk-memory', 'bulk-memory-opt', 'sign-ext', 'mutable-globals', 'nontrapping-float-to-int', 'reference-types', 'multivalue', 'call-indirect-overlong', 'simd'].map((name) => `--enable-${name}`)]
+
+/** wasm-split of the pinned Binaryen: `KITION_BINARYEN_DIR`'s, or one downloaded once into the user's cache. */
+async function wasmSplit() {
+  const own = process.env.KITION_BINARYEN_DIR
+  if (own) return path.join(own, 'bin', 'wasm-split')
+  const known = BINARYEN.archives[`${process.platform}-${process.arch}`]
+  if (!known) throw new Error(`no Binaryen for ${process.platform}-${process.arch}: set KITION_BINARYEN_DIR to one`)
+  const [platform, sha256] = known
+  const home = path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'kition', `binaryen-${BINARYEN.version}-${platform}`)
+  const program = path.join(home, `binaryen-${BINARYEN.version}`, 'bin', 'wasm-split')
+  if (fs.existsSync(program)) return program
+  const url = `https://github.com/WebAssembly/binaryen/releases/download/${BINARYEN.version}/binaryen-${BINARYEN.version}-${platform}.tar.gz`
+  const response = await fetch(url)
+  if (!response.ok) throw new Error(`${url} answered HTTP ${response.status}`)
+  const archive = Buffer.from(await response.arrayBuffer())
+  const got = createHash('sha256').update(archive).digest('hex')
+  if (got !== sha256) throw new Error(`${url} is not the pinned file: its SHA-256 is ${got}, not ${sha256}`)
+  // Unpacked beside its place and moved there whole, so two builds at once never see half of it.
+  fs.mkdirSync(path.dirname(home), { recursive: true })
+  const unpacked = fs.mkdtempSync(`${home}-`)
+  fs.writeFileSync(path.join(unpacked, 'binaryen.tar.gz'), archive)
+  execFileSync('tar', ['-xzf', 'binaryen.tar.gz'], { cwd: unpacked })
+  fs.rmSync(path.join(unpacked, 'binaryen.tar.gz'))
+  try {
+    fs.renameSync(unpacked, home)
+  } catch (error) {
+    if (!fs.existsSync(program)) throw error
+    fs.rmSync(unpacked, { recursive: true })
+  }
+  return program
+}
+
+/** What the tool reads of a WebAssembly module. */
+export function readModule(bytes) {
+  let at = 8
+  const u32 = () => {
+    let value = 0
+    let shift = 0
+    for (;;) {
+      const byte = bytes[at++]
+      value += (byte & 127) * 2 ** shift
+      if (byte < 128) return value
+      shift += 7
+    }
+  }
+  const text = () => {
+    const length = u32()
+    at += length
+    return bytes.toString('utf8', at - length, at)
+  }
+  const limits = () => {
+    const flags = u32()
+    const least = u32()
+    if (flags & 1) u32()
+    return least
+  }
+  const module = { importedFunctions: 0, sizes: [], names: new Map(), tables: [], exportedTables: new Map(), nameless: [bytes.subarray(0, 8)] }
+  while (at < bytes.length) {
+    const start = at
+    const id = bytes[at++]
+    const length = u32()
+    const end = at + length
+    let named = false
+    if (id === 2) {
+      for (let count = u32(); count > 0; count--) {
+        text()
+        text()
+        const kind = bytes[at++]
+        if (kind === 0) {
+          u32()
+          module.importedFunctions++
+        } else if (kind === 1) {
+          at++
+          module.tables.push(limits())
+        } else if (kind === 2) limits()
+        else if (kind === 3) at += 2
+        else {
+          at++
+          u32()
+        }
+      }
+    } else if (id === 4) {
+      for (let count = u32(); count > 0; count--) {
+        at++
+        module.tables.push(limits())
+      }
+    } else if (id === 7) {
+      for (let count = u32(); count > 0; count--) {
+        const name = text()
+        const kind = bytes[at++]
+        const index = u32()
+        if (kind === 1) module.exportedTables.set(name, index)
+      }
+    } else if (id === 10) {
+      for (let count = u32(); count > 0; count--) {
+        const size = u32()
+        module.sizes.push(size)
+        at += size
+      }
+    } else if (id === 0 && text() === 'name') {
+      named = true
+      while (at < end) {
+        const part = bytes[at++]
+        const partLength = u32()
+        const partEnd = at + partLength
+        if (part === 1) for (let count = u32(); count > 0; count--) module.names.set(u32(), text())
+        at = partEnd
+      }
+    }
+    if (!named) module.nameless.push(bytes.subarray(start, end))
+    at = end
+  }
+  module.nameless = Buffer.concat(module.nameless)
+  return module
+}
+
+/** A function's name without what changes with every build (the hashes of crates). */
+const lastingName = (name) =>
+  name
+    .replace(/::h[0-9a-f]{16}$/, '')
+    .replace(/17h[0-9a-f]{16}E/g, 'E')
+    .replace(/\[[0-9a-f]{8,16}\]/g, '')
+    .replace(/Cs[0-9A-Za-z]+_/g, 'C_')
+
+/** A function as the list knows it: a short digest of its lasting name. */
+export const digestOf = (name) => createHash('sha256').update(lastingName(name)).digest('hex').slice(0, 10)
+
+function readList(file) {
+  const { runs, whole, functions } = JSON.parse(fs.readFileSync(file, 'utf8'))
+  return { runs, whole, functions: Object.fromEntries(Object.entries(functions).map(([pack, lines]) => [pack, new Set(lines.join(' ').split(' '))])) }
+}
+
+/**
+ * The engine's functions by pack, by their place among its own (as wasm-split counts those without a name):
+ * where the documents of the list used them; every function of the modules in `whole`, used or not (a file
+ * with something rare in it needs a few more of the same readers); and `rare`, the rest.
+ */
+export function assign(module, { functions, whole = {} }) {
+  const inWhole = (pack, name) => (whole[pack] ?? []).some((part) => name.includes(part))
+  const packs = { core: [], edit: [], rare: [] }
+  const found = new Set()
+  for (let index = 0; index < module.sizes.length; index++) {
+    const name = module.names.get(index + module.importedFunctions)
+    const digest = name === undefined ? null : digestOf(name)
+    // One without a name is not in any list: it goes where every document has it.
+    const lasting = digest === null ? '' : lastingName(name)
+    const pack = digest === null || functions.core.has(digest) || inWhole('core', lasting) ? 'core' : functions.edit.has(digest) || inWhole('edit', lasting) ? 'edit' : 'rare'
+    if (digest !== null) found.add(digest)
+    packs[pack].push(index)
+  }
+  const listed = [...functions.core, ...functions.edit]
+  return { packs, known: listed.filter((digest) => found.has(digest)).length / listed.length }
+}
+
+/** The part of the generated module that reads the packs. */
+const loader = (packs, table, runs) => `
+// The packs of this engine (Kition Base, tools/engine-packs.mjs). This module starts with the one that opens and draws a
+// document; the others hold the rest of its functions, and share its memory and its table of functions.
+const __packs = ${JSON.stringify(packs)};
+const __at = (name) => new URL(__packs[name].file, import.meta.url);
+function __joined(name) {
+    __packs[name].ready = true;
+    __packs[name].module = undefined;
+}
+/** Reads a pack at once: one of its functions is called before it came. */
+function __now(name) {
+    if (__packs[name].ready) return;
+    try {
+        let bytes;
+        if (typeof XMLHttpRequest === 'function') {
+            const request = new XMLHttpRequest();
+            request.open('GET', __at(name), false);
+            request.responseType = 'arraybuffer';
+            request.send();
+            if (request.status !== 200 && !(request.status === 0 && request.response?.byteLength)) throw new Error('HTTP ' + request.status);
+            bytes = request.response;
+        } else bytes = process.getBuiltinModule('node:fs').readFileSync(__at(name));
+        new WebAssembly.Instance(new WebAssembly.Module(bytes), { primary: wasm });
+    } catch (error) {
+        // The call ends in the middle of its work, as one that traps does.
+        throw new WebAssembly.RuntimeError('the engine\\'s part ' + name + ' could not be read (' + (error?.message ?? error) + ')');
+    }
+    __joined(name);
+}
+function __with_packs(imports) {
+    for (const name of Object.keys(__packs)) {
+        imports['later.' + name] = new Proxy({}, {
+            get: (_, slot) => (...args) => {
+                __now(name);
+                return wasm[${JSON.stringify(table)}].get(Number(slot))(...args);
+            },
+        });
+    }
+    return imports;
+}
+async function __compiled(url) {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error('HTTP ' + response.status + ' for ' + url);
+    if (response.headers.get('Content-Type')?.startsWith('application/wasm')) return WebAssembly.compileStreaming(response);
+    return WebAssembly.compile(await response.arrayBuffer());
+}
+/** The packs that come after the first, in the order to read them; \`runs\` names what a document does with the packs read so far. */
+export const packs = {
+    names: Object.keys(__packs),
+    files: Object.values(__packs).map((pack) => pack.file),
+    runs: ${JSON.stringify(runs)},
+    ready: (name) => __packs[name].ready === true,
+    /** Reads one while the engine goes on; asked again after it failed, it tries again. */
+    load(name) {
+        const pack = __packs[name];
+        if (pack.ready) return Promise.resolve();
+        if (typeof process === 'object' && typeof XMLHttpRequest !== 'function') return Promise.resolve(name).then(__now);
+        pack.loading ??= (async () => {
+            try {
+                const module = await __compiled(__at(name));
+                if (pack.ready) return;
+                await WebAssembly.instantiate(module, { primary: wasm });
+                __joined(name);
+            } finally {
+                pack.loading = undefined;
+            }
+        })();
+        return pack.loading;
+    },
+};
+async function __start(input) {
+    const started = await __wbg_init(input);
+    // A page's own thread may not stop to read a pack, so there the engine starts with all of them.
+    if (typeof document === 'object') await Promise.all(packs.names.map((name) => packs.load(name)));
+    return started;
+}
+`
+
+/**
+ * What the page's HTML runs first (`early.js`): the engine is read and compiled while the page's own scripts are
+ * on their way. The editor takes it from there and hands it to its worker (kit-editor `compileKitEngine`).
+ */
+const early = (wasm) => `const href = new URL('${wasm}', import.meta.url).href;
+if (typeof WebAssembly.compileStreaming === 'function') {
+    const module = fetch(href).then(async (response) => {
+        if (!response.ok) throw new Error('HTTP ' + response.status + ' for ' + href);
+        return response.headers.get('Content-Type')?.startsWith('application/wasm') ? WebAssembly.compileStreaming(response) : WebAssembly.compile(await response.arrayBuffer());
+    });
+    module.catch(() => undefined);
+    globalThis.kitionEngine = { href, module };
+}
+`
+
+/** The generated module with the loader in it. */
+export function withLoader(script, packs, table, runs) {
+  const swap = (text, from, to, times) => {
+    const parts = text.split(from)
+    if (parts.length !== times + 1) throw new Error(`the generated module has ${parts.length - 1} of ${JSON.stringify(from)}, not ${times}: wasm-bindgen writes it differently now`)
+    return parts.join(to)
+  }
+  let out = swap(script, 'const imports = __wbg_get_imports();', 'const imports = __with_packs(__wbg_get_imports());', 2)
+  out = swap(out, 'export { initSync, __wbg_init as default };', `${loader(packs, table, runs)}\nexport { initSync, __start as default };`, 1)
+  return out
+}
+
+/** Cuts the engine in `dir`, in place. Answers what it made. */
+export async function split({ dir, module: name, list }) {
+  const wasmFile = path.join(dir, `${name}_bg.wasm`)
+  const scriptFile = path.join(dir, `${name}.js`)
+  const { runs, whole, functions } = readList(list)
+  const module = readModule(fs.readFileSync(wasmFile))
+  if (!module.names.size) throw new Error(`${wasmFile} has no function names: build it with wasm-opt -g`)
+  const { packs, known } = assign(module, { functions, whole })
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-packs-'))
+  try {
+    fs.writeFileSync(path.join(work, 'whole.wasm'), module.nameless)
+    fs.writeFileSync(path.join(work, 'manifest'), PACKS.map((pack) => `${pack}\n${packs[pack].join('\n')}\n`).join('\n'))
+    execFileSync(await wasmSplit(), ['--multi-split', ...FEATURES, `--manifest=${path.join(work, 'manifest')}`, `--out-prefix=${work}/`, path.join(work, 'whole.wasm'), '-o', path.join(work, 'core.wasm'), '--import-namespace=primary', '--placeholder-namespace-prefix=later'], { stdio: ['ignore', 'ignore', 'inherit'] })
+    const core = fs.readFileSync(path.join(work, 'core.wasm'))
+    // The table with the functions of the packs: until a pack came, each place holds a call to its reader.
+    const slots = WebAssembly.Module.imports(new WebAssembly.Module(core)).filter((item) => item.module.startsWith('later.')).length
+    const read = readModule(core)
+    const tables = [...read.exportedTables].filter(([, index]) => read.tables[index] === slots)
+    if (tables.length !== 1) throw new Error(`${tables.length} of the engine's tables have ${slots} places`)
+    for (const old of fs.readdirSync(dir)) if (new RegExp(`^(${PACKS.join('|')})-[0-9a-f]{16}\\.wasm$`).test(old)) fs.rmSync(path.join(dir, old))
+    const files = {}
+    for (const pack of PACKS) {
+      const bytes = fs.readFileSync(path.join(work, `${pack}.wasm`))
+      const file = `${pack}-${createHash('sha256').update(bytes).digest('hex').slice(0, 16)}.wasm`
+      fs.writeFileSync(path.join(dir, file), bytes)
+      files[pack] = { file }
+    }
+    fs.writeFileSync(scriptFile, withLoader(fs.readFileSync(scriptFile, 'utf8'), files, tables[0][0], runs))
+    fs.writeFileSync(path.join(dir, 'early.js'), early(path.basename(wasmFile)))
+    fs.writeFileSync(wasmFile, core)
+    const sizes = { core: core.length, ...Object.fromEntries(PACKS.map((pack) => [pack, fs.statSync(path.join(dir, files[pack].file)).size])) }
+    return { known, functions: Object.fromEntries(Object.entries(packs).map(([pack, of]) => [pack, of.length])), sizes }
+  } finally {
+    fs.rmSync(work, { recursive: true })
+  }
+}
+
+/** Makes the list: what of the engine runs while the kit's `work` script does each part of its work on the documents. */
+export async function record({ dir, module: name, list, work: script, files }) {
+  const tool = await wasmSplit()
+  const module = readModule(fs.readFileSync(path.join(dir, `${name}_bg.wasm`)))
+  if (!module.names.size) throw new Error(`${dir}'s engine has no function names: build it with wasm-opt -g`)
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-packs-'))
+  try {
+    fs.writeFileSync(path.join(work, 'whole.wasm'), module.nameless)
+    fs.writeFileSync(path.join(work, 'package.json'), '{"type":"module"}')
+    fs.copyFileSync(path.join(dir, `${name}.js`), path.join(work, `${name}.js`))
+    execFileSync(tool, ['--instrument', ...FEATURES, path.join(work, 'whole.wasm'), '-o', path.join(work, `${name}_bg.wasm`)])
+    const functions = {}
+    const runs = {}
+    const seen = new Set()
+    for (const pack of ['core', 'edit']) {
+      const names = new Set()
+      // Each document in an engine of its own, a few at once; a file the engine refuses says nothing.
+      const waiting = [...files.entries()]
+      const one = async () => {
+        for (let next = waiting.shift(); next; next = waiting.shift()) {
+          const [index, file] = next
+          const args = [fileURLToPath(import.meta.url), 'run', path.join(work, `${name}.js`), path.resolve(script), pack, path.resolve(file), path.join(work, `${pack}-${index}`)]
+          const { stdout } = await promisify(execFile)(process.execPath, args, { encoding: 'utf8', maxBuffer: 1 << 26 })
+          for (const run of JSON.parse(stdout.trim().split('\n').at(-1))) names.add(run)
+        }
+      }
+      await Promise.all(Array.from({ length: Math.max(1, Math.floor(os.availableParallelism() / 2)) }, one))
+      const profiles = files.map((_, index) => path.join(work, `${pack}-${index}`)).filter((profile) => fs.existsSync(profile))
+      const merged = path.join(work, `${pack}.all`)
+      execFileSync(tool, ['--merge-profiles', ...profiles, '-o', merged])
+      const printed = execFileSync(tool, [`--print-profile=${merged}`, ...FEATURES, path.join(work, 'whole.wasm')], { encoding: 'utf8', maxBuffer: 1 << 28 })
+      const digests = new Set()
+      for (const line of printed.split('\n')) {
+        const used = line.match(/^\+ (\d+)$/)
+        const of = used && module.names.get(Number(used[1]) + module.importedFunctions)
+        if (of) digests.add(digestOf(of))
+      }
+      functions[pack] = [...digests].filter((digest) => !seen.has(digest)).sort()
+      for (const digest of digests) seen.add(digest)
+      runs[pack] = [...names].sort()
+    }
+    const lines = (digests) => Array.from({ length: Math.ceil(digests.length / 12) }, (_, line) => digests.slice(line * 12, line * 12 + 12).join(' '))
+    const { whole = {} } = await import(pathToFileURL(path.resolve(script)).href)
+    const note = 'Which functions of the engine go into the packs `core` and `edit`, as digests of their names and by whole modules; the rest goes into `rare`. Made by kition-base tools/engine-packs.mjs record; do not edit.'
+    fs.writeFileSync(list, `${JSON.stringify({ note, runs, whole, functions: Object.fromEntries(Object.entries(functions).map(([pack, digests]) => [pack, lines(digests)])) }, null, 1)}\n`)
+    return Object.fromEntries(Object.entries(functions).map(([pack, digests]) => [pack, digests.length]))
+  } finally {
+    fs.rmSync(work, { recursive: true })
+  }
+}
+
+/** One document's part of `record`, in a process of its own. */
+async function run([module, script, pack, file, profile]) {
+  const started = async (which) => {
+    const sdk = await import(`${pathToFileURL(module).href}${which}`)
+    return { sdk, wasm: sdk.initSync({ module: fs.readFileSync(module.replace(/\.js$/, '_bg.wasm')) }) }
+  }
+  const { sdk, wasm } = await started('')
+  // An engine beside the recorded one, for what the work needs made and does not do itself.
+  const another = async () => (await started('?another')).sdk
+  const work = await import(pathToFileURL(script).href)
+  const names = new Set()
+  try {
+    await work[pack](sdk, path.basename(file), new Uint8Array(fs.readFileSync(file)), (name) => names.add(name), another)
+  } catch (error) {
+    if (error instanceof WebAssembly.RuntimeError) throw error
+    return console.log('[]')
+  }
+  const room = 1 << 20
+  const at = wasm.__wbindgen_malloc(room, 8)
+  fs.writeFileSync(profile, Buffer.from(wasm.memory.buffer, at, wasm.__write_profile(at, room)))
+  console.log(JSON.stringify([...names]))
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const [command, ...rest] = process.argv.slice(2)
+  if (command === 'run') await run(rest)
+  else {
+    const options = { files: [] }
+    for (let index = 0; index < rest.length; index++) {
+      if (rest[index].startsWith('--')) options[rest[index].slice(2)] = rest[++index]
+      else options.files.push(rest[index])
+    }
+    const asked = { dir: options.engine, module: options.module, list: options.list, work: options.work, files: options.files }
+    if (!['split', 'record'].includes(command) || !asked.dir || !asked.module || !asked.list || (command === 'record' && (!asked.work || !asked.files.length))) {
+      console.error('usage: engine-packs.mjs split --engine <dir> --module <name> --list <file>\n       engine-packs.mjs record --engine <dir> --module <name> --list <file> --work <script> <document>...')
+      process.exit(2)
+    }
+    if (command === 'record') console.log(`engine-packs: ${JSON.stringify(await record(asked))} functions listed in ${asked.list}`)
+    else {
+      const { known, functions, sizes } = await split(asked)
+      const mb = (bytes) => `${(bytes / 1e6).toFixed(1)} MB`
+      console.log(`engine-packs: ${Object.keys(functions).map((pack) => `${pack} ${functions[pack]} functions, ${mb(sizes[pack])}`).join('; ')}`)
+      console.log(`engine-packs: ${(known * 100).toFixed(1)}% of the listed functions are in this engine`)
+      if (known < 0.95) console.warn(`engine-packs: ${asked.list} is out of date: a page now waits for a later pack more often. Make it again with "record".`)
+    }
+  }
+}

@@ -507,6 +507,14 @@ if (moduleDir && manifest.engine) {
   } else {
     await sdk.default({ module_or_path: fs.readFileSync(path.join(moduleDir, `${manifest.engine.module}_bg.wasm`)) })
   }
+  // An engine in packs (tools/engine-packs.mjs) comes with all of them, as they were cut from this one.
+  for (const [index, name] of (sdk.packs?.names ?? []).entries()) {
+    const packed = sdk.packs.files[index]
+    const at = path.join(moduleDir, packed)
+    if (!fs.existsSync(at)) fail(`engine/${packed}`, `is not there: ${manifest.engine.module}.js reads the engine's part ${name} from it`)
+    else if (!packed.includes(crypto.createHash('sha256').update(fs.readFileSync(at)).digest('hex').slice(0, 16))) fail(`engine/${packed}`, 'has not the content its name says')
+    else await sdk.packs.load(name).catch((error) => fail(`engine/${packed}`, `does not fit ${manifest.engine.module}_bg.wasm: ${error.message}`))
+  }
   const Document = sdk[manifest.engine.class]
   if (!Document) fail('engine.class', `${manifest.engine.module} exports no ${manifest.engine.class}`)
   else {
