@@ -9,6 +9,7 @@ import { EditorFrame } from './frame/EditorFrame'
 import { catalogTabs, type MenuTabOptions } from './frame/menus'
 import { MenuItem } from '@kition/tessera/ui'
 import { createKitStrings, KitEditorProvider, type KitEditor } from './editor'
+import type { KitUiPersonal } from '@kition/kit-ui-protocol'
 import { EMPTY_UI_CONFIG, type UiConfig } from './uiConfig'
 import { createUiStore, type UiStore } from './uiStore'
 import type { KitCommand } from './engine/kitModule'
@@ -54,7 +55,7 @@ function render(node: ReactNode) {
   return root
 }
 
-function store(part: Partial<UiConfig> = {}, action: () => void = () => undefined, customize: ((hide: string[]) => Promise<void>) | null = null): UiStore {
+function store(part: Partial<UiConfig> = {}, action: () => void = () => undefined, customize: ((personal: KitUiPersonal) => Promise<void>) | null = null): UiStore {
   return createUiStore({ ...EMPTY_UI_CONFIG, ...part }, customize, action)
 }
 

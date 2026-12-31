@@ -1186,6 +1186,16 @@ describe('mountKit', () => {
     await vi.waitFor(() => expect(pressed).toEqual([{ id: 'submit', document: { path: 'a.psd', dirty: false, revision: 1 } }]))
     expect(configured).toEqual([{ disable: ['action:save'] }])
     expect(await connection.elements()).toEqual([{ id: 'panel:layers', kind: 'panel', label: 'Layers', parent: null, hidden: false, disabled: false }])
+    // What the person chose is kept whole and unread, within its limit.
+    const personal = { hide: [], layout: { quick: ['command:x'], 'tab:later': ['group:later/a'] }, mode: 'menus' as const }
+    await kit!.request('host/customize', { personal })
+    expect(kept.at(-1)).toEqual({ personal })
+    await expect(kit!.request('host/customize', { personal: { hide: ['x'.repeat(64 * 1024)] } })).rejects.toMatchObject({ data: { reason: 'too-large' } })
+    await expect(kit!.request('host/customize', { personal: ['tool:Brush'] as never })).rejects.toMatchObject({ code: -32602 })
+    expect(kept).toHaveLength(2)
+    const places = { modes: ['menus' as const], places: [{ id: 'quick', label: 'Quick access', arrangeable: true, defaults: [], shown: ['command:x'] }] }
+    kit!.handle('ui/places', () => places)
+    expect(await connection.places()).toEqual(places)
     connection.close()
   })
 })

@@ -3,16 +3,21 @@
  * the buttons it adds, and what the person hid. Pure functions over element ids such as
  * `command:image.crop`, `menu:Filter/Blur`, and `panel:layers`.
  */
-import { KitRpcError, type KitUiConfig, type KitUiHostButton } from '@kition/kit-ui-protocol'
+import { KitRpcError, type KitUiConfig, type KitUiHostButton, type KitUiLayout, type KitUiPersonal } from '@kition/kit-ui-protocol'
 import type { KitCommand } from './engine/kitModule'
 import { NO_MODE_RULES, isDisplayMode, type DisplayMode, type ModeRules } from './frame/modes'
+import { matches, parseLayout } from './uiLayout'
+
+export { matches }
 
 /**
  * A parsed configuration: every list present, every entry valid. `personal` is the person's hides;
  * `modes` the display modes the host allows and presets. `menusOf` is the kit's, not the host's: the
- * menus of its declared catalog that hold each command (`commandMenus`), by element id.
+ * menus of its declared catalog that hold each command (`commandMenus`), by element id. `layout` is
+ * the host's arrangement of the places, `menuLabels` the names of the menus only its buttons make;
+ * `personalLayout` and `personalMode` are the person's own arrangement and display mode.
  */
-export type UiConfig = { hide: string[]; disable: string[]; add: KitUiHostButton[]; personal: string[]; modes: ModeRules; menusOf?: ReadonlyMap<string, readonly string[]> }
+export type UiConfig = { hide: string[]; disable: string[]; add: KitUiHostButton[]; personal: string[]; modes: ModeRules; layout: KitUiLayout; menuLabels: Record<string, Record<string, string>>; personalLayout: KitUiLayout; personalMode: DisplayMode | null; menusOf?: ReadonlyMap<string, readonly string[]> }
 
 export const EMPTY_UI_CONFIG: UiConfig = Object.freeze({
   hide: Object.freeze([]) as unknown as string[],
@@ -20,10 +25,14 @@ export const EMPTY_UI_CONFIG: UiConfig = Object.freeze({
   add: Object.freeze([]) as unknown as KitUiHostButton[],
   personal: Object.freeze([]) as unknown as string[],
   modes: NO_MODE_RULES,
+  layout: Object.freeze({}),
+  menuLabels: Object.freeze({}),
+  personalLayout: Object.freeze({}),
+  personalMode: null,
 }) as UiConfig
 
-const ID = /^(command|menu|tool|panel|tab|group|action|control):(?=\S)[^*]*\*?$/
-const PLACE = /^(menu:\S.*|group:[^/\s]+\/\S.*|action)$/
+const ID = /^(command|menu|tool|panel|tab|group|action|control|popup):(?=\S)[^*]*\*?$/
+const PLACE = /^(menu:\S.*|popup:\S.*|group:[^/\s]+\/\S.*|quick|action)$/
 
 /** Commands that are also document actions: hiding the action denies the command. */
 const COMMAND_ACTIONS: ReadonlyMap<string, string> = new Map([
@@ -57,28 +66,60 @@ function ids(value: unknown, where: string, warn: Warn): string[] {
 }
 
 const optional = (value: unknown, type: string) => value === undefined || typeof value === type
+const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value)
+
+/** A name by locale: an object of texts that are not empty; null otherwise. */
+function labelOf(value: unknown): Record<string, string> | null {
+  if (!isObject(value)) return null
+  const texts = Object.values(value)
+  return texts.length > 0 && texts.every((text) => typeof text === 'string' && text.length > 0) ? { ...(value as Record<string, string>) } : null
+}
 
 function button(value: unknown, warn: Warn): KitUiHostButton | null {
   const item = (value && typeof value === 'object' ? value : {}) as Partial<KitUiHostButton>
-  const plainLabel = item.label && typeof item.label === 'object' && !Array.isArray(item.label) ? item.label : null
-  const labels = plainLabel ? Object.values(plainLabel) : []
+  const label = labelOf(item.label)
   const valid =
     typeof item.id === 'string' &&
     item.id !== '' &&
     typeof item.place === 'string' &&
     PLACE.test(item.place) &&
-    plainLabel !== null &&
-    labels.length > 0 &&
-    labels.every((text) => typeof text === 'string' && text.length > 0) &&
+    label !== null &&
     optional(item.icon, 'string') &&
     optional(item.shortcut, 'string') &&
     optional(item.disabled, 'boolean') &&
-    optional(item.pressed, 'boolean')
+    optional(item.pressed, 'boolean') &&
+    (item.command === undefined || (typeof item.command === 'string' && item.command !== '')) &&
+    (item.params === undefined || (item.command !== undefined && isObject(item.params)))
   if (!valid) {
     warn(`ui.add: ${show(value)} is not a valid button`)
     return null
   }
-  return { id: item.id!, place: item.place!, label: { ...item.label! }, icon: item.icon, shortcut: item.shortcut, disabled: item.disabled, pressed: item.pressed }
+  return {
+    id: item.id!,
+    place: item.place!,
+    label: label!,
+    icon: item.icon,
+    shortcut: item.shortcut,
+    disabled: item.disabled,
+    pressed: item.pressed,
+    ...(item.command !== undefined ? { command: item.command, ...(item.params ? { params: item.params } : {}) } : {}),
+  }
+}
+
+/** The names a host gives its own menus, menu by menu. */
+function menuLabelsOf(value: unknown, warn: Warn): Record<string, Record<string, string>> {
+  if (value === undefined) return {}
+  if (!isObject(value)) {
+    warn('ui.menuLabels is not an object')
+    return {}
+  }
+  const out: Record<string, Record<string, string>> = {}
+  for (const [menu, names] of Object.entries(value)) {
+    const label = labelOf(names)
+    if (menu.startsWith('menu:') && label) out[menu] = label
+    else warn(`ui.menuLabels[${show(menu)}] is not a menu's names`)
+  }
+  return out
 }
 
 /** Drops a button whose id repeats an earlier one, with a warning (UI-C4). */
@@ -134,20 +175,29 @@ export function parseUiConfig(raw: unknown, warn: Warn = consoleWarn): UiConfig 
   if (config.add !== undefined && !Array.isArray(config.add)) warn('ui.add is not a list')
   const parsedButtons = Array.isArray(config.add) ? config.add.map((item) => button(item, warn)).filter((item): item is KitUiHostButton => item !== null) : []
   const add = dedupeButtons(parsedButtons, warn)
-  let personal: string[] = []
-  if (config.personal !== undefined) {
-    if (config.personal !== null && typeof config.personal === 'object' && !Array.isArray(config.personal)) {
-      personal = ids(config.personal.hide, 'personal.hide', warn)
-    } else {
-      warn('ui.personal is not an object')
-    }
+  if (config.personal !== undefined && !isObject(config.personal)) warn('ui.personal is not an object')
+  const chosen: KitUiPersonal = isObject(config.personal) ? config.personal : {}
+  if (chosen.mode !== undefined && !isDisplayMode(chosen.mode)) warn(`ui.personal.mode: ${show(chosen.mode)} is not a display mode`)
+  return {
+    hide: ids(config.hide, 'hide', warn),
+    disable: ids(config.disable, 'disable', warn),
+    add,
+    personal: ids(chosen.hide, 'personal.hide', warn),
+    modes: modes(config.modes, warn),
+    layout: parseLayout(config.layout, 'layout', warn),
+    menuLabels: menuLabelsOf(config.menuLabels, warn),
+    personalLayout: parseLayout(chosen.layout, 'personal.layout', warn),
+    personalMode: isDisplayMode(chosen.mode) ? chosen.mode : null,
   }
-  return { hide: ids(config.hide, 'hide', warn), disable: ids(config.disable, 'disable', warn), add, personal, modes: modes(config.modes, warn) }
 }
 
-/** Whether `pattern` names `id`: the same id, or a prefix ending in `*`. */
-export function matches(pattern: string, id: string) {
-  return pattern.endsWith('*') ? id.startsWith(pattern.slice(0, -1)) : pattern === id
+/** What the person chose, as the host keeps it: the hides always, the rest where there is any. */
+export function personalOf(config: UiConfig): KitUiPersonal {
+  return {
+    hide: config.personal,
+    ...(Object.keys(config.personalLayout).length ? { layout: config.personalLayout } : {}),
+    ...(config.personalMode ? { mode: config.personalMode } : {}),
+  }
 }
 
 /** The ids an element answers to: its own, every menu above it (a command or a menu), and its action. */
@@ -191,10 +241,15 @@ export function buttonsAt(config: UiConfig, place: string) {
   return config.add.filter((item) => item.place === place)
 }
 
-/** A host button's label for `locale`: the exact tag, its language, `en-US`, then the id (own keys only, so `constructor` is no label). */
+/** A name for `locale`: the exact tag, its language, `en-US`, then `fallback` (own keys only, so `constructor` is no label). */
+export function nameFor(label: Record<string, string>, locale: string, fallback: string) {
+  const own = (tag: string) => (Object.hasOwn(label, tag) ? label[tag] : undefined)
+  return own(locale) ?? own(locale.split('-')[0]) ?? own('en-US') ?? fallback
+}
+
+/** A host button's label for `locale`, else its id. */
 export function buttonLabel(item: KitUiHostButton, locale: string) {
-  const own = (tag: string) => (Object.hasOwn(item.label, tag) ? item.label[tag] : undefined)
-  return own(locale) ?? own(locale.split('-')[0]) ?? own('en-US') ?? item.id
+  return nameFor(item.label, locale, item.id)
 }
 
 /** The error a refused command answers with (UI-C2). `step` names the `ai/run` step, in the message and the data. */

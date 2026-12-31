@@ -349,11 +349,11 @@ export function connectHost(kit: { id: string; version: string; capabilities?: s
           const configured = (raw: unknown): UiConfig => (menusOf ? { ...parseUiConfig(raw), menusOf } : parseUiConfig(raw))
           const ui = createUiStore(
             configured(init.ui),
-            init.capabilities.includes('customize') ? async (hide) => void (await peer.request('host/customize', { personal: { hide } })) : null,
+            init.capabilities.includes('customize') ? async (personal) => void (await peer.request('host/customize', { personal })) : null,
             (params) => peer.notify('ui/action', params),
           )
-          // Malformed params (no object) configure nothing rather than throw.
-          peer.on('ui/configure', (params) => ui.replace(configured(params?.ui)))
+          // Malformed params (no object) configure nothing rather than throw; without `personal`, what the person chose stays.
+          peer.on('ui/configure', (params) => ui.replace(configured(params?.ui), { keepPersonal: params?.ui?.personal === undefined }))
           document.documentElement.lang = init.locale
           const permissions = parseDocumentPermissions(init.document.permissions)
           const restoreOutput = guardFrameOutput(permissions)

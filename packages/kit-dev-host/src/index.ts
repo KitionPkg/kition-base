@@ -74,7 +74,7 @@
  * own (origin `save`, `agent`, ...); `restoreCheckpoint` restores one as the host's "restore this
  * version" does (`kdmState/restore`).
  */
-import { fileError, KitRpcError, mountKit, type KitOpenedDocument, type KitCheckpoint, type KitConnection, type KitLink, type KitLinkRef, type KitLinksPickParams, type KitOpenParams, type KitGenerateErrorReason, type KitGenerateParams, type KitGenerateResult, type KitFileGrant, type KitFilesManifest, type KitFilesPickParams, type KitPeerPresenceInput, type KitPresence, type KitSchemaReport, type RestoreOrigin, type KitUiConfig, type KitView } from '@kition/kit-host'
+import { fileError, KitRpcError, mountKit, type KitOpenedDocument, type KitCheckpoint, type KitConnection, type KitLink, type KitLinkRef, type KitLinksPickParams, type KitOpenParams, type KitGenerateErrorReason, type KitGenerateParams, type KitGenerateResult, type KitFileGrant, type KitFilesManifest, type KitFilesPickParams, type KitPeerPresenceInput, type KitPresence, type KitSchemaReport, type RestoreOrigin, type KitUiConfig, type KitUiPersonal, type KitView } from '@kition/kit-host'
 import { sha256Hex, type LiveExport } from '@kition/kit-ui-protocol'
 import { DevCollaboration, type DevPeerLease } from './devCollaboration'
 import { checkNoPaths, type PathLeak } from './checkNoPaths'
@@ -481,14 +481,14 @@ export function startDevHost(options: DevHostOptions = {}) {
   // `?modes=classic` pins the editor's display mode (flow tests that click the Classic ribbon).
   const queryModes = modesInit(new URLSearchParams(location.search).get('modes'))
   let hostConfig: KitUiConfig = queryModes ? { modes: queryModes } : {}
-  const personal = (): string[] => {
+  const personal = (): KitUiPersonal => {
     try {
-      return JSON.parse(localStorage.getItem(personalKey) ?? '[]') as string[]
+      return JSON.parse(localStorage.getItem(personalKey) ?? '{}') as KitUiPersonal
     } catch {
-      return []
+      return {}
     }
   }
-  const current = (): KitUiConfig => ({ ...hostConfig, personal: { hide: personal() } })
+  const current = (): KitUiConfig => ({ ...hostConfig, personal: personal() })
 
   // A small panel in the header: paste a configuration, apply it, switch the scheme.
   const panel = document.createElement('details')
@@ -509,7 +509,7 @@ export function startDevHost(options: DevHostOptions = {}) {
   select.addEventListener('change', () => setScheme(select.value === 'dark' ? 'dark' : 'light'))
 
   function configure(ui: KitUiConfig) {
-    hostConfig = { hide: ui.hide, disable: ui.disable, add: ui.add, modes: ui.modes ?? queryModes }
+    hostConfig = { hide: ui.hide, disable: ui.disable, add: ui.add, modes: ui.modes ?? queryModes, layout: ui.layout, menuLabels: ui.menuLabels }
     field.value = JSON.stringify(hostConfig, null, 2)
     connection?.configure(current())
   }
@@ -716,7 +716,7 @@ export function startDevHost(options: DevHostOptions = {}) {
             status.textContent = `host shortcut ${key.key}`
           },
           customize: ({ personal: kept }) => {
-            localStorage.setItem(personalKey, JSON.stringify(kept.hide))
+            localStorage.setItem(personalKey, JSON.stringify(kept))
           },
           action: (params) => {
             actions.push(params)

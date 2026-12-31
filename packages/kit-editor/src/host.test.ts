@@ -427,6 +427,13 @@ describe('connectHost', () => {
     await connection.ui.setPersonal(['tool:Brush'])
     expect(customizeCalls).toEqual([{ personal: { hide: ['tool:Brush'] } }])
 
+    // A configuration without `personal` leaves what the person chose; one with it replaces it.
+    hostPeer.notify('ui/configure', { ui: { hide: ['menu:View'] } })
+    await vi.waitFor(() => expect(connection.ui.get().hide).toEqual(['menu:View']))
+    expect(connection.ui.get().personal).toEqual(['tool:Brush'])
+    hostPeer.notify('ui/configure', { ui: { personal: {} } })
+    await vi.waitFor(() => expect(connection.ui.get().personal).toEqual([]))
+
     const actions: unknown[] = []
     hostPeer.on('ui/action', (params) => actions.push(params))
     connection.ui.action({ id: 'x', document: { path: 'a.psd', dirty: false, revision: 0 } })
