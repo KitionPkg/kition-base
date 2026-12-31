@@ -16,6 +16,7 @@ import { DocumentActions, HistoryGroup, KitEditorContext, ShellFrame, ToolOption
 import { nameFor } from '../uiConfig'
 import { isArranged } from '../uiPlaces'
 import { HostButtons } from '../HostButtons'
+import { QuickBar } from '../QuickBar'
 import { isMac } from '../host'
 import { useExport, type ExportOptions } from '../useExport'
 import { usePrint, useSaveCopy, type SaveCopyOptions } from '../fileMenu'
@@ -737,6 +738,7 @@ export function EditorFrame({ barHistory, autosave, tabs, tab, onTab, defaultTab
       <div className="kui-frame-top" data-menus-only={onlyMenus || undefined} data-testid={`${testId}-top-bar`}>
         {title ? <div className="kui-frame-title">{title}</div> : null}
         {mode === 'menus' ? <MenusStrip tabs={shown} menus={menus} /> : <TabStrip tabs={shown} active={activeId} onTab={choose} menus={menus} />}
+        <QuickBar />
         <div className="kui-ribbon-end">
           <DocumentActions
             before={

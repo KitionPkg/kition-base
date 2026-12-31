@@ -1,0 +1,218 @@
+// @vitest-environment jsdom
+/** The quick access bar and an element's right-click menu (protocol section 9, UI-C10, UI-C13, UI-C18). */
+import { act, type ReactNode } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { KitUiHostButton, KitUiPersonal } from '@kition/kit-ui-protocol'
+import { CommandButton, KIT_UI_CATALOGS, KitEditorProvider, type KitEditor } from './editor'
+import { EditorFrame } from './frame/EditorFrame'
+import { catalogTabs } from './frame/menus'
+import type { KitCommand } from './engine/kitModule'
+import { movedBefore } from './QuickBar'
+import type { MenuRow } from './uiCatalog'
+import { EMPTY_UI_CONFIG, type UiConfig } from './uiConfig'
+import { createActionRegistry, type KitActions } from './uiElements'
+import { createUiStore } from './uiStore'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+const command = (id: string, menu: string[], more: Partial<KitCommand> = {}): KitCommand => ({ id, title: id, description: null, group: '', mutates: true, enabled: true, menu, shortcut: null, ...more })
+const ENGINE = [command('table.insert', ['Insert']), command('image.insert', ['Insert']), command('format.bold', ['Format'])]
+const row = (path: string[], id: string, label: string): MenuRow => ({ path, label, command: id })
+const CATALOG = [row(['Insert'], 'table.insert', 'Table'), row(['Insert'], 'image.insert', 'Image'), row(['Insert'], 'kit:colors', 'Colours'), row(['Format'], 'format.bold', 'Bold')]
+const TABS = catalogTabs(CATALOG)
+
+let container: HTMLDivElement
+let roots: Root[] = []
+afterEach(() => {
+  for (const root of roots) act(() => root.unmount())
+  roots = []
+  container?.remove()
+  localStorage.clear()
+})
+function render(node: ReactNode) {
+  container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  roots.push(root)
+  act(() => root.render(node))
+}
+
+type Options = { config?: Partial<UiConfig>; keeps?: boolean; disabled?: string[]; actions?: KitActions; children?: ReactNode }
+/** An editor in a frame, whose host keeps what the person chooses (`keeps`); answers what it was given to keep. */
+function open({ config = {}, keeps = true, disabled = [], actions, children }: Options = {}) {
+  const customize = vi.fn(async (_personal: KitUiPersonal) => undefined)
+  const pressed = vi.fn()
+  const ui = createUiStore({ ...EMPTY_UI_CONFIG, ...config }, keeps ? customize : null, pressed)
+  const strings = KIT_UI_CATALOGS['en-US']
+  const editor = {
+    session: { doc: { info: { canUndo: true, canRedo: false, dirty: false, revision: 1 } }, dirty: false, saving: false, editedBy: null },
+    host: { ui, kit: { id: 'kit.test', version: '1' }, display: 'menus', readOnly: false, init: { locale: 'en-US', capabilities: [], shortcuts: [], document: { path: 'a' } }, declaration: { menus: CATALOG }, peer: { handle() {} }, openAgent: vi.fn() },
+    commands: ENGINE,
+    canUndo: true,
+    canRedo: false,
+    byId: new Map(ENGINE.map((item) => [item.id, item])),
+    enabled: (id: string) => !disabled.includes(id),
+    run: vi.fn(async () => null),
+    ask: vi.fn(),
+    query: vi.fn(),
+    save: vi.fn(async () => undefined),
+    dialog: null,
+    setDialog: vi.fn(),
+    t: (key: string, values: Record<string, string> = {}) => (strings[key] ?? key).replace(/\{(\w+)\}/g, (_, name: string) => values[name] ?? ''),
+    phrase: (english: string) => english,
+    testId: 'k',
+    actions: createActionRegistry(),
+  } as unknown as KitEditor
+  if (actions) editor.actions.set({}, actions)
+  render(
+    <KitEditorProvider editor={editor}>
+      <EditorFrame tabs={TABS}>{children}</EditorFrame>
+    </KitEditorProvider>,
+  )
+  return { editor, ui, customize, pressed }
+}
+
+const byTestId = (id: string) => document.querySelector(`[data-testid="${id}"]`) as HTMLElement | null
+const click = (element: Element | null) => act(async () => void element!.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+const rightClick = (element: Element | null) => act(async () => void element!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 })))
+const bar = () => byTestId('k-quick')
+/** The bar's buttons in order, `---` for a separator; null when it is not drawn. */
+const inBar = () => (bar() ? [...bar()!.children].map((item) => item.getAttribute('data-kit-ui-id') ?? '---') : null)
+const quick = (id: string) => bar()!.querySelector<HTMLButtonElement>(`[data-kit-ui-id="${id}"]`)
+/** Right-clicks a row of a menu of the frame. */
+async function onRow(menu: string, id: string) {
+  await click(byTestId(`k-menu-${menu}`))
+  await rightClick(document.querySelector(`.kui-popover [data-kit-ui-id="${id}"]`))
+}
+const offered = () => [...document.querySelectorAll('.kui-hide-menu [role="menuitem"]')].map((item) => item.textContent)
+const button = (id: string, place: string): KitUiHostButton => ({ id, place, label: { 'en-US': `Host ${id}` } })
+
+describe('the quick access bar', () => {
+  it('is not drawn while it holds nothing, or nothing that can be drawn', () => {
+    open()
+    expect(bar()).toBeNull()
+    open({ config: { layout: { quick: ['command:format.bold', '---', 'command:gone'] }, hide: ['command:format.bold'] } })
+    expect(bar()).toBeNull()
+  })
+
+  it('draws what the host presets and what the person adds, between the menus and the document actions', () => {
+    open({ config: { add: [button('t', 'quick')], layout: { quick: ['command:format.bold', '---', '*'] }, personalLayout: { quick: ['*', '---', 'command:table.insert', '---'] } } })
+    expect(inBar()).toEqual(['command:format.bold', '---', 'host:t', '---', 'command:table.insert'])
+    const top = [...byTestId('k-top-bar')!.children]
+    expect(top.indexOf(bar()!)).toBe(top.findIndex((item) => item.classList.contains('kui-ribbon-end')) - 1)
+    expect(bar()!.getAttribute('aria-label')).toBe('Quick access')
+  })
+
+  it('presses an element as its menu does, greys what cannot run, and tells the host where its button was pressed', async () => {
+    const { editor, pressed } = open({ disabled: ['table.insert'], config: { add: [button('t', 'menu:Insert')], layout: { quick: ['command:format.bold', 'command:table.insert', 'host:t'] } } })
+    await click(quick('command:format.bold'))
+    expect(editor.run).toHaveBeenCalledWith('format.bold', undefined)
+    expect(quick('command:table.insert')!.disabled).toBe(true)
+    await click(quick('host:t'))
+    expect(pressed).toHaveBeenCalledWith(expect.objectContaining({ id: 't', place: 'quick' }))
+  })
+
+  it('leaves out a control that a menu draws whole', () => {
+    open({ config: { layout: { quick: ['control:colors', 'command:format.bold'] } }, actions: { 'control:colors': { run: () => undefined, render: () => 'grid' } } })
+    expect(inBar()).toEqual(['command:format.bold'])
+  })
+})
+
+describe('dragging along the bar', () => {
+  const layout = { quick: ['command:format.bold', '---', 'command:table.insert', 'command:gone', 'command:image.insert'] }
+  /** A drag event at a side of a button (jsdom has no `DragEvent`, and its boxes are empty: 0 is a button's left half). */
+  const drag = (type: string, element: Element, side: 'left' | 'right' = 'left') =>
+    act(async () => void element.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: side === 'left' ? 0 : 5 }), { dataTransfer: { setData: () => undefined, effectAllowed: '' } })))
+
+  it('moves a button before another or to the end, and keeps what is not drawn now', async () => {
+    const { customize } = open({ config: { layout } })
+    await drag('dragstart', quick('command:image.insert')!)
+    await drag('dragover', quick('command:format.bold')!)
+    expect(quick('command:format.bold')!.getAttribute('data-drop')).toBe('before')
+    await drag('drop', bar()!)
+    expect(inBar()).toEqual(['command:image.insert', 'command:format.bold', '---', 'command:table.insert'])
+    expect(customize).toHaveBeenLastCalledWith({ hide: [], layout: { quick: ['command:image.insert', 'command:format.bold', '---', 'command:table.insert', 'command:gone'] } })
+    await drag('dragstart', quick('command:image.insert')!)
+    await drag('dragover', quick('command:table.insert')!, 'right')
+    expect(quick('command:table.insert')!.getAttribute('data-drop')).toBe('after')
+    await drag('drop', quick('command:table.insert')!)
+    // As the host has it again: nothing of the person's is left to keep.
+    expect(customize).toHaveBeenLastCalledWith({ hide: [] })
+  })
+
+  it('changes nothing for a button dropped where it was, or a drag that ends elsewhere', async () => {
+    const { customize } = open({ config: { layout } })
+    await drag('dragstart', quick('command:table.insert')!)
+    await drag('dragover', quick('command:format.bold')!, 'right')
+    await drag('drop', quick('command:format.bold')!)
+    await drag('dragstart', quick('command:table.insert')!)
+    await drag('dragover', quick('command:format.bold')!)
+    await drag('dragend', quick('command:table.insert')!)
+    expect(bar()!.querySelector('[data-drop]')).toBeNull()
+    expect(customize).not.toHaveBeenCalled()
+  })
+
+  it('is not offered when the host keeps nothing', () => {
+    open({ keeps: false, config: { layout } })
+    expect(quick('command:format.bold')!.getAttribute('draggable')).toBeNull()
+  })
+
+  it('finds the place in the list', () => {
+    expect(movedBefore(['a', '---', 'b', 'c'], 'c', 'a')).toEqual(['c', 'a', '---', 'b'])
+    expect(movedBefore(['a', 'b'], 'a', null)).toEqual(['b', 'a'])
+    expect(movedBefore(['a', 'b'], 'a', 'a')).toEqual(['a', 'b'])
+    expect(movedBefore(['a', 'b'], 'a', 'gone')).toEqual(['a', 'b'])
+  })
+})
+
+describe('the right-click menu of an element', () => {
+  it('puts it in the bar, and takes it off there', async () => {
+    const { customize } = open()
+    await onRow('Insert', 'command:table.insert')
+    expect(offered()).toEqual(['Add to quick access', 'Hide “Table”', 'Customize interface…'])
+    await click(byTestId('k-quick-add'))
+    expect(inBar()).toEqual(['command:table.insert'])
+    expect(customize).toHaveBeenLastCalledWith({ hide: [], layout: { quick: ['command:table.insert'] } })
+    await rightClick(quick('command:table.insert'))
+    expect(offered()).toEqual(['Remove from quick access', 'Hide “Table”', 'Customize interface…'])
+    await click(byTestId('k-quick-remove'))
+    expect(bar()).toBeNull()
+    expect(customize).toHaveBeenLastCalledWith({ hide: [] })
+  })
+
+  it('takes off what the host preset, and a button of the host only where the person put it', async () => {
+    const { customize } = open({ config: { add: [button('own', 'quick'), button('t', 'menu:Insert')], layout: { quick: ['command:format.bold', '*'] } } })
+    await rightClick(quick('command:format.bold'))
+    await click(byTestId('k-quick-remove'))
+    expect(inBar()).toEqual(['host:own'])
+    expect(customize).toHaveBeenLastCalledWith({ hide: [], layout: { quick: ['host:own', '-command:format.bold'] } })
+    await rightClick(quick('host:own'))
+    expect(offered()).toEqual(['Customize interface…'])
+    await click(document.querySelector('.kui-hide-menu-backdrop'))
+    await act(async () => void document.querySelector('.kui-hide-menu-backdrop')!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })))
+    await onRow('Insert', 'host:t')
+    expect(offered()).toEqual(['Add to quick access', 'Customize interface…'])
+    await click(byTestId('k-quick-add'))
+    expect(inBar()).toEqual(['host:own', 'host:t'])
+    await rightClick(quick('host:t'))
+    expect(offered()).toEqual(['Remove from quick access', 'Customize interface…'])
+  })
+
+  it('hides it at once, with a notice that brings it back', async () => {
+    const { ui, customize } = open({ config: { personal: ['command:image.insert'] } })
+    await onRow('Insert', 'command:table.insert')
+    await click(byTestId('k-hide-element'))
+    expect(customize).toHaveBeenLastCalledWith({ hide: ['command:image.insert', 'command:table.insert'] })
+    expect(document.body.textContent).toContain('“Table” is hidden')
+    const undo = [...document.querySelectorAll('button')].filter((item) => item.textContent === 'Undo').at(-1)!
+    await click(undo)
+    expect(ui.get().personal).toEqual(['command:image.insert'])
+  })
+
+  it('does not offer the bar to a button that runs a command with its own parameters, or to a menu', async () => {
+    open({ children: <CommandButton command="table.insert" params={{ rows: 3 }} /> })
+    await rightClick(document.querySelector('.kui-frame-main [data-kit-ui-id="command:table.insert"], .kui-frame-main button'))
+    expect(offered()).toEqual(['Hide “Table”', 'Customize interface…'])
+  })
+})

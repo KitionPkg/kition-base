@@ -7,7 +7,7 @@ import { createContext, useContext, useMemo, useSyncExternalStore, type ReactNod
 import type { KitUiHostButton } from '@kition/kit-ui-protocol'
 import { ElementsProvider, type Elements } from '@kition/tessera/ui'
 import { EMPTY_UI_CONFIG, buttonsAt, uiState } from './uiConfig'
-import { createUiStore, type UiStore } from './uiStore'
+import { createUiStore, type PersonalChange, type UiStore } from './uiStore'
 
 export type UiContextValue = {
   store: UiStore
@@ -28,6 +28,8 @@ export type UiContextValue = {
   openCustomize: (() => void) | null
   /** Hides an element for the person at once; null without the `customize` capability. */
   hide: ((id: string) => void) | null
+  /** Changes what the person chose, at once; null (or absent) without the `customize` capability. */
+  changePersonal?: ((change: PersonalChange) => void) | null
   /** Draws the host's buttons at a place (the editor gives `HostButtons`; `ui.tsx` cannot import it). */
   renderButtons: (place: string, as: 'menu' | 'ribbon' | 'action') => ReactNode
   /**
@@ -69,6 +71,7 @@ export function useUi() {
     offerHide: context?.offerHide ?? null,
     openCustomize: context?.openCustomize ?? null,
     hide: context?.hide ?? null,
+    changePersonal: context?.changePersonal ?? null,
     renderButtons: context?.renderButtons ?? (() => null),
   }
 }
