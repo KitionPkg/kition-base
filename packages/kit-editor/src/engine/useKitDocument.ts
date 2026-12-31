@@ -953,6 +953,8 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
     [refresh, repaints],
   )
 
+  /** The commands that change nothing of the document, once the editor read what there are (`commands`). */
+  const looks = useRef<ReadonlySet<string>>(new Set())
   /**
    * Runs an engine command, after the tool events still waiting (`orderCommands`); throws when
    * the engine refuses it. `damage` limits the repaint, and `refresh` what the editor refreshes
@@ -963,7 +965,9 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
       if (!docRef.current) return null
       if (options.inOrder) return track(runNow(command, params, damage, options))
       const persons = options.agent === undefined && (options.origin === undefined || options.origin.kind === 'person')
-      return track((persons ? ordered : passing)(() => runNow(command, params, damage, options)))
+      const work = () => runNow(command, params, damage, options)
+      // Waiting on the page, a person's change is unsaved as one that waits in the engine is.
+      return track(persons ? ordered(work, false, !looks.current.has(command)) : passing(work))
     },
     [ordered, passing, runNow, track],
   )
@@ -1002,7 +1006,11 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
   }, [quietGestures, refresh, track])
   if (!COMMAND_ORDER.has(tool)) COMMAND_ORDER.set(tool, order)
 
-  const commands = useCallback(async () => (docRef.current ? docRef.current.commands() : []), [])
+  const commands = useCallback(async () => {
+    const list = docRef.current ? await docRef.current.commands() : []
+    looks.current = new Set(list.filter((command) => !command.mutates).map((command) => command.id))
+    return list
+  }, [])
   /** The commands the engine refuses now, asked after the tool events still waiting (`ordered`), as `run` is. */
   const disabledCommands = useCallback(async () => ordered(async () => (docRef.current ? docRef.current.disabledCommands() : [])), [ordered])
 

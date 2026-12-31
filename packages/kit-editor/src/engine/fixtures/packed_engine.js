@@ -41,7 +41,7 @@ export const packs = {
     core: ['edit.copy', 'version', 'check', 'exportLive', 'receiveLive', 'editorState', 'restoreEditorState', 'caret.right'],
     edit: ['text.insert', 'comment.add', 'typeKeys', 'tools', 'scopes', 'save', 'snapshot', 'blobs', 'blobsSince', 'startLive', 'acceptLive'],
   },
-  reads: ['scopes', 'tools'],
+  reads: ['agentScopes', 'scopes', 'tools', 'chart.list'],
   ready: (name) => ready.has(name),
   load(name) {
     if (ready.has(name)) return Promise.resolve()
@@ -52,7 +52,7 @@ export const packs = {
 
 export default async function prepare() {}
 
-const COMMANDS = ['text.insert', 'chart.insert', 'comment.add'].map((id) => ({ id, title: id, menu: ['Edit'], mutates: true, enabled: true }))
+const COMMANDS = ['text.insert', 'chart.insert', 'comment.add', 'chart.list'].map((id) => ({ id, title: id, menu: ['Edit'], mutates: id !== 'chart.list', enabled: true }))
 const PACK = new Map([...packs.runs.core.map((name) => [name, null]), ...packs.runs.edit.map((name) => [name, 'edit'])])
 
 export class PackedDocument extends NotesDocument {

@@ -295,6 +295,29 @@ describe('commands after engine tool events', () => {
     expect(current.session.held).toBe(false)
   })
 
+  it("holds a person's command that waits on the page behind a click, but not one that changes nothing", async () => {
+    const { engine, current } = await mount()
+    Object.assign(engine, { held: { waiting: 1, refused: 0 }, commands: async () => [{ id: 'edit.copy', mutates: false }, { id: 'edit.paste', mutates: true }] })
+    await act(async () => void (await current.session.commands()))
+    let come!: () => void
+    engine.tool.mockImplementationOnce((name: string) => {
+      engine.posted.push(name)
+      return new Promise((resolve) => (come = () => resolve({ value: TEXT, changed: false })))
+    })
+    engine.posted.length = 0
+    await act(async () => current.tools.canvasTool.doubleClick?.({ x: 1, y: 1, pressure: 1 } as never, { viewport: { view: { zoom: 1 } } } as never))
+    await act(async () => void current.session.run('edit.copy'))
+    expect(current.session.held).toBe(false)
+    await act(async () => void current.session.run('edit.paste', { text: 'x' }))
+    expect(current.session.held, 'closing the document now would lose it').toBe(true)
+    await act(async () => {
+      come()
+      await new Promise((resolve) => setTimeout(resolve, 80))
+    })
+    expect(engine.posted.slice(0, 3)).toEqual(['pointer', 'execute edit.copy', 'execute edit.paste'])
+    expect(current.session.held).toBe(false)
+  })
+
   it('does not call a document unsaved for what goes to others while the engine waits', async () => {
     const { engine, current } = await mount()
     let sent!: () => void

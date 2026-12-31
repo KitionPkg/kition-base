@@ -14,7 +14,7 @@ export type EnginePacks = {
    * of the engine's member. What is in none of them may need every pack.
    */
   readonly runs: Readonly<Record<string, readonly string[]>>
-  /** The members an editor calls that only read the document: what comes after one does not wait for it. */
+  /** The members an editor calls, and the commands it queries, that only read the document: what comes after one does not wait for it. */
   readonly reads?: readonly string[]
   ready(name: string): boolean
   /**
@@ -180,7 +180,7 @@ export class PackGate {
     return this.reads(name) || this.runs.get('core')?.has(name) === true
   }
 
-  /** Whether the engine's member `name` only reads the document. */
+  /** Whether the engine's member or command `name` only reads the document. */
   reads(name: string): boolean {
     return this.pure.has(name)
   }

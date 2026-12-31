@@ -238,13 +238,14 @@ describe('a worker with an engine in packs', () => {
     // Which objects a typed key would touch: refused, the key would be gone.
     const asked = [send({ method: 'invoke', name: 'scopes', args: [] }), send({ method: 'tool', name: 'tools', args: [], settled: false }), send({ method: 'disabledCommands' })]
     const agent = send({ method: 'agentInspect' } as unknown as KitEngineRequest)
+    const agents = send({ method: 'invoke', name: 'agentScopes', args: [] })
     for (let time = 1; time <= 6; time++) {
       await vi.waitFor(() => expect(state.asked).toHaveLength(time))
       state.lose('edit')
       await quiet()
       self.dispatchEvent(new Event('online'))
     }
-    expect(await answered(agent)).toMatchObject({ ok: false, reason: 'resources-unavailable' })
+    for (const answer of [agent, agents]) expect(await answered(answer)).toMatchObject({ ok: false, reason: 'resources-unavailable' })
     expect(asked.map((answer) => answer())).toEqual([undefined, undefined, undefined])
     await vi.waitFor(() => expect(state.asked).toHaveLength(7))
     state.come('edit')
@@ -310,6 +311,20 @@ describe('a worker with an engine in packs', () => {
     expect(check(), 'an agent has its own check, which no recorded work ran').toBeUndefined()
     state.come('rare')
     expect((await answered(check)).ok).toBe(true)
+    expect(state.early).toEqual([])
+  })
+
+  it('has typing go on past a command that only answers something, which waits for the last pack', async () => {
+    const state = await opened(false)
+    await ask(draw)
+    state.come('edit')
+    await vi.waitFor(() => expect(state.asked).toEqual(['edit', 'rare']))
+    // The editor asks it after every change: where the charts are.
+    const charts = send(execute('chart.list'))
+    expect(result(await ask(execute('text.insert', { text: 'b' })))).toBe('"Ab"')
+    expect(charts()).toBeUndefined()
+    state.come('rare')
+    expect((await answered(charts)).ok).toBe(true)
     expect(state.early).toEqual([])
   })
 
