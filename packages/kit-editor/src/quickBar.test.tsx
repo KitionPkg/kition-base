@@ -216,3 +216,87 @@ describe('the right-click menu of an element', () => {
     expect(offered()).toEqual(['Hide “Table”', 'Customize interface…'])
   })
 })
+
+describe('the customize dialog\'s quick access page', () => {
+  const layout = { quick: ['command:format.bold', '---', 'command:table.insert', 'command:gone'] }
+  const page = () => document.querySelector('[data-testid="kit-customize-quick"]')
+  const listed = () => (page() ? [...page()!.querySelectorAll('li')].map((item) => item.getAttribute('data-element')) : [])
+  const choices = () => [...document.querySelectorAll('[data-testid="kit-customize-choices"] button')].map((item) => item.getAttribute('data-element'))
+  const press = (id: string, action: 'up' | 'down' | 'remove') => document.querySelector<HTMLButtonElement>(`[data-testid="kit-customize-quick"] [data-element="${id}"] [data-action="${action}"]`)!
+  const add = (id: string) => document.querySelector(`[data-testid="kit-customize-choices"] [data-element="${id}"]`)
+  const save = () => click(document.querySelector('.kui-dialog [data-action="save"]'))
+  /** Opens it from the right-click menu of the bar's first button, or from a menu row while the bar is empty. */
+  async function customize() {
+    if (bar()) await rightClick(bar()!.querySelector('[data-kit-ui-id]'))
+    else await onRow('Insert', 'command:table.insert')
+    await click(byTestId('k-hide-customize'))
+    if (!document.querySelector('[data-testid="kit-customize-choices"]')) await click(byTestId('kit-customize-page-quick'))
+  }
+  async function type(text: string) {
+    const field = document.querySelector<HTMLInputElement>('[data-testid="kit-customize-choices"]')!.previousElementSibling as HTMLInputElement
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, text)
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
+
+  it('finds commands by name or menu and adds them, in order', async () => {
+    const { customize: kept } = open()
+    await customize()
+    expect(listed()).toEqual([])
+    expect(choices()).toEqual(['command:table.insert', 'command:image.insert', 'command:format.bold'])
+    await type('insert im')
+    expect(choices()).toEqual(['command:image.insert'])
+    await click(add('command:image.insert'))
+    await type('bold')
+    await click(add('command:format.bold'))
+    expect(listed()).toEqual(['command:image.insert', 'command:format.bold'])
+    expect(choices()).toEqual([])
+    expect(kept).not.toHaveBeenCalled()
+    await save()
+    expect(kept).toHaveBeenCalledTimes(1)
+    expect(kept).toHaveBeenLastCalledWith({ hide: [], layout: { quick: ['command:image.insert', 'command:format.bold'] } })
+    expect(inBar()).toEqual(['command:image.insert', 'command:format.bold'])
+  })
+
+  it('moves and removes, keeps the keyboard on the button, and keeps what it cannot show', async () => {
+    const { customize: kept } = open({ config: { layout, add: [button('t', 'quick')] } })
+    await customize()
+    expect(listed()).toEqual(['command:format.bold', '---', 'command:table.insert', 'host:t'])
+    expect(press('command:format.bold', 'up').disabled).toBe(true)
+    expect(press('host:t', 'remove').disabled).toBe(true)
+    press('command:table.insert', 'up').focus()
+    await click(press('command:table.insert', 'up'))
+    expect(document.activeElement).toBe(press('command:table.insert', 'up'))
+    await click(press('command:table.insert', 'up'))
+    // First now: Up is disabled, so the keyboard goes to the next button of its row.
+    expect(document.activeElement).toBe(press('command:table.insert', 'down'))
+    await click(press('command:format.bold', 'remove'))
+    expect(listed()).toEqual(['command:table.insert', '---', 'host:t'])
+    await save()
+    expect(kept).toHaveBeenLastCalledWith({ hide: [], layout: { quick: ['command:table.insert', '---', 'command:gone', 'host:t', '-command:format.bold'] } })
+  })
+
+  it('restores the host\'s configuration: hides, every arranged place, and the display mode', async () => {
+    const { customize: kept, ui } = open({ config: { layout, personal: ['command:image.insert'], personalLayout: { quick: ['-command:format.bold'], 'menu:Insert': ['command:image.insert'] }, personalMode: 'menus' } })
+    await customize()
+    expect(listed()).toEqual(['command:table.insert'])
+    await click(document.querySelector('.kui-dialog [data-action="restore"]'))
+    expect(listed()).toEqual(['command:format.bold', '---', 'command:table.insert'])
+    expect(kept).not.toHaveBeenCalled()
+    await save()
+    expect(kept).toHaveBeenLastCalledWith({ hide: [] })
+    expect(ui.get()).toMatchObject({ personal: [], personalLayout: {}, personalMode: null })
+  })
+
+  it('offers what the person hid no more, and lets them take it off', async () => {
+    const { customize: kept } = open({ config: { personal: ['command:format.bold'], personalLayout: { quick: ['command:format.bold', 'command:table.insert'] }, hide: ['command:image.insert'] } })
+    expect(inBar()).toEqual(['command:table.insert'])
+    await customize()
+    expect(listed()).toEqual(['command:format.bold', 'command:table.insert'])
+    expect(choices()).toEqual([])
+    await click(press('command:format.bold', 'remove'))
+    await save()
+    expect(kept).toHaveBeenLastCalledWith({ hide: ['command:format.bold'], layout: { quick: ['command:table.insert'] } })
+  })
+})

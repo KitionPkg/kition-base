@@ -8,6 +8,7 @@ import type { KitUiHostButton } from '@kition/kit-ui-protocol'
 import { ElementsProvider, type Elements } from '@kition/tessera/ui'
 import { EMPTY_UI_CONFIG, buttonsAt, uiState } from './uiConfig'
 import { createUiStore, type PersonalChange, type UiStore } from './uiStore'
+import type { CustomizePage } from './CustomizeDialog'
 
 export type UiContextValue = {
   store: UiStore
@@ -25,7 +26,7 @@ export type UiContextValue = {
    */
   offerHide: ((id: string, x: number, y: number, options?: { place?: string; quick?: boolean }) => void) | null
   /** Opens the customize dialog; null without the `customize` capability. */
-  openCustomize: (() => void) | null
+  openCustomize: ((page?: CustomizePage) => void) | null
   /** Hides an element for the person at once; null without the `customize` capability. */
   hide: ((id: string) => void) | null
   /** Changes what the person chose, at once; null (or absent) without the `customize` capability. */

@@ -37,7 +37,8 @@ import { HOST_PREFIX, placeOf } from './uiLayout'
 import { ElementMenu, type ElementMenuState } from './ElementMenu'
 import type { PersonalChange } from './uiStore'
 import type { FrameTab } from './frame/menus'
-import { CustomizeDialog } from './CustomizeDialog'
+import { CustomizeInterface } from './CustomizeInterface'
+import type { CustomizePage } from './CustomizeDialog'
 import { PasswordDialog } from './PasswordDialog'
 import { RenderFailure } from './RenderFailure'
 import { KitEngineRefusal, RESOURCES_REASON } from './engine/refusal'
@@ -110,6 +111,9 @@ export const KIT_UI_CATALOGS: Record<string, Catalog> = {
     customizeRestore: 'Restore defaults',
     customizeSave: 'Save',
     customizeFailed: 'Could not keep your customization',
+    customizeShow: 'Show',
+    customizeQuickEmpty: 'Nothing yet. Choose below what you use most.',
+    customizeSeparator: 'Separator',
     hideElement: 'Hide',
     hideElementNamed: 'Hide “{name}”',
     elementHidden: 'Hidden',
@@ -117,6 +121,8 @@ export const KIT_UI_CATALOGS: Record<string, Catalog> = {
     quickAccess: 'Quick access',
     quickAdd: 'Add to quick access',
     quickRemove: 'Remove from quick access',
+    moveUp: 'Move up',
+    moveDown: 'Move down',
     expandPanelGroup: 'Expand panel group',
     collapsePanelGroup: 'Collapse panel group',
     closePanel: 'Close Panel',
@@ -484,6 +490,9 @@ export const KIT_UI_CATALOGS: Record<string, Catalog> = {
     customizeRestore: '恢复默认',
     customizeSave: '保存',
     customizeFailed: '无法保存你的自定义设置',
+    customizeShow: '显示',
+    customizeQuickEmpty: '还没有内容。在下面选择你常用的命令。',
+    customizeSeparator: '分隔线',
     hideElement: '隐藏',
     hideElementNamed: '隐藏“{name}”',
     elementHidden: '已隐藏',
@@ -491,6 +500,8 @@ export const KIT_UI_CATALOGS: Record<string, Catalog> = {
     quickAccess: '快速访问栏',
     quickAdd: '添加到快速访问栏',
     quickRemove: '从快速访问栏移除',
+    moveUp: '上移',
+    moveDown: '下移',
     expandPanelGroup: '展开面板组',
     collapsePanelGroup: '折叠面板组',
     closePanel: '关闭面板',
@@ -1963,7 +1974,7 @@ export function ShellFrame({ top, status, statusEnd, onStatusClick, canvas, zoom
    * every render). A `ui/configure` that arrives while the dialog is open shows the next time it
    * opens.
    */
-  const [customizing, setCustomizing] = useState<KitUiElement[] | null>(null)
+  const [customizing, setCustomizing] = useState<{ elements: KitUiElement[]; page?: CustomizePage } | null>(null)
   const [elementAt, setElementAt] = useState<ElementMenuState | null>(null)
   const closeElement = useCallback(() => setElementAt(null), [])
   // Refs, so the context below stays the same object while strings and the catalog change.
@@ -1999,7 +2010,7 @@ export function ShellFrame({ top, status, statusEnd, onStatusClick, canvas, zoom
         ? {
             ...outer,
             offerHide: (id, x, y, options) => setElementAt({ id, x, y, ...options }),
-            openCustomize: () => setCustomizing(catalog.current()),
+            openCustomize: (page) => setCustomizing({ elements: catalog.current(), page }),
             hide: (id) => void keep.current({ hide: [...store.get().personal, id] }),
             changePersonal: (change) => void keep.current(change),
           }
@@ -2199,13 +2210,12 @@ export function ShellFrame({ top, status, statusEnd, onStatusClick, canvas, zoom
           />
         ) : null}
         {customizing ? (
-          <CustomizeDialog
-            catalog={customizing}
-            personal={ui.config.personal}
-            labels={{ title: t('customizeTitle'), search: t('customizeSearch'), restore: t('customizeRestore'), cancel: t('cancel'), save: t('customizeSave') }}
-            onSave={(hide) => {
+          <CustomizeInterface
+            catalog={customizing.elements}
+            page={customizing.page}
+            onSave={(change) => {
               setCustomizing(null)
-              void keep.current({ hide })
+              void keep.current(change)
             }}
             onClose={() => setCustomizing(null)}
           />

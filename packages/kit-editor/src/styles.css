@@ -950,6 +950,53 @@ body {
   gap: 8px;
   min-height: 26px;
 }
+.kui-customize-quick {
+  list-style: none;
+  max-height: 30vh;
+  margin: 0 0 12px;
+  padding: 0;
+  overflow: auto;
+}
+.kui-customize-quick ~ .kui-customize-tree,
+.kui-customize-empty ~ .kui-customize-tree {
+  max-height: 30vh;
+}
+.kui-customize-empty {
+  margin: 4px 0 12px;
+  color: var(--kit-text-muted);
+}
+.kui-customize-blank {
+  flex: none;
+  width: 15px;
+}
+.kui-customize-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kui-customize-where {
+  flex: none;
+  max-width: 50%;
+  overflow: hidden;
+  color: var(--kit-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kui-customize-add {
+  width: 100%;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: default;
+}
+.kui-customize-add:is(:hover, :focus-visible) {
+  background: var(--kit-surface-muted);
+}
 
 .kui-hide-menu-backdrop {
   background: transparent;

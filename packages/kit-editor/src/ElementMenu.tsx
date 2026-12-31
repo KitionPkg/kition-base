@@ -8,6 +8,7 @@ import { useKitEditor } from './editor'
 import { useElementItems } from './uiElements'
 import { useUi } from './uiContext'
 import { HOST_PREFIX } from './uiLayout'
+import { QUICK } from './uiPlaces'
 import { quickIds, quickLayout, quickRemovable } from './QuickBar'
 
 export type ElementMenuState = { id: string; x: number; y: number; place?: string; quick?: boolean }
@@ -62,7 +63,7 @@ export function ElementMenu({ at, label, onClose }: { at: ElementMenuState; labe
         {canRemove ? <MenuItem label={t('quickRemove')} onSelect={act(() => changePersonal?.({ layout: quickLayout(ui.config, quickIds(ui.config).filter((item) => item !== id)) }))} testId={`${testId}-quick-remove`} /> : null}
         {canHide ? <MenuItem label={name === null ? t('hideElement') : t('hideElementNamed', { name })} onSelect={act(hide)} testId={`${testId}-hide-element`} /> : null}
         {canAdd || canRemove || canHide ? <MenuSeparator /> : null}
-        <MenuItem label={t('customize')} onSelect={act(() => openCustomize?.())} testId={`${testId}-hide-customize`} />
+        <MenuItem label={t('customize')} onSelect={act(() => openCustomize?.(at.place === QUICK ? 'quick' : undefined))} testId={`${testId}-hide-customize`} />
       </div>
     </div>
   )
