@@ -1,7 +1,7 @@
 /** "Customize interface" for this editor: what it lists as it opens, and what saving it changes of the person's. */
 import { useState } from 'react'
 import type { KitUiElement } from '@kition/kit-ui-protocol'
-import { CustomizeDialog, type CustomizePage, type QuickChoice, type QuickPage } from './CustomizeDialog'
+import { CustomizeDialog, offeredIn, type CustomizePage, type QuickChoice, type QuickPage } from './CustomizeDialog'
 import { quickIds, quickLayout, quickRemovable } from './QuickBar'
 import { useKitEditor } from './editor'
 import { buttonLabel } from './uiConfig'
@@ -37,9 +37,10 @@ export function CustomizeInterface({ catalog, page, onSave, onClose }: { catalog
       const found = item(id, QUICK)
       if (found && !found.render) choices.push({ id, label: found.label, icon: found.icon, where })
     }
+    const offered = offeredIn(catalog)
     for (const element of catalog) {
       const inMenu = element.kind === 'command' && element.parent !== null
-      if (!element.hidden && (inMenu || element.kind === 'control' || element.kind === 'tool')) add(element.id, whereOf(element, byId))
+      if (offered(element) && (inMenu || element.kind === 'control' || element.kind === 'tool')) add(element.id, whereOf(element, byId))
     }
     for (const button of config.add) add(`${HOST_PREFIX}${button.id}`)
     const known = new Map(choices.map((choice) => [choice.id, choice]))

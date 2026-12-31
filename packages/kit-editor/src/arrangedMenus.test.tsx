@@ -140,6 +140,32 @@ describe('a menu with a list', () => {
     expect(byTestId('k-menu-Format')).toBeNull()
   })
 
+  it('disables an element brought to a menu the host disables, and not the host\'s own button', () => {
+    const layout = { 'menu:Insert': ['command:format.bold', 'host:t'] }
+    render(frame(fakeEditor({ config: { add: [button('t', 'action')], layout, disable: ['menu:Insert'] } })))
+    menuOf('Insert')
+    const disabled = (id: string) => document.querySelector<HTMLButtonElement>(`.kui-popover [data-kit-ui-id="${id}"]`)!.disabled
+    expect([disabled('command:format.bold'), disabled('host:t')]).toEqual([true, false])
+    click(byTestId('k-menu-Insert'))
+    menuOf('Format')
+    expect(disabled('command:format.bold')).toBe(false)
+  })
+
+  it('has a tool once the engine lists it', () => {
+    const editor = fakeEditor({ config: { layout: { 'menu:Format': ['*', 'tool:pen'] } } })
+    const drawn = (tools: KitTools | null) => (
+      <KitEditorProvider editor={editor} tools={tools}>
+        <Frame options={{}} catalog={CATALOG} props={{}}>
+          {null}
+        </Frame>
+      </KitEditorProvider>
+    )
+    const root = render(drawn(null))
+    expect(menuOf('Format')).toEqual(['command:format.bold'])
+    act(() => root.render(drawn(TOOLS)))
+    expect(held(document.querySelector('.kui-popover')!)).toEqual(['command:format.bold', 'tool:pen'])
+  })
+
   it('never moves the File menu', () => {
     const catalog = [row(['File'], 'file.properties', 'Properties…'), ...CATALOG]
     const commands = [...ENGINE, command('file.properties', ['File'])]
@@ -181,6 +207,24 @@ describe('the host\'s own menu', () => {
     expect(menuOf('Insert')).toEqual(['host:t'])
     expect(byTestId('before')).toBeNull()
   })
+
+  it('stays too for a button in a submenu, or one a list brought', () => {
+    const personal = ['menu:Insert', 'menu:Format']
+    render(frame(fakeEditor({ config: { add: [button('t', 'menu:Insert/Notes'), button('a', 'action')], layout: { 'menu:Format': ['*', 'host:a'] }, personal } })))
+    expect(menuOf('Insert')).toEqual(['menu:Insert/Notes'])
+    hover(byUiId('menu:Insert/Notes')!.closest('.kui-submenu'))
+    expect(held(document.querySelector('.kui-submenu-popover')!)).toEqual(['host:t'])
+    click(byTestId('k-menu-Insert'))
+    expect(menuOf('Format')).toEqual(['host:a'])
+  })
+
+  it('is not drawn for a button that cannot be drawn here', () => {
+    const gone = { command: 'gone' }
+    const config = { add: [button('a', 'menu:Tickets', gone), button('b', 'menu:Insert/Notes', gone), button('c', 'menu:Format', gone)], hide: ['command:footnote.insert'], personal: ['menu:Format'] }
+    render(frame(fakeEditor({ config })))
+    expect([byTestId('k-menu-Tickets'), byTestId('k-menu-Format')]).toEqual([null, null])
+    expect(menuOf('Insert')).not.toContain('menu:Insert/Notes')
+  })
 })
 
 /** Looks elements up as a place of the frame does. */
@@ -216,6 +260,15 @@ describe('an element by its id', () => {
     expect(items['command:format.bold']?.disabled).toBe(true)
   })
 
+  it('is there while one of the menus that hold it is not hidden', () => {
+    const catalog = [...CATALOG, row(['Insert'], 'sum', 'Sum'), row(['Format'], 'sum', 'Total')]
+    const sum = (personal: string[]) => {
+      render(frame(fakeEditor({ config: { personal } }), {}, <Look ids={['command:sum']} />, {}, catalog))
+      return found['command:sum']?.label
+    }
+    expect([sum([]), sum(['menu:Insert']), sum(['menu:Insert', 'menu:Format'])]).toEqual(['Sum', 'Total', undefined])
+  })
+
   it('is not there when a read-only document refuses it, the kit never shows it, or nothing runs it', () => {
     expect(look(fakeEditor({ readOnly: true }), ['command:format.bold', 'command:view.zoom'])).toMatchObject({ 'command:format.bold': null, 'command:view.zoom': { label: 'view.zoom' } })
     expect(look(fakeEditor(), ['command:format.bold', 'control:symbol', 'menu:Insert', 'group:a/b'], { hidden: (item) => item.command === 'format.bold' })).toEqual({ 'command:format.bold': null, 'control:symbol': null, 'menu:Insert': null, 'group:a/b': null })
@@ -228,6 +281,23 @@ describe('an element by its id', () => {
     expect(editor.run).toHaveBeenCalledWith('sum', { function: 'AVERAGE' })
     expect(look(fakeEditor({ declaration, config: { hide: ['command:sum'] } }), ['control:average'])['control:average']).toBeNull()
     expect(look(fakeEditor({ declaration, config: { disable: ['command:sum'] } }), ['control:average'])['control:average']?.disabled).toBe(true)
+  })
+
+  it('runs the command of a declared control from its menu row and the generated ribbon, and is hidden there with it', () => {
+    const declaration = { controls: [{ id: 'control:symbol', label: 'symbol', command: 'sum', params: { function: 'AVERAGE' } }] }
+    for (const display of ['menus', 'classic'] as const) {
+      const drawn = (config: Partial<UiConfig> = {}) => {
+        const editor = fakeEditor({ declaration, display, config })
+        render(frame(editor, {}, null, { defaultTab: 'Insert' }))
+        if (display === 'menus') menuOf('Insert')
+        return { editor, row: document.querySelector(display === 'menus' ? '.kui-popover [data-kit-ui-id="control:symbol"]' : '.kui-ribbon-panel [data-kit-ui-id="control:symbol"]') }
+      }
+      const { editor, row: symbol } = drawn()
+      expect(symbol!.textContent).toContain('Symbol')
+      click(symbol)
+      expect(editor.run).toHaveBeenCalledWith('sum', { function: 'AVERAGE' })
+      expect(drawn({ hide: ['command:sum'] }).row).toBeNull()
+    }
   })
 
   it('chooses an engine tool', () => {
@@ -296,6 +366,10 @@ describe('a host\'s button that runs a command (UI-C15)', () => {
     expect(items({ config: { disable: ['command:table.insert'] } })?.disabled).toBe(true)
     expect(items({ disabled: ['table.insert'] })?.disabled).toBe(true)
     expect(items({})?.disabled).toBe(false)
+  })
+
+  it('stays when the person hides the command or its menu', () => {
+    for (const personal of [['command:table.insert'], ['menu:Insert']]) expect(look(fakeEditor({ config: { add, personal } }), ['host:warning', 'command:table.insert'])).toMatchObject({ 'host:warning': { disabled: false }, 'command:table.insert': null })
   })
 
   it('does not run by its key while the host denies the command', () => {

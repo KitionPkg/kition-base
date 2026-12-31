@@ -13,9 +13,10 @@ import type { FrameTab, MenuTree } from './frame/menus'
 import { hostIcon } from './hostIcons'
 import { COMMAND_FALLBACK_ICON, commandIcon, toolIcon } from './toolIcons'
 import { KIT_COMMAND_PREFIX, catalogRowId, type KitUiDeclaration, type MenuRow } from './uiCatalog'
-import { buttonLabel } from './uiConfig'
+import { buttonLabel, buttonsAt, type UiState } from './uiConfig'
 import { useUi } from './uiContext'
 import { HOST_PREFIX } from './uiLayout'
+import { isArranged } from './uiPlaces'
 
 /** What a control of the kit's does now, and how it looks where a menu or the quick access bar draws it. */
 export type KitAction = {
@@ -145,6 +146,10 @@ function popupRow(declaration: KitUiDeclaration | null | undefined, id: string) 
 const NO_VERSION = { subscribe: () => () => undefined, version: () => 0 }
 const NO_COMMENTS: ReadonlySet<string> = new Set()
 
+/** What hides an element: the host and the person, or for a button of the host's the host alone (UI-C13). */
+const hiddenHere = (state: UiState) => state.hidden
+const hiddenByHost = (state: UiState) => state.hostHidden
+
 /** An icon a rule names, or none: the generic one says nothing. */
 const named = (icon: IconComponent) => (icon === COMMAND_FALLBACK_ICON ? undefined : icon)
 
@@ -152,37 +157,49 @@ const named = (icon: IconComponent) => (icon === COMMAND_FALLBACK_ICON ? undefin
  * Looks an element up by its id: `item(id, place)` answers it as `place` draws it, or `null` when
  * there is nothing to draw (hidden, unknown, not offered in a read-only document, nothing to do
  * here). `source` is the row it is drawn from, when that is not the kit's menu row (a pop-up
- * menu's own name for it). `version` moves when a registered action changes, for what is memoized
- * over `item`.
+ * menu's own name for it). `owned(id)`: whether a `kit:` row is drawn from its element, a control
+ * whose action the kit registered or that runs a command. `buttons(place)`: the ids of the host's
+ * buttons drawn at the end of `place`, none where a list places them. `version` moves when a
+ * registered action or the tools change, for what is memoized over `item`.
  */
-export function useElementItems(): { item: (id: string, place?: string, source?: ElementSource) => ElementItem | null; version: number } {
+export type ElementItems = {
+  item: (id: string, place?: string, source?: ElementSource) => ElementItem | null
+  owned: (id: string) => boolean
+  buttons: (place: string) => string[]
+  version: string
+}
+
+export function useElementItems(): ElementItems {
   const context = useContext(KitEditorContext)
   const ui = useUi()
   const editor = context?.editor ?? null
   const registry = editor?.actions ?? null
   const { subscribe, version: versionOf } = registry ?? NO_VERSION
-  const version = useSyncExternalStore(subscribe, versionOf)
+  const actions = useSyncExternalStore(subscribe, versionOf)
+  const version = [actions, ...(context?.tools?.tools ?? []).map((entry) => entry.id)].join(' ')
   const readOnly = editor?.host.readOnly === true
   const comments = editor?.comments ?? NO_COMMENTS
   const frame = context?.frame?.current ?? null
   const declaration = editor?.host.declaration
 
-  /** The kit's menu row for `id`; `null` when it has rows and shows none of them here. */
-  const sourceOf = (id: string): Source | null | undefined => {
+  /** The kit's menu row for `id`, in a menu that is not hidden if there is one; `null` when it has rows and shows none of them here. */
+  const sourceOf = (id: string, hidden = hiddenHere): Source | null | undefined => {
     const rows = sources(frame?.tabs ?? null, declaration).get(id)
-    return rows && (rows.find((source) => !source.tree?.hidden?.(source.row) && (!readOnly || source.view || id.startsWith('command:'))) ?? null)
+    if (!rows) return undefined
+    const offered = rows.filter((source) => !source.tree?.hidden?.(source.row) && (!readOnly || source.view || id.startsWith('command:')))
+    return offered.find((source) => !hidden(ui.state(id, source.row.path))) ?? offered[0] ?? null
   }
 
-  const command = (id: string, params?: Record<string, unknown>, given?: Source): ElementItem | null => {
+  const command = (id: string, params?: Record<string, unknown>, given?: Source, hidden = hiddenHere): ElementItem | null => {
     if (!editor) return null
     const known = editor.byId.get(id)
     const uiId = `command:${id}`
     const state = ui.state(uiId)
-    if (!known || state.hidden || frame?.hidden?.(id) || (readOnly && refusedReadOnly(known, comments, params))) return null
-    const source = given ?? sourceOf(uiId)
+    if (!known || hidden(state) || ui.sessionHidden(id) || frame?.hidden?.(id) || (readOnly && refusedReadOnly(known, comments, params))) return null
+    const source = given ?? sourceOf(uiId, hidden)
     if (source === null) return null
     const under = source ? ui.state(uiId, source.row.path) : null
-    if (under?.hidden) return null
+    if (under && hidden(under)) return null
     const { tree, row } = source ?? {}
     return {
       id: uiId,
@@ -249,8 +266,9 @@ export function useElementItems(): { item: (id: string, place?: string, source?:
   const host = (id: string, place?: string): ElementItem | null => {
     const button = ui.config.add.find((entry) => `${HOST_PREFIX}${entry.id}` === id)
     if (!button) return null
-    // A button of the host that runs a command of the kit is drawn, and refused, as the command is (UI-C15).
-    const runs = button.command ? command(button.command, button.params) : undefined
+    // A button of the host that runs a command of the kit is drawn, and refused, as the command is
+    // (UI-C15), but for what the person hid: they cannot take the host's button away.
+    const runs = button.command ? command(button.command, button.params, undefined, hiddenByHost) : undefined
     if (runs === null) return null
     return {
       id,
@@ -263,14 +281,24 @@ export function useElementItems(): { item: (id: string, place?: string, source?:
     }
   }
 
+  const element = (id: string, source?: ElementSource) => {
+    if (id.startsWith('command:')) return command(id.slice('command:'.length), undefined, source)
+    if (id.startsWith('control:')) return control(id, source)
+    return id.startsWith('tool:') ? tool(id) : null
+  }
+
+  const item: ElementItems['item'] = (id, place, source) => {
+    if (id.startsWith(HOST_PREFIX)) return host(id, place)
+    const found = element(id, source)
+    // In a menu the host disables, an element brought there is disabled with the menu's own.
+    return found && !found.disabled && place && /^(menu|popup):/.test(place) && ui.state(place).disabled ? { ...found, disabled: true } : found
+  }
+
   return {
     version,
-    item: (id, place, source) => {
-      if (id.startsWith('command:')) return command(id.slice('command:'.length), undefined, source)
-      if (id.startsWith('control:')) return control(id, source)
-      if (id.startsWith('tool:')) return tool(id)
-      return id.startsWith(HOST_PREFIX) ? host(id, place) : null
-    },
+    item,
+    owned: (id) => registry?.get(id) !== undefined || declaration?.controls?.some((entry) => entry.id === id && entry.command !== undefined) === true,
+    buttons: (place) => (isArranged(ui.config, place) ? [] : buttonsAt(ui.config, place).map((button) => `${HOST_PREFIX}${button.id}`).filter((id) => item(id, place) !== null)),
   }
 }
 

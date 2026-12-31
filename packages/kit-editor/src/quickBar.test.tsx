@@ -9,7 +9,7 @@ import { EditorFrame } from './frame/EditorFrame'
 import { catalogTabs } from './frame/menus'
 import type { KitCommand } from './engine/kitModule'
 import { movedBefore } from './QuickBar'
-import type { MenuRow } from './uiCatalog'
+import type { KitUiDeclaration, MenuRow } from './uiCatalog'
 import { EMPTY_UI_CONFIG, type UiConfig } from './uiConfig'
 import { createActionRegistry, type KitActions } from './uiElements'
 import { createUiStore } from './uiStore'
@@ -50,16 +50,16 @@ function render(node: ReactNode) {
   act(() => root.render(node))
 }
 
-type Options = { config?: Partial<UiConfig>; keeps?: boolean; disabled?: string[]; actions?: KitActions; children?: ReactNode }
+type Options = { config?: Partial<UiConfig>; keeps?: boolean; disabled?: string[]; actions?: KitActions; declaration?: KitUiDeclaration; children?: ReactNode }
 /** An editor in a frame, whose host keeps what the person chooses (`keeps`); answers what it was given to keep. */
-function open({ config = {}, keeps = true, disabled = [], actions, children }: Options = {}) {
+function open({ config = {}, keeps = true, disabled = [], actions, declaration, children }: Options = {}) {
   const customize = vi.fn(async (_personal: KitUiPersonal) => undefined)
   const pressed = vi.fn()
   const ui = createUiStore({ ...EMPTY_UI_CONFIG, ...config }, keeps ? customize : null, pressed)
   const strings = KIT_UI_CATALOGS['en-US']
   const editor = {
     session: { doc: { info: { canUndo: true, canRedo: false, dirty: false, revision: 1 } }, dirty: false, saving: false, editedBy: null },
-    host: { ui, kit: { id: 'kit.test', version: '1' }, display: 'menus', readOnly: false, init: { locale: 'en-US', capabilities: [], shortcuts: [], document: { path: 'a' } }, declaration: { menus: CATALOG }, peer: { handle() {} }, openAgent: vi.fn() },
+    host: { ui, kit: { id: 'kit.test', version: '1' }, display: 'menus', readOnly: false, init: { locale: 'en-US', capabilities: [], shortcuts: [], document: { path: 'a' } }, declaration: { menus: CATALOG, ...declaration }, peer: { handle() {} }, openAgent: vi.fn() },
     commands: ENGINE,
     canUndo: true,
     canRedo: false,
@@ -256,6 +256,12 @@ describe('the right-click menu of an element', () => {
     expect(offered()).toEqual(['Remove from quick access', 'Customize interface…'])
   })
 
+  it('does not take off a button the host\'s list put there from another place', async () => {
+    open({ config: { add: [button('t', 'menu:Insert')], layout: { quick: ['host:t'] } } })
+    await rightClick(quick('host:t'))
+    expect(offered()).toEqual(['Customize interface…'])
+  })
+
   it('hides it at once, with a notice that brings it back', async () => {
     const { ui, customize } = open({ config: { personal: ['command:image.insert'] } })
     await onRow('Insert', 'command:table.insert')
@@ -344,6 +350,17 @@ describe('the customize dialog\'s quick access page', () => {
     await save()
     expect(kept).toHaveBeenLastCalledWith({ hide: [] })
     expect(ui.get()).toMatchObject({ personal: [], personalLayout: {}, personalMode: null })
+  })
+
+  it('does not offer what is in something the host hides', async () => {
+    const declaration = { panels: [{ id: 'panel:side', label: 'Side' }], controls: [{ id: 'control:pin', label: 'Pin', parent: 'panel:side' }] }
+    const actions = { 'control:pin': { run: () => undefined } }
+    for (const hide of [[], ['panel:side']]) {
+      open({ declaration, actions, config: { hide, layout: { quick: ['command:format.bold'] } } })
+      await customize()
+      expect(choices().includes('control:pin')).toBe(hide.length === 0)
+      act(() => roots.pop()!.unmount())
+    }
   })
 
   it('offers what the person hid no more, and lets them take it off', async () => {

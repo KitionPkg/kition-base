@@ -116,6 +116,15 @@ describe('ui/places', () => {
     expect(by['menu:Insert']).toMatchObject({ defaults: ['command:table.insert', '---', 'menu:Insert/Notes'], shown: [] })
   })
 
+  it('shows nothing of a hidden tab or group, and no edit in a read-only document\'s pop-up menu', async () => {
+    const add = [button('g', 'group:home/font'), button('t', 'menu:Insert')]
+    for (const hide of [['tab:*'], ['tab:Insert', 'tab:home'], ['menu:Insert', 'group:home/font']]) {
+      const { by } = await placesIn({ config: { add, hide } })
+      expect([by['menu:Insert'].shown, by['group:home/font'].shown]).toEqual([[], []])
+    }
+    expect((await placesIn({ readOnly: true, config: { add } })).by).toMatchObject({ 'popup:context': { defaults: ['popup:context/Format'], shown: [] }, 'group:home/font': { shown: [] } })
+  })
+
   it('waits for the engine\'s commands, and lists the declared menus of an editor that draws no frame', async () => {
     const { draw, places } = mount()
     draw({ commands: [] }, null)

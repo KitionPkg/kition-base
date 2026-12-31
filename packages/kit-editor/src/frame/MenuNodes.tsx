@@ -8,8 +8,8 @@ import { MenuItem, MenuSeparator } from '@kition/tessera/ui'
 import { CommandItem, SubMenu, useKitEditor } from '../editor'
 import type { KitCommand } from '../engine/kitModule'
 import { useUi, warnUndeclared } from '../uiContext'
-import { buttonsAt, uiState, type UiConfig } from '../uiConfig'
-import { useElementItems, useElementMenu, type ActionRegistry, type ElementItem, type ElementSource } from '../uiElements'
+import { uiState, type UiConfig } from '../uiConfig'
+import { useElementItems, useElementMenu, type ElementItems, type ElementSource } from '../uiElements'
 import { HOST_PREFIX, placeOf } from '../uiLayout'
 import { arrangePlace, isArranged } from '../uiPlaces'
 import { ArrangedMenu } from '../HostButtons'
@@ -24,7 +24,7 @@ function rowIcon(command: { id: string; title?: string | null }) {
 }
 import type { FrameTab, MenuTree } from './menus'
 
-/** An element as a menu item, by its id: one a list brought here, or a kit row whose action is registered (`source`); `place` is the menu it is in. */
+/** An element as a menu item, by its id: one a list brought here, or a kit row drawn from its element (`source`); `place` is the menu it is in. */
 export function ElementMenuItem({ id, place, icons = true, source }: { id: string; place: string; icons?: boolean; source?: ElementSource }) {
   const { testId } = useKitEditor()
   const item = useElementItems().item(id, place, source)
@@ -59,7 +59,9 @@ function KitRow({ row, checked, onKitCommand, icons }: { row: MenuRow; checked?:
 
 /** `icons`: each row shows its command's icon; a row no rule names keeps a blank. */
 export function Nodes({ nodes, checked, onKitCommand, onCommand, icons }: { nodes: readonly CatalogNode[]; checked?: MenuTree['checked']; onKitCommand?: (command: string) => void; onCommand?: (command: string) => void; icons?: boolean }) {
-  const { phrase, byId, actions } = useKitEditor()
+  const { phrase, byId } = useKitEditor()
+  const { owned } = useElementItems()
+  const source = (row: MenuRow): ElementSource => ({ row, tree: { checked, onKitCommand, onCommand }, view: true })
   return (
     <>
       {nodes.map((node, index) => {
@@ -72,9 +74,9 @@ export function Nodes({ nodes, checked, onKitCommand, onCommand, icons }: { node
           )
         const { row } = node
         const key = `${row.command}@${index}`
-        if (row.element) return <ElementMenuItem key={key} id={row.element} place={placeOf(row.path.join('/'))} icons={icons} />
+        if (row.element) return <ElementMenuItem key={key} id={row.element} place={placeOf(row.path.join('/'))} icons={icons} source={row.from && source(row.from)} />
         const kitId = row.command.startsWith(KIT_COMMAND_PREFIX) ? catalogRowId(row.command) : null
-        if (kitId && actions?.get(kitId)) return <ElementMenuItem key={key} id={kitId} place={placeOf(row.path.join('/'))} icons={icons} source={{ row, view: true }} />
+        if (kitId && owned(kitId)) return <ElementMenuItem key={key} id={kitId} place={placeOf(row.path.join('/'))} icons={icons} source={source(row)} />
         if (kitId) return <KitRow key={key} row={row} checked={checked?.(row.command)} onKitCommand={onKitCommand} icons={icons} />
         // A row the engine lacks is drawn disabled (`enabled` is false for a command it does not
         // know); a read-only document leaves it out (`useVisibleMenus`).
@@ -97,60 +99,57 @@ export function MenuNodes({ tree, nodes, children }: { tree: MenuTree; nodes: re
 }
 
 /** What decides which rows of a menu are drawn, and in which order. */
-type Drawing = {
+type Drawing = Pick<ElementItems, 'item' | 'owned' | 'buttons'> & {
   config: UiConfig
   byId: ReadonlyMap<string, KitCommand>
-  actions?: ActionRegistry
   sessionHidden: (command: string) => boolean
   readOnly: boolean
-  item: (id: string, place?: string) => ElementItem | null
 }
 
 /**
- * How a menu's or a pop-up menu's rows are drawn: not hidden by the kit (`hidden`, or its
- * registered action), the host, the person (under the catalog's menus or the engine's own), or the
- * session (the history in a read-only document, a commenter's edits). A read-only document also
+ * How a menu's or a pop-up menu's rows are drawn: not hidden by the kit (`hidden`, or the action or
+ * command of its control), the host, the person (under the catalog's menus or the engine's own), or
+ * the session (the history in a read-only document, a commenter's edits). A read-only document also
  * leaves out the rows of commands the engine lacks, once it listed its commands. A submenu left
- * empty stays when the host has buttons for it (also one the person hid, UI-C13).
+ * empty stays when the host has buttons drawn in it (also one the person hid, UI-C13).
  */
-export function menuDrawing({ config, byId, actions, sessionHidden, readOnly, item }: Drawing, hidden?: (row: MenuRow) => boolean): MenuDrawing {
+export function menuDrawing({ config, byId, sessionHidden, readOnly, item, owned, buttons }: Drawing, hidden?: (row: MenuRow) => boolean): MenuDrawing {
   return {
-    keepEmpty: (path) => {
-      const place = placeOf(path)
-      return buttonsAt(config, place).length > 0 && !isArranged(config, place) && !uiState(config, place).hostHidden
-    },
+    keepEmpty: (path) => buttons(placeOf(path)).length > 0 && !uiState(config, placeOf(path)).hostHidden,
     arrange: (path, defaults) => (isArranged(config, placeOf(path)) ? arrangePlace(config, placeOf(path), defaults) : null),
     visible: (row) => {
       if (row.element) {
         const place = placeOf(row.path.join('/'))
-        return (row.element.startsWith(HOST_PREFIX) || !uiState(config, place).hidden) && item(row.element, place) !== null
+        if (row.from && hidden?.(row.from)) return false
+        return (row.element.startsWith(HOST_PREFIX) || !uiState(config, place).hidden) && item(row.element, place, row.from && { row: row.from, view: true }) !== null
       }
       if (hidden?.(row)) return false
       const id = catalogRowId(row.command)
       if (row.command.startsWith(KIT_COMMAND_PREFIX)) {
-        if (actions?.get(id)?.hidden) return false
+        if (owned(id) && !item(id, placeOf(row.path.join('/')), { row, view: true })) return false
       } else if (sessionHidden(row.command) || (readOnly && byId.size > 0 && !byId.has(row.command))) return false
       return !uiState(config, id, row.path).hidden && !uiState(config, id, byId.get(row.command)?.menu ?? []).hidden
     },
   }
 }
 
-type Built = { hidden: MenuTree['hidden']; config: UiConfig; byId: unknown; sessionHidden: unknown; readOnly: boolean; version: number; nodes: CatalogNode[] }
+type Built = { hidden: MenuTree['hidden']; config: UiConfig; byId: unknown; sessionHidden: unknown; readOnly: boolean; version: string; nodes: CatalogNode[] }
 
 /**
  * Each menu tab's rows that are drawn (`menuDrawing`). A menu the host or the person arranged
  * (`ui.layout`, `personal.layout`) is in that order, with the host's buttons among its nodes. A
- * menu is built again only when its rows, `hidden`, the configuration, the commands, or the kit's
- * registered actions change.
+ * menu is built again only when its rows, `hidden`, the configuration, the commands, the kit's
+ * registered actions, or the engine's tools change.
  */
 export function useVisibleMenus(tabs: readonly FrameTab[]): ReadonlyMap<string, CatalogNode[]> {
-  const { byId, host, actions } = useKitEditor()
+  const { byId, host } = useKitEditor()
   const readOnly = host.readOnly === true
   const { config, sessionHidden } = useUi()
   const built = useRef(new WeakMap<readonly MenuRow[], Built>())
-  const { item, version } = useElementItems()
-  const latest = useRef(item)
-  latest.current = item
+  const items = useElementItems()
+  const { version } = items
+  const latest = useRef(items)
+  latest.current = items
   return useMemo(() => {
     const out = new Map<string, CatalogNode[]>()
     const arranged = Object.keys(config.layout).length > 0 || Object.keys(config.personalLayout).length > 0
@@ -163,10 +162,10 @@ export function useVisibleMenus(tabs: readonly FrameTab[]): ReadonlyMap<string, 
         continue
       }
       const own = rows.filter((row) => row.path[0] === tab.id)
-      const nodes = catalogNodes(own, [tab.id], menuDrawing({ config, byId, actions, sessionHidden, readOnly, item: (id, place) => latest.current(id, place) }, hidden))
+      const nodes = catalogNodes(own, [tab.id], menuDrawing({ config, byId, sessionHidden, readOnly, ...latest.current }, hidden))
       built.current.set(rows, { hidden, config, byId, sessionHidden, readOnly, version, nodes })
       out.set(tab.id, nodes)
     }
     return out
-  }, [actions, byId, config, readOnly, sessionHidden, tabs, version])
+  }, [byId, config, readOnly, sessionHidden, tabs, version])
 }

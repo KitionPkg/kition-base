@@ -118,6 +118,16 @@ describe('a pop-up menu', () => {
     expect(submenu.textContent).toContain('Bold text')
   })
 
+  it('keeps a row\'s name, what it does and when it is there, brought out of its submenu', async () => {
+    const onCommand = vi.fn()
+    const options = { config: { layout: { 'popup:context': ['command:format.bold', '-*'] } } }
+    expect(context({ ...options, popup: { hidden: (item) => item.command === 'format.bold' } }).held).toBeNull()
+    expect(context({ ...options, popup: { onCommand } }).held).toEqual(['command:format.bold'])
+    expect(inMenu('command:format.bold')!.textContent).toContain('Bold text')
+    await click(inMenu('command:format.bold'))
+    expect(onCommand).toHaveBeenCalledWith('format.bold')
+  })
+
   it('runs a command as a menu does, a kit row through its action, and draws a part whole', async () => {
     const reveal = vi.fn()
     const { editor } = context({ actions: { 'control:reveal': { run: reveal, label: 'Reveal now' }, 'control:spelling': { run: () => undefined, render: () => <em>words</em> } } })
@@ -187,6 +197,13 @@ describe('a pop-up menu as a list', () => {
     expect(ids()).toEqual([])
     open({ actions, config: { personal: ['popup:slash'] } }, <Slash />)
     expect(ids()).toEqual([])
+  })
+
+  it('does nothing for a disabled row, and answers null', async () => {
+    const { editor } = open({ config: { disable: ['command:table.insert'] } }, <Slash />)
+    expect(rows[0]).toMatchObject({ id: 'command:table.insert', disabled: true })
+    expect(await rows[0].run()).toBeNull()
+    expect(editor.run).not.toHaveBeenCalled()
   })
 
   it('answers what a run came to', async () => {

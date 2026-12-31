@@ -32,13 +32,15 @@ export type MenuDrawing = {
    * leaves the menu as it is. An id that is not of the default is an element brought here.
    */
   arrange?: (path: string, defaults: readonly string[]) => readonly string[] | null
+  /** The row of an element brought here from elsewhere in the same pop-up menu: its name and what it does there stay. */
+  own?: (id: string) => MenuRow | undefined
 }
 
 /** An element a list may bring to a menu it is not in by default; a submenu stays where it is. */
 const BROUGHT = /^(command|control|tool|host):/
 
 /** `nodes` in the order of `ids`; an id none of them has is an element brought here. */
-function inOrder(ids: readonly string[], nodes: ReadonlyArray<{ id: string; node: CatalogNode }>, path: readonly string[]): CatalogNode[] {
+function inOrder(ids: readonly string[], nodes: ReadonlyArray<{ id: string; node: CatalogNode }>, path: readonly string[], rowOf: MenuDrawing['own']): CatalogNode[] {
   const byId = new Map<string, CatalogNode[]>()
   for (const { id, node } of nodes) {
     const known = byId.get(id)
@@ -49,7 +51,9 @@ function inOrder(ids: readonly string[], nodes: ReadonlyArray<{ id: string; node
     if (id === SEPARATOR) return [{ kind: 'separator' }]
     const own = byId.get(id)
     if (own) return own.length ? [own.shift()!] : []
-    return BROUGHT.test(id) ? [{ kind: 'row', row: { path, label: id, command: id, element: id } }] : []
+    if (!BROUGHT.test(id)) return []
+    const from = rowOf?.(id)
+    return [{ kind: 'row', row: { path, label: id, command: id, element: id, ...(from ? { from } : {}) } }]
   })
 }
 
@@ -59,7 +63,7 @@ function inOrder(ids: readonly string[], nodes: ReadonlyArray<{ id: string; node
  * with only visible rows.
  */
 export function catalogNodes(rows: readonly MenuRow[], path: readonly string[], drawing: MenuDrawing): CatalogNode[] {
-  const { visible, keepEmpty, arrange } = drawing
+  const { visible, keepEmpty, arrange, own } = drawing
   const depth = path.length
   const nodes: Array<{ id: string; node: CatalogNode }> = []
   const seen = new Set<string>()
@@ -85,7 +89,7 @@ export function catalogNodes(rows: readonly MenuRow[], path: readonly string[], 
     path.join('/'),
     nodes.map((entry) => entry.id),
   )
-  const ordered = ids ? inOrder(ids, nodes, path) : nodes.map((entry) => entry.node)
+  const ordered = ids ? inOrder(ids, nodes, path, own) : nodes.map((entry) => entry.node)
   return collapseSeparators(ordered.filter((node) => (node.kind === 'row' ? visible(node.row) : node.kind === 'separator' || node.children.length > 0 || keepEmpty?.(node.path) === true)))
 }
 

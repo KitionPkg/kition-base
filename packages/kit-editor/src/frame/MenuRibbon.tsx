@@ -13,7 +13,6 @@ import { commandIcon } from '../toolIcons'
 import { RibbonButton, RibbonGroup, type RibbonButtonProps } from '@kition/tessera/ui'
 import { useUi } from '../uiContext'
 import { useElementItems, useElementMenu, type ElementSource } from '../uiElements'
-import { isArranged } from '../uiPlaces'
 import { placeOf } from '../uiLayout'
 import { ArrangedMenu } from '../HostButtons'
 import { KIT_COMMAND_PREFIX, catalogRowId, type MenuRow } from '../uiCatalog'
@@ -42,13 +41,14 @@ function MenuRowButton({ row, tree }: { row: MenuRow; tree: MenuTree }) {
   const editor = useKitEditor()
   const ui = useUi()
   const elementMenu = useElementMenu()
+  const { owned } = useElementItems()
   const { byId, phrase, testId } = editor
   const place = placeOf(row.path.join('/'))
   if (row.element) return <ElementButton id={row.element} place={place} />
   const label = phrase(row.label)
   if (row.command.startsWith(KIT_COMMAND_PREFIX)) {
     const id = catalogRowId(row.command)
-    if (editor.actions?.get(id)) return <ElementButton id={id} place={place} source={{ row, view: true }} />
+    if (owned(id)) return <ElementButton id={id} place={place} source={{ row, tree, view: true }} />
     const state = ui.state(id, row.path)
     const icon = commandIcon({ id: row.command.slice(KIT_COMMAND_PREFIX.length), title: row.label })
     return (
@@ -119,8 +119,7 @@ export function menuRibbonGroups(nodes: readonly CatalogNode[], keep: (row: Menu
 
 export function MenuRibbon({ tab, nodes }: { tab: FrameTab; nodes: readonly CatalogNode[] }) {
   const { byId, phrase } = useKitEditor()
-  const ui = useUi()
-  const { item } = useElementItems()
+  const { item, buttons } = useElementItems()
   // Undo and Redo the top bar draws are not drawn again here (the menu keeps them).
   const history = useHistoryState()
   const above = new Set([...(history.undo.hidden ? [] : ['edit.undo']), ...(history.redo.hidden ? [] : ['edit.redo'])])
@@ -137,8 +136,7 @@ export function MenuRibbon({ tab, nodes }: { tab: FrameTab; nodes: readonly Cata
   // The kit's `before` actions open the first run of the menu's own rows (a run of their own when the menu starts otherwise).
   if (before.length && groups[0]?.kind !== 'rows') groups.unshift({ kind: 'rows', rows: [] })
   // The host's buttons for the menu end its last run: a menu without one (only the host's buttons fill it) gets one.
-  const place = `menu:${tab.id}`
-  if (!groups.some((group) => group.kind === 'rows') && ui.buttons(place).length && !isArranged(ui.config, place)) groups.push({ kind: 'rows', rows: [] })
+  if (!groups.some((group) => group.kind === 'rows') && buttons(`menu:${tab.id}`).length) groups.push({ kind: 'rows', rows: [] })
   const runs = groups.filter((group) => group.kind === 'rows')
   return (
     <ArrangedMenu.Provider value={true}>

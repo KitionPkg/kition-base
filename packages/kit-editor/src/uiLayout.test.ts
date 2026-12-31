@@ -70,6 +70,14 @@ describe('the list that keeps what a person arranged', () => {
     expect(list).toEqual(['b', '-a'])
     expect(arrange(['a', 'b', 'new'], list, true)).toEqual(['b', 'new'])
   })
+
+  it('still takes away what the person took away and is not there now', () => {
+    const list = listFor(['a', 'b'], ['b', 'a'], ['-gone', '-a', '-tool:*', '---', 'b'])!
+    expect(list).toEqual(['b', 'a', '-gone', '-tool:*'])
+    expect(arrange(['a', 'b', 'gone', 'tool:x'], list, true)).toEqual(['b', 'a'])
+    expect(listFor(['a', 'b'], ['a', 'b'], ['-gone'])).toEqual(['a', 'b', '-gone'])
+    expect(listFor(['a', 'b'], ['a', 'b'], ['b', 'a', '-a'])).toBeNull()
+  })
 })
 
 describe('reading a layout', () => {

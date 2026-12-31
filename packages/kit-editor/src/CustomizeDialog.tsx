@@ -15,6 +15,21 @@ export type CustomizeNode = { element: KitUiElement; children: CustomizeNode[] }
 /** Ids already warned about once, so a cyclic declaration does not spam the console on every render. */
 const warnedCycles = new Set<string>()
 
+/** Whether the host shows an element of `catalog`: neither it, nor a parent, a grandparent, and so on, is hidden (a parent cycle stops the walk). */
+export function offeredIn(catalog: readonly KitUiElement[]) {
+  const all = new Map(catalog.map((element) => [element.id, element]))
+  return (element: KitUiElement) => {
+    const seen = new Set<string>()
+    let above: KitUiElement | undefined = element
+    while (above && !seen.has(above.id)) {
+      if (above.hidden) return false
+      seen.add(above.id)
+      above = above.parent === null ? undefined : all.get(above.parent)
+    }
+    return true
+  }
+}
+
 /**
  * The tree the dialog shows: elements without host hides (`catalog` is built without the
  * person's hides, so `hidden` means hidden by the host) or a host-hidden element above them,
@@ -27,20 +42,8 @@ const warnedCycles = new Set<string>()
  * warned about once) instead of recursed into, so a bad declaration cannot hang the dialog.
  */
 export function customizeTree(catalog: readonly KitUiElement[], query: string): CustomizeNode[] {
-  const all = new Map(catalog.map((element) => [element.id, element]))
-  /** Whether a parent, a grandparent, and so on is hidden by the host (a parent cycle stops the walk). */
-  const hiddenAbove = (element: KitUiElement) => {
-    const seen = new Set<string>()
-    for (let parent = element.parent; parent !== null && !seen.has(parent); ) {
-      seen.add(parent)
-      const above = all.get(parent)
-      if (!above) return false
-      if (above.hidden) return true
-      parent = above.parent
-    }
-    return false
-  }
-  const shown = catalog.filter((element) => !element.hidden && element.id !== MORE_ACTION && !(element.kind === 'command' && element.parent === null) && !hiddenAbove(element))
+  const offered = offeredIn(catalog)
+  const shown = catalog.filter((element) => offered(element) && element.id !== MORE_ACTION && !(element.kind === 'command' && element.parent === null))
   const byId = new Map(shown.map((element) => [element.id, element]))
   const childrenOf = new Map<string, KitUiElement[]>()
   for (const element of shown) {

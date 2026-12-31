@@ -14,7 +14,6 @@ import type { CatalogNode } from '../catalogMenus'
 import { DropPanel } from '@kition/tessera/ui'
 import { DocumentActions, HistoryGroup, KitEditorContext, ShellFrame, ToolOptionsBar, useKitEditor, type ShellProps } from '../editor'
 import { nameFor } from '../uiConfig'
-import { isArranged } from '../uiPlaces'
 import { HostButtons } from '../HostButtons'
 import { QuickBar } from '../QuickBar'
 import { isMac } from '../host'
@@ -28,6 +27,7 @@ import { cededKeys, sharedShortcutLabel, SHARED_KEYS, type KitOwnKey } from '../
 import { shortcutMatches } from '../engine/kitShortcuts'
 import { FULL_RIBBON_FIT, ICON_STROKE, MenuButton, MenuItem, OverflowStrip, RibbonFitContext, type RibbonFit } from '@kition/tessera/ui'
 import { ChevronDownIcon as ChevronDown, KeyboardIcon as Keyboard } from '@kition/tessera/icons/react'
+import { useElementItems } from '../uiElements'
 import { useUi } from '../uiContext'
 import { MenuNodes, useVisibleMenus } from './MenuNodes'
 import { MenuRibbon } from './MenuRibbon'
@@ -681,8 +681,11 @@ export function EditorFrame({ barHistory, autosave, tabs, tab, onTab, defaultTab
   const parts = useContext(KitEditorContext)
   if (parts?.frame) parts.frame.current = { tabs: allTabs, ...(hiddenCommands ? { hidden: hiddenCommands } : {}) }
   const menus = useVisibleMenus(allTabs)
-  /** A menu the person hid that holds the host's buttons stays, with those alone (UI-C13). */
-  const hostOnly = (item: FrameTab) => item.menu !== undefined && ui.state(`menu:${item.id}`).personalHidden && ui.buttons(`menu:${item.id}`).length > 0
+  const { buttons } = useElementItems()
+  /** Whether a menu holds anything of its list: rows, submenus, the host's buttons at its end. */
+  const holds = (id: string) => (menus.get(id)?.length ?? 0) > 0 || buttons(`menu:${id}`).length > 0
+  /** A menu the person hid that holds a button of the host's, in a submenu too, stays with those alone (UI-C13). */
+  const hostOnly = (item: FrameTab) => item.menu !== undefined && ui.state(`menu:${item.id}`).personalHidden && holds(item.id)
   const shown = allTabs.map((item) => (hostOnly(item) ? { id: item.id, label: item.label, ...(item.view ? { view: true } : {}), menu: { rows: item.menu!.rows } } : item)).filter((item) => {
     // A menu tab answers to its menu's id (`menu:File`) and also to `tab:<id>` (section 9): hiding
     // `tab:*` (no toolbar) takes it off the bar without refusing the commands in it.
@@ -690,7 +693,7 @@ export function EditorFrame({ barHistory, autosave, tabs, tab, onTab, defaultTab
     if (!item.menu || item.ribbon) return true
     // The File menu also holds New… and Save as Template… (KitTemplates 1.0), with no row of the kit's.
     if (isFileMenu(item) && (templates.gallery || templates.saveAvailable)) return true
-    return (menus.get(item.id)?.length ?? 0) > 0 || (item.menu.before?.length ?? 0) > 0 || (ui.buttons(`menu:${item.id}`).length > 0 && !isArranged(ui.config, `menu:${item.id}`))
+    return holds(item.id) || (item.menu.before?.length ?? 0) > 0
   })
 
   // Without tabs, Menus and Classic draw the same: there is no mode to choose. Nor with tabs that

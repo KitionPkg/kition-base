@@ -8,14 +8,14 @@ import { IconButton } from '@kition/tessera/ui'
 import { useKitEditor } from './editor'
 import { useElementItems, useElementMenu, type ElementItem } from './uiElements'
 import { useUi } from './uiContext'
-import { SEPARATOR, listFor, tidy } from './uiLayout'
+import { HOST_PREFIX, SEPARATOR, listFor, tidy } from './uiLayout'
 import { QUICK, arrangePlace, hostArranged } from './uiPlaces'
 import type { UiConfig } from './uiConfig'
 
 /** The bar's list with `ids` in it, kept as the person's own; none when that is what the host has. */
 export function quickLayout(config: UiConfig, ids: readonly string[]): UiConfig['personalLayout'] {
-  const { [QUICK]: _was, ...rest } = config.personalLayout
-  const list = listFor(tidy(hostArranged(config, QUICK, [])), ids)
+  const { [QUICK]: before, ...rest } = config.personalLayout
+  const list = listFor(tidy(hostArranged(config, QUICK, [])), ids, before)
   return list ? { ...rest, [QUICK]: list } : rest
 }
 
@@ -26,8 +26,8 @@ export function quickLayout(config: UiConfig, ids: readonly string[]): UiConfig[
  */
 export const quickIds = (config: UiConfig) => tidy(arrangePlace(config, QUICK, []))
 
-/** Whether the person may take `id` off the bar: anything but a button the host put there (UI-C13). */
-export const quickRemovable = (config: UiConfig, id: string) => !config.add.some((button) => button.place === QUICK && `host:${button.id}` === id)
+/** Whether the person may take `id` off the bar: anything but a button the host put there, by its place or its list (UI-C13). */
+export const quickRemovable = (config: UiConfig, id: string) => !id.startsWith(HOST_PREFIX) || !hostArranged(config, QUICK, []).includes(id)
 
 /** `ids` with `id` before `target` (`null`: at the end). */
 export function movedBefore(ids: readonly string[], id: string, target: string | null): string[] {

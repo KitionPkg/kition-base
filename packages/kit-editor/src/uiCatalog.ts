@@ -28,10 +28,11 @@ export type KitUiPopup = { id: string; label: string; rows: readonly MenuRow[] }
  * One row of an upstream-style menu catalog; `command: "---"` is a separator, and a `kit:` command is the kit's own.
  * `path` names the menus the row is in and makes their ids, so it is the same in every language;
  * `labels` are those menus' names where they are not the English of `path` (`undefined` for one that is).
- * `element` is set on a row that a list brought from elsewhere: that element's id, drawn as itself.
+ * `element` is set on a row that a list brought from elsewhere: that element's id, drawn as itself,
+ * and `from` its row where the same pop-up menu has it.
  * `keywords` are other words that find it in a pop-up menu filtered by typing (`usePopupRows`).
  */
-export type MenuRow = { path: readonly string[]; label: string; shortcut?: string | null; command: string; labels?: readonly (string | undefined)[]; element?: string; keywords?: string }
+export type MenuRow = { path: readonly string[]; label: string; shortcut?: string | null; command: string; labels?: readonly (string | undefined)[]; element?: string; from?: MenuRow; keywords?: string }
 
 /**
  * A kit's elements. `menus` is the menu catalog the kit passes to `catalogTabs`, so its menus, commands,

@@ -101,10 +101,12 @@ export function tidy(list: readonly string[]): string[] {
 /**
  * The person's list that draws `wanted` from `defaults` (the kit's and the host's): what is shown,
  * in order, and a `-<id>` for each default element taken away, so that an element the kit adds
- * later still shows (UI-C12). `null` when the place is as it was: there is nothing to keep.
+ * later still shows (UI-C12). What `before`, their list until now, takes away stays away, also an
+ * element that is not there now (UI-C14). `null` when the place is as it was: there is nothing to keep.
  */
-export function listFor(defaults: readonly string[], wanted: readonly string[]): string[] | null {
-  if (defaults.length === wanted.length && defaults.every((id, index) => id === wanted[index])) return null
+export function listFor(defaults: readonly string[], wanted: readonly string[], before: readonly string[] = []): string[] | null {
   const shown = new Set(wanted)
-  return [...wanted, ...defaults.filter((id) => id !== SEPARATOR && !shown.has(id)).map((id) => `-${id}`)]
+  const taken = before.filter((entry) => entry.startsWith('-') && entry !== SEPARATOR && !shown.has(entry.slice(1)))
+  if (!taken.length && defaults.length === wanted.length && defaults.every((id, index) => id === wanted[index])) return null
+  return [...wanted, ...new Set([...defaults.filter((id) => id !== SEPARATOR && !shown.has(id)).map((id) => `-${id}`), ...taken])]
 }
