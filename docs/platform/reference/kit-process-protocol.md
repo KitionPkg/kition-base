@@ -1053,7 +1053,13 @@ keep their meaning. Kit errors carry a stable string `data.reason`:
 | -32043 | `preview_limit` | A preview bound; `data.detail` is `too-large`, `timeout`, or `busy` (PV4, PV5) |
 | -32044 | `preview_unsupported_view` | The target's engine cannot find the `view` (PV2) |
 | -32045 | `preview_failed` | The target's kit failed to draw |
+| -32050 | `template_unsupported` | The kit cannot instantiate this format, or the target names another format of the kit |
+| -32051 | `template_invalid` | The kit cannot read the template, or the `assets` package given with it |
 | -32800 | `request_cancelled` | Cancelled by `$/cancelRequest` |
+
+For a kit error, a client matches on `data.reason`, not on the number: `kition serve` numbers the
+errors of its own protocol, where -32050 is `kit_unavailable` and -32051 `call_timeout`, and answers
+the two template reasons as -32053 and -32054.
 
 **A step of a premise plan.** `context.plan` runs steps and operations on a
 copy of the document ([call context](../kits/call-context.md)). When one of

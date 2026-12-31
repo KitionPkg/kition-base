@@ -270,11 +270,15 @@ and a harness that moves files keeps those links working
   `command-failed`) or `invalid-params`, `not-open` (the call needs the file
   open in its editor), `draft-required` (the call needs a draft and there is
   none), `unknown-command`, `not-allowed`, `unsupported`, `unavailable`
-  (`retryable`), `conflict` (`retryable`: others changed what a write with
-  `basis` acts on, nothing ran; see the SDK's [agent guide](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/agent.md#what-others-changed)),
+  (`retryable`), `timeout` (`retryable`: the call ran longer than it may),
+  `memory-limit` (the kit's process went over the memory it was given),
+  `cancelled`, `conflict` (`retryable`: for example, others changed what a write with
+  `basis` acts on, and nothing ran; see the SDK's [agent guide](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/agent.md#what-others-changed)),
   `password-required` and `password-incorrect` (the file is encrypted: the message says where the
-  person gives the password, and no call takes one), and `failed`; `index` is the failing step or
-  operation. A step whose
+  person gives the password, and no call takes one), and `failed`. All kits share these codes; what to
+  do on each is in the SDK's [guide to errors](https://github.com/KitionAI/kition-sdk/blob/main/docs/sdk/errors.md).
+  `retryable` says that the call may succeed later, not that nothing ran. It may be left out when
+  repeating a write could apply it twice. `index` is the failing step or operation. A step whose
   parameters the kit refuses, naming them in `data.errors` (Kit Process
   Protocol section 10), is `invalid-params`; `command-failed` is a command
   that ran and could not do its work. A call whose kit
@@ -530,8 +534,8 @@ kition-kits-mcp --schemas | --list-kits | --help
   [full shape and limits](../kits/implementations.md#manifests-and-headless-drafts).
 
   A refusal prints `{ error: { code, message, data? } }` and exits 1; `code` is `not-found`, `stale`
-  (`data` has `changed`, and `versions` when the file or its data changed), `unsaved`, `invalid`, or a
-  tool error code (A18). An integrator's server uses the same through `@kition/sdk/script/node`:
+  (`data` has `changed`, and `versions` when the file or its data changed), `unsaved`,
+  `not_installed`, or a tool error code (A18). An integrator's server uses the same through `@kition/sdk/script/node`:
 
   ```ts
   workspaceDrafts({ server, serverArgs?, workspace, kits?: Record<string, string>, kitsDir?, env? })
