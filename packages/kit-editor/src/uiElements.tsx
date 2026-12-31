@@ -1,0 +1,278 @@
+/**
+ * A pressable element by its id, wherever it is drawn (protocol section 9, UI-C18): its name,
+ * icon, key, state and what a press does, taken from where the kit has it (a menu row, a control
+ * registered with `useKitActions`, a declared control's command, a tool, a host's button), so the
+ * same element in a menu, a pop-up menu or the quick access bar is one element.
+ */
+import { useContext, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react'
+import type { IconComponent } from '@kition/tessera/icons/react'
+import { needsParams } from './CommandDialog'
+import { KitEditorContext, type KitEditor } from './editor'
+import { refusedReadOnly } from './engine/readOnly'
+import type { FrameTab, MenuTree } from './frame/menus'
+import { hostIcon } from './hostIcons'
+import { COMMAND_FALLBACK_ICON, commandIcon, toolIcon } from './toolIcons'
+import { KIT_COMMAND_PREFIX, catalogRowId, type KitUiDeclaration, type MenuRow } from './uiCatalog'
+import { buttonLabel } from './uiConfig'
+import { useUi } from './uiContext'
+import { HOST_PREFIX } from './uiLayout'
+
+/** What a control of the kit's does now, and how it looks where a menu or the quick access bar draws it. */
+export type KitAction = {
+  run: () => unknown
+  /** Whether it can run now; it can when absent. */
+  enabled?: boolean
+  /** Makes it a toggle. */
+  checked?: boolean
+  /** It has nothing to do here (no picture is selected): it is not drawn. */
+  hidden?: boolean
+  /** Its name now, in the person's language, when that changes (Lock, Unlock). */
+  label?: string
+  icon?: IconComponent
+  /** Draws it whole in a menu, for a part whose content changes (spelling suggestions, a colour grid). */
+  render?: () => ReactNode
+}
+
+/** Actions by their element's id (`control:insert-picture`). */
+export type KitActions = Readonly<Record<string, KitAction>>
+
+/** The actions registered in an editor, by who registered them. */
+export type ActionRegistry = {
+  get: (id: string) => KitAction | undefined
+  /** Replaces what `owner` registered; `null` removes it. */
+  set: (owner: object, actions: KitActions | null) => void
+  subscribe: (listener: () => void) => () => void
+  /** Moves when what is drawn of an action changes, and not when only its `run` does. */
+  version: () => number
+}
+
+const drawnOf = (actions: KitActions) => Object.entries(actions).map(([id, { enabled, checked, hidden, label, icon, render }]) => [id, enabled, checked, hidden, label, icon, render !== undefined] as const)
+
+/** Whether two sets of actions draw the same (their `run` and `render` are read when they are used). */
+function sameDrawn(a: KitActions, b: KitActions) {
+  const [one, other] = [drawnOf(a), drawnOf(b)]
+  return one.length === other.length && one.every((entry, index) => entry.every((value, at) => Object.is(value, other[index][at])))
+}
+
+export function createActionRegistry(): ActionRegistry {
+  const owners = new Map<object, KitActions>()
+  const listeners = new Set<() => void>()
+  let version = 0
+  return {
+    get: (id) => {
+      for (const actions of owners.values()) if (Object.hasOwn(actions, id)) return actions[id]
+      return undefined
+    },
+    set: (owner, actions) => {
+      const before = owners.get(owner) ?? {}
+      if (actions) owners.set(owner, actions)
+      else owners.delete(owner)
+      if (sameDrawn(before, actions ?? {})) return
+      version += 1
+      for (const listener of listeners) listener()
+    },
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => void listeners.delete(listener)
+    },
+    version: () => version,
+  }
+}
+
+/**
+ * Registers what the kit's own controls do, for `editor` (`useKitEditorState`'s): called once in
+ * the kit's `App`, not in the buttons, so that a control works while its ribbon tab is closed.
+ */
+export function useKitActions(editor: Pick<KitEditor, 'actions'>, actions: KitActions) {
+  const owner = useRef({})
+  const registry = editor.actions
+  useLayoutEffect(() => registry.set(owner.current, actions))
+  useEffect(() => {
+    const own = owner.current
+    return () => registry.set(own, null)
+  }, [registry])
+}
+
+/** An element ready to draw and press. */
+export type ElementItem = {
+  id: string
+  label: string
+  icon?: IconComponent
+  shortcut?: string | null
+  checked?: boolean
+  disabled: boolean
+  run: () => void
+  render?: () => ReactNode
+}
+
+/** A menu row of the kit and the tab it is in; no tree for a row known only from the declaration. */
+type Source = { row: MenuRow; tree?: MenuTree; view: boolean }
+
+const indexed = new WeakMap<object, Map<string, Source[]>>()
+
+/** The kit's menu rows by element id: the frame's tabs, else the menus it declared. */
+function sources(tabs: readonly FrameTab[] | null, declaration: KitUiDeclaration | null | undefined): ReadonlyMap<string, Source[]> {
+  const key = tabs ?? declaration?.menus
+  if (!key) return new Map()
+  let index = indexed.get(key)
+  if (index) return index
+  index = new Map()
+  const all: Source[] = tabs
+    ? tabs.flatMap((tab) => (tab.menu ? tab.menu.rows.map((row) => ({ row, tree: tab.menu, view: tab.view === true })) : []))
+    : (declaration?.menus ?? []).map((row) => ({ row, view: true }))
+  for (const source of all) {
+    if (source.row.command === '---') continue
+    const id = catalogRowId(source.row.command)
+    const known = index.get(id)
+    if (known) known.push(source)
+    else index.set(id, [source])
+  }
+  indexed.set(key, index)
+  return index
+}
+
+const NO_VERSION = { subscribe: () => () => undefined, version: () => 0 }
+const NO_COMMENTS: ReadonlySet<string> = new Set()
+
+/** An icon a rule names, or none: the generic one says nothing. */
+const named = (icon: IconComponent) => (icon === COMMAND_FALLBACK_ICON ? undefined : icon)
+
+/**
+ * Looks an element up by its id: `item(id, place)` answers it as `place` draws it, or `null` when
+ * there is nothing to draw (hidden, unknown, not offered in a read-only document, nothing to do
+ * here). `version` moves when a registered action changes, for what is memoized over `item`.
+ */
+export function useElementItems(): { item: (id: string, place?: string) => ElementItem | null; version: number } {
+  const context = useContext(KitEditorContext)
+  const ui = useUi()
+  const editor = context?.editor ?? null
+  const registry = editor?.actions ?? null
+  const { subscribe, version: versionOf } = registry ?? NO_VERSION
+  const version = useSyncExternalStore(subscribe, versionOf)
+  const readOnly = editor?.host.readOnly === true
+  const comments = editor?.comments ?? NO_COMMENTS
+  const frame = context?.frame?.current ?? null
+  const declaration = editor?.host.declaration
+
+  /** The kit's menu row for `id`; `null` when it has rows and shows none of them here. */
+  const sourceOf = (id: string): Source | null | undefined => {
+    const rows = sources(frame?.tabs ?? null, declaration).get(id)
+    return rows && (rows.find((source) => !source.tree?.hidden?.(source.row) && (!readOnly || source.view || id.startsWith('command:'))) ?? null)
+  }
+
+  const command = (id: string, params?: Record<string, unknown>): ElementItem | null => {
+    if (!editor) return null
+    const known = editor.byId.get(id)
+    const uiId = `command:${id}`
+    const state = ui.state(uiId)
+    if (!known || state.hidden || frame?.hidden?.(id) || (readOnly && refusedReadOnly(known, comments, params))) return null
+    const source = sourceOf(uiId)
+    if (source === null) return null
+    const under = source ? ui.state(uiId, source.row.path) : null
+    if (under?.hidden) return null
+    const { tree, row } = source ?? {}
+    return {
+      id: uiId,
+      label: editor.phrase(row?.label ?? known.title ?? id),
+      icon: named(commandIcon(known)),
+      shortcut: row?.shortcut ?? known.shortcut,
+      checked: tree?.checked?.(id),
+      disabled: !editor.enabled(id) || state.disabled || under?.disabled === true,
+      run: () => {
+        if (params === undefined && tree?.onCommand && !needsParams(known)) tree.onCommand(id)
+        else void editor.run(id, params)
+      },
+    }
+  }
+
+  const control = (id: string): ElementItem | null => {
+    if (!editor) return null
+    const declared = declaration?.controls?.find((entry) => entry.id === id)
+    const source = sourceOf(id)
+    const state = ui.state(id, source?.row.path)
+    if (state.hidden || source === null) return null
+    // A control that runs a command is that command to the host: hidden, disabled and refused with it.
+    const runs = declared?.command ? command(declared.command, declared.params ?? {}) : undefined
+    if (runs === null) return null
+    const action = registry?.get(id)
+    if (action?.hidden) return null
+    const row = source?.row
+    const label = action?.label ?? (row ? editor.phrase(row.label) : declared ? editor.t(declared.label) : id)
+    const kitRow = `${KIT_COMMAND_PREFIX}${id.slice('control:'.length)}`
+    const onKitCommand = source?.tree?.onKitCommand
+    const press = action ? () => void registry?.get(id)?.run() : onKitCommand ? () => onKitCommand(kitRow) : runs?.run
+    if (!press && !action?.render) return null
+    return {
+      id,
+      label,
+      icon: action?.icon ?? named(commandIcon({ id: id.slice('control:'.length), title: row?.label ?? declared?.label })) ?? runs?.icon,
+      shortcut: row?.shortcut,
+      checked: action ? action.checked : (source?.tree?.checked?.(kitRow) ?? runs?.checked),
+      disabled: state.disabled || action?.enabled === false || runs?.disabled === true,
+      run: () => press?.(),
+      ...(action?.render ? { render: () => registry?.get(id)?.render?.() } : {}),
+    }
+  }
+
+  const tool = (id: string): ElementItem | null => {
+    const tools = context?.tools
+    const state = ui.state(id)
+    if (!editor || !tools || readOnly || state.hidden) return null
+    const name = id.slice('tool:'.length)
+    const known = tools.tools.find((entry) => entry.id === name)
+    if (!known) return null
+    const declared = declaration?.tools?.find((entry) => entry.id === id)
+    return {
+      id,
+      label: declared ? editor.t(declared.label) : editor.phrase(known.label),
+      icon: toolIcon(known.icon, name),
+      shortcut: known.shortcut,
+      checked: tools.active === name,
+      disabled: state.disabled,
+      run: () => tools.select(name),
+    }
+  }
+
+  const host = (id: string, place?: string): ElementItem | null => {
+    const button = ui.config.add.find((entry) => `${HOST_PREFIX}${entry.id}` === id)
+    if (!button) return null
+    // A button of the host that runs a command of the kit is drawn, and refused, as the command is (UI-C15).
+    const runs = button.command ? command(button.command, button.params) : undefined
+    if (runs === null) return null
+    return {
+      id,
+      label: buttonLabel(button, ui.locale),
+      icon: hostIcon(button.icon) ?? runs?.icon,
+      shortcut: button.shortcut,
+      checked: button.pressed,
+      disabled: button.disabled === true || runs?.disabled === true,
+      run: runs ? runs.run : () => ui.press(button.id, place ?? button.place),
+    }
+  }
+
+  return {
+    version,
+    item: (id, place) => {
+      if (id.startsWith('command:')) return command(id.slice('command:'.length))
+      if (id.startsWith('control:')) return control(id)
+      if (id.startsWith('tool:')) return tool(id)
+      return id.startsWith(HOST_PREFIX) ? host(id, place) : null
+    },
+  }
+}
+
+/**
+ * The right-click of an element drawn at `place`: opens the person's menu for it (Hide, quick
+ * access), when the host keeps what they choose; otherwise there is none.
+ */
+export function useElementMenu() {
+  const { offerHide } = useUi()
+  return (id: string, place?: string, quick = true) =>
+    offerHide
+      ? (event: MouseEvent<HTMLElement>) => {
+          event.preventDefault()
+          event.stopPropagation()
+          offerHide(id, event.clientX, event.clientY, { place, quick })
+        }
+      : undefined
+}

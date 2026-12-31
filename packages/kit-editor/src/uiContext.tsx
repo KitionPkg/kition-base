@@ -16,10 +16,14 @@ export type UiContextValue = {
   menuOf: (command: string) => readonly string[]
   /** The kit's declared ids (development warnings); null when it declared none. */
   declared: ReadonlySet<string> | null
-  /** A host button was pressed. */
-  press: (id: string) => void
-  /** Offers "Hide" for an element at a screen point; null without the `customize` capability. */
-  offerHide: ((id: string, x: number, y: number) => void) | null
+  /** A host button was pressed, at `place` (where the host put it, when absent). */
+  press: (id: string, place?: string) => void
+  /**
+   * Offers what the person can do with an element, at a screen point: Hide, and quick access for
+   * one that can be pressed there (`quick`, true when absent); `place` is where it is drawn. Null
+   * without the `customize` capability.
+   */
+  offerHide: ((id: string, x: number, y: number, options?: { place?: string; quick?: boolean }) => void) | null
   /** Opens the customize dialog; null without the `customize` capability. */
   openCustomize: (() => void) | null
   /** Hides an element for the person at once; null without the `customize` capability. */

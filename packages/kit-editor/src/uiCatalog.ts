@@ -3,21 +3,49 @@
  * engine; tools, panels, ribbon tabs and groups, and a kit's own controls are declared with
  * `defineKitUi`, because closed menus and inactive tabs are never rendered to be found.
  */
-import type { KitUiElement } from '@kition/kit-ui-protocol'
+import type { KitDisplayMode, KitUiElement } from '@kition/kit-ui-protocol'
 import type { KitCommand } from './engine/kitModule'
 import { idsFor, uiState, type UiConfig } from './uiConfig'
 
 /** A declared element: its full id (`panel:layers`), a key the kit's strings translate, and the element it sits in. */
 export type KitUiItem = { id: string; label: string; parent?: string }
 
-/** One row of an upstream-style menu catalog; `command: "---"` is a separator, and a `kit:` command is the kit's own. */
-export type MenuRow = { path: readonly string[]; label: string; shortcut?: string | null; command: string }
+/**
+ * A control of the kit's own. One that runs a command with parameters names both, so that the
+ * button works wherever a person or a host puts it (Average: `formula.autoSum` with
+ * `{ function: 'AVERAGE' }`); one that does more is registered with `useKitActions`.
+ */
+export type KitUiControl = KitUiItem & { command?: string; params?: Record<string, unknown> }
+
+/**
+ * A pop-up menu of the document (`popup:context`, `popup:slash`): its name's key, and its rows as a
+ * menu catalog, a row's `path` naming the submenu it is in (`[]` for the menu itself).
+ */
+export type KitUiPopup = { id: string; label: string; rows: readonly MenuRow[] }
+
+/**
+ * One row of an upstream-style menu catalog; `command: "---"` is a separator, and a `kit:` command is the kit's own.
+ * `path` names the menus the row is in and makes their ids, so it is the same in every language;
+ * `labels` are those menus' names where they are not the English of `path` (`undefined` for one that is).
+ * `element` is set on a row that a list brought from elsewhere: that element's id, drawn as itself.
+ */
+export type MenuRow = { path: readonly string[]; label: string; shortcut?: string | null; command: string; labels?: readonly (string | undefined)[]; element?: string }
 
 /**
  * A kit's elements. `menus` is the menu catalog the kit passes to `catalogTabs`, so its menus, commands,
- * and kit rows are listed even while closed.
+ * and kit rows are listed even while closed. `popups` are its pop-up menus, drawn with `KitPopup`;
+ * `modes` the display modes it draws, both when absent.
  */
-export type KitUiDeclaration = { tools?: KitUiItem[]; panels?: KitUiItem[]; tabs?: KitUiItem[]; groups?: KitUiItem[]; controls?: KitUiItem[]; menus?: readonly MenuRow[] }
+export type KitUiDeclaration = {
+  tools?: KitUiItem[]
+  panels?: KitUiItem[]
+  tabs?: KitUiItem[]
+  groups?: KitUiItem[]
+  controls?: KitUiControl[]
+  menus?: readonly MenuRow[]
+  popups?: readonly KitUiPopup[]
+  modes?: readonly KitDisplayMode[]
+}
 
 /** The prefix of a catalog row the kit runs itself (Window toggles, Help). */
 export const KIT_COMMAND_PREFIX = 'kit:'
@@ -38,7 +66,7 @@ function catalogElements(rows: readonly MenuRow[]): CatalogElement[] {
       const id = `menu:${row.path.slice(0, depth).join('/')}`
       if (menus.has(id)) continue
       menus.add(id)
-      out.push({ id, kind: 'menu', label: row.path[depth - 1], parent: depth > 1 ? `menu:${row.path.slice(0, depth - 1).join('/')}` : null, menu: [] })
+      out.push({ id, kind: 'menu', label: row.labels?.[depth - 1] ?? row.path[depth - 1], parent: depth > 1 ? `menu:${row.path.slice(0, depth - 1).join('/')}` : null, menu: [] })
     }
     if (row.command === '---') continue
     const id = catalogRowId(row.command)
@@ -77,7 +105,7 @@ export const DOCUMENT_ACTIONS: KitUiItem[] = [
   { id: 'action:more', label: 'more' },
 ]
 
-const KINDS: Record<Exclude<keyof KitUiDeclaration, 'menus'>, string> = { tools: 'tool', panels: 'panel', tabs: 'tab', groups: 'group', controls: 'control' }
+const KINDS: Record<Exclude<keyof KitUiDeclaration, 'menus' | 'popups' | 'modes'>, string> = { tools: 'tool', panels: 'panel', tabs: 'tab', groups: 'group', controls: 'control' }
 
 /** Every id a kit declared, with the document actions; null when it declared nothing (no warnings then). */
 export function declaredIds(declaration: KitUiDeclaration | null): ReadonlySet<string> | null {

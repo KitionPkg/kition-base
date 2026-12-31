@@ -168,6 +168,27 @@ describe('EditorFrame modes', () => {
     expect(['menus', 'classic'].map((mode) => byTestId(`k-mode-${mode}`)?.getAttribute('aria-checked'))).toEqual(['false', 'true'])
   })
 
+  it("keeps the person's mode with their other choices when the host keeps those, not in the page's storage", async () => {
+    localStorage.setItem('kui.mode.kit.test', 'classic')
+    const kept: unknown[] = []
+    const editor = fakeEditor({ display: 'classic' })
+    Object.assign(editor.host, { ui: createUiStore({ ...EMPTY_UI_CONFIG, personalMode: 'menus' }, async (personal) => void kept.push(personal), () => undefined) })
+    render(frame(editor))
+    expect(app().dataset.mode).toBe('menus')
+    click(byTestId('k-more'))
+    await act(async () => byTestId('k-mode-classic')?.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+    expect(app().dataset.mode).toBe('classic')
+    expect(kept).toEqual([{ hide: [], mode: 'classic' }])
+  })
+
+  it('draws a kit of menus alone in Menus, with no mode to choose, whatever the host presets', () => {
+    const editor = fakeEditor({ display: null, config: { modes: { allowed: null, default: 'classic' } } })
+    Object.assign(editor.host, { declaration: { modes: ['menus'] } })
+    render(frame(editor))
+    expect(app().dataset.mode).toBe('menus')
+    expect(byTestId('k-more')).toBeNull()
+  })
+
   it('draws no mode rows in More when the host allows one mode or hides them', () => {
     render(frame(fakeEditor({ config: { modes: { allowed: ['classic'], default: null } } })))
     click(byTestId('k-more'))

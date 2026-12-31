@@ -12,7 +12,9 @@ import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffe
 import { watermarkTile } from '../watermarkTile'
 import type { CatalogNode } from '../catalogMenus'
 import { DropPanel } from '@kition/tessera/ui'
-import { DocumentActions, HistoryGroup, ShellFrame, ToolOptionsBar, useKitEditor, type ShellProps } from '../editor'
+import { DocumentActions, HistoryGroup, KitEditorContext, ShellFrame, ToolOptionsBar, useKitEditor, type ShellProps } from '../editor'
+import { nameFor } from '../uiConfig'
+import { isArranged } from '../uiPlaces'
 import { HostButtons } from '../HostButtons'
 import { isMac } from '../host'
 import { useExport, type ExportOptions } from '../useExport'
@@ -308,8 +310,16 @@ function MenusStrip({ tabs, menus }: { tabs: readonly FrameTab[]; menus: Readonl
                 </button>
               )}
             >
-              {isFileMenu(tab) ? <FileMenuNodes tree={tab.menu} nodes={menus.get(tab.id) ?? []} /> : <MenuNodes tree={tab.menu} nodes={menus.get(tab.id) ?? []} />}
-              <HostButtons place={`menu:${tab.id}`} as="menu" />
+              {isFileMenu(tab) ? (
+                <>
+                  <FileMenuNodes tree={tab.menu} nodes={menus.get(tab.id) ?? []} />
+                  <HostButtons place={`menu:${tab.id}`} as="menu" />
+                </>
+              ) : (
+                <MenuNodes tree={tab.menu} nodes={menus.get(tab.id) ?? []}>
+                  <HostButtons place={`menu:${tab.id}`} as="menu" />
+                </MenuNodes>
+              )}
             </MenuButton>
           ) : (
             <RibbonDrop key={tab.id} tab={tab} />
@@ -652,7 +662,7 @@ export function EditorFrame({ barHistory, autosave, tabs, tab, onTab, defaultTab
   const touch = useTouchDensity()
 
   // A menu only the host's buttons fill gets a tab, as the menu bars drew it, in a kit with menus.
-  const add = ui.config.add
+  const { add, menuLabels } = ui.config
   const kitTabs = tabs
   const allTabs = useMemo<readonly FrameTab[]>(() => {
     // File is always the first tab, in Menus and Classic, whatever order the kit lists its tabs in.
@@ -664,24 +674,29 @@ export function EditorFrame({ barHistory, autosave, tabs, tab, onTab, defaultTab
       .filter((place) => place.startsWith('menu:') && !place.includes('/'))
       .map((place) => place.slice('menu:'.length))
       .filter((label, index, all) => all.indexOf(label) === index && !tabs.some((item) => item.id === label))
-    return extra.length ? [...tabs, ...extra.map((label) => ({ id: label, label: phrase(label), menu: { rows: [] } }))] : tabs
-  }, [add, phrase, kitTabs])
+    return extra.length ? [...tabs, ...extra.map((label) => ({ id: label, label: Object.hasOwn(menuLabels, `menu:${label}`) ? nameFor(menuLabels[`menu:${label}`], ui.locale, phrase(label)) : phrase(label), menu: { rows: [] } }))] : tabs
+  }, [add, menuLabels, phrase, kitTabs, ui.locale])
+  // Before anything looks an element up by its id: the tabs' menus say how their rows run.
+  const parts = useContext(KitEditorContext)
+  if (parts?.frame) parts.frame.current = { tabs: allTabs, ...(hiddenCommands ? { hidden: hiddenCommands } : {}) }
   const menus = useVisibleMenus(allTabs)
-  const shown = allTabs.filter((item) => {
+  /** A menu the person hid that holds the host's buttons stays, with those alone (UI-C13). */
+  const hostOnly = (item: FrameTab) => item.menu !== undefined && ui.state(`menu:${item.id}`).personalHidden && ui.buttons(`menu:${item.id}`).length > 0
+  const shown = allTabs.map((item) => (hostOnly(item) ? { id: item.id, label: item.label, ...(item.view ? { view: true } : {}), menu: { rows: item.menu!.rows } } : item)).filter((item) => {
     // A menu tab answers to its menu's id (`menu:File`) and also to `tab:<id>` (section 9): hiding
     // `tab:*` (no toolbar) takes it off the bar without refusing the commands in it.
-    if (ui.state(tabUiId(item)).hidden || (item.menu && ui.state(`tab:${item.id}`).hidden) || (readOnly && !item.view)) return false
+    if ((ui.state(tabUiId(item)).hidden && !hostOnly(item)) || (item.menu && ui.state(`tab:${item.id}`).hidden) || (readOnly && !item.view)) return false
     if (!item.menu || item.ribbon) return true
     // The File menu also holds New… and Save as Template… (KitTemplates 1.0), with no row of the kit's.
     if (isFileMenu(item) && (templates.gallery || templates.saveAvailable)) return true
-    return (menus.get(item.id)?.length ?? 0) > 0 || (item.menu.before?.length ?? 0) > 0 || ui.buttons(`menu:${item.id}`).length > 0
+    return (menus.get(item.id)?.length ?? 0) > 0 || (item.menu.before?.length ?? 0) > 0 || (ui.buttons(`menu:${item.id}`).length > 0 && !isArranged(ui.config, `menu:${item.id}`))
   })
 
   // Without tabs, Menus and Classic draw the same: there is no mode to choose. Nor with tabs that
   // are all menus (a File menu alone) in a kit that declares no `ui.display`: they open as menus,
   // with no command area and no mode button.
   const onlyMenus = shown.length > 0 && host.display == null && shown.every((item) => item.menu && !item.ribbon)
-  const display = useDisplayMode(host, shown.length > 0 && !onlyMenus)
+  const display = useDisplayMode(host, shown.length > 0 && !onlyMenus, (error) => editor.report?.(t('customizeFailed'), error))
 
   const [own, setOwn] = useState<string | null>(defaultTab ?? null)
   const wanted = tab ?? own

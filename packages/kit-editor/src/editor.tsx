@@ -32,6 +32,9 @@ import { commenterHistory, hiddenInReadOnly, isReadOnlyError, refusedReadOnly } 
 import { buildCatalog, declaredIds, readOnlyElements } from './uiCatalog'
 import { UiContext, UiProvider, useUi, warnUndeclared, type UiContextValue } from './uiContext'
 import { HostButtons } from './HostButtons'
+import { createActionRegistry, useElementItems } from './uiElements'
+import { HOST_PREFIX } from './uiLayout'
+import type { FrameTab } from './frame/menus'
 import { CustomizeDialog } from './CustomizeDialog'
 import { PasswordDialog } from './PasswordDialog'
 import { RenderFailure } from './RenderFailure'
@@ -1004,6 +1007,8 @@ export function useKitEditorState<T>(
   const byId = useMemo(() => new Map(commands.map((command) => [command.id, command])), [commands])
   const latestById = useRef(byId)
   latestById.current = byId
+  /** What the kit's own controls do (`useKitActions`). */
+  const [actions] = useState(createActionRegistry)
 
   /**
    * The editor's own dialogs for commands (KitCommon CM-F7, CM-S10): a command run without
@@ -1176,13 +1181,17 @@ export function useKitEditorState<T>(
 
   /** Whether `id` run without parameters opens the editor's own dialog (`opens`). */
   const opensFor = useCallback((id: string) => openers.current.has(id), [])
-  return { session, host, t, phrase, testId, commands, byId, enabled, enabledByEngine, listBehind, runWhenEnabled, run, ask, query, save, report, dialog, setDialog, comments, canUndo, canRedo, opens, opensFor }
+  return { session, host, t, phrase, testId, commands, byId, enabled, enabledByEngine, listBehind, runWhenEnabled, run, ask, query, save, report, dialog, setDialog, comments, canUndo, canRedo, opens, opensFor, actions }
 }
 
 export type KitEditor = ReturnType<typeof useKitEditorState<unknown>>
 
-type EditorContext = { editor: KitEditor; tools: KitTools | null }
-const KitEditorContext = createContext<EditorContext | null>(null)
+/** What the frame tells the elements around it: its tabs, whose menus say how a row runs, and the commands the kit never shows. @internal */
+export type FrameParts = { tabs: readonly FrameTab[]; hidden?: (command: string) => boolean }
+
+type EditorContext = { editor: KitEditor; tools: KitTools | null; frame: { current: FrameParts | null } }
+/** @internal */
+export const KitEditorContext = createContext<EditorContext | null>(null)
 
 /**
  * Gives the shared controls below the editor (and the engine's tools, if it has any), and the UI
@@ -1190,7 +1199,8 @@ const KitEditorContext = createContext<EditorContext | null>(null)
  * never active, whichever path chose it.
  */
 export function KitEditorProvider({ editor, tools = null, children }: { editor: KitEditor; tools?: KitTools | null; children: ReactNode }) {
-  const value = useMemo(() => ({ editor, tools }), [editor, tools])
+  const frame = useRef<FrameParts | null>(null)
+  const value = useMemo(() => ({ editor, tools, frame }), [editor, tools])
   const { host, byId, session } = editor
   const config = useSyncExternalStore(host.ui.subscribe, host.ui.get)
   const setDenied = tools?.setDenied
@@ -1211,7 +1221,7 @@ export function KitEditorProvider({ editor, tools = null, children }: { editor: 
       // O(1): `useUi().state` calls it for every command on every render.
       menuOf: (id) => byId.get(id)?.menu ?? [],
       declared,
-      press: (id) => host.ui.action({ id, document: { path: host.init.document.path, dirty: doc.current?.info.dirty ?? false, revision: doc.current?.info.revision ?? 0 } }),
+      press: (id, place = host.ui.get().add.find((item) => item.id === id)?.place) => host.ui.action({ id, ...(place ? { place } : {}), document: { path: host.init.document.path, dirty: doc.current?.info.dirty ?? false, revision: doc.current?.info.revision ?? 0 } }),
       offerHide: null,
       openCustomize: null,
       hide: null,
@@ -1999,6 +2009,7 @@ export function ShellFrame({ top, status, statusEnd, onStatusClick, canvas, zoom
     return readOnlyElements(elements, offered, comments.size > 0)
   }
   const { store } = ui
+  const { item: hostItem } = useElementItems()
   // Customize and Hide need the host to keep personal hides and the kit to declare its UI.
   const customizable = store.customizable && editor.host.declaration !== null
   const inner = useMemo<UiContextValue | null>(
@@ -2046,10 +2057,10 @@ export function ShellFrame({ top, status, statusEnd, onStatusClick, canvas, zoom
       event.preventDefault()
       return
     }
-    const hostButton = ui.config.add.find((item) => item.shortcut && !item.disabled && matchesShortcut(item.shortcut, event, isMac()))
+    const hostButton = ui.config.add.find((item) => item.shortcut && hostItem(`${HOST_PREFIX}${item.id}`)?.disabled === false && matchesShortcut(item.shortcut, event, isMac()))
     if (hostButton) {
       event.preventDefault()
-      ui.press(hostButton.id)
+      hostItem(`${HOST_PREFIX}${hostButton.id}`)?.run()
       return
     }
     const command = event.metaKey || event.ctrlKey

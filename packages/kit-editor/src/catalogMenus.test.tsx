@@ -210,11 +210,13 @@ describe('catalog menu tabs', () => {
     expect(editor.run).not.toHaveBeenCalled()
   })
 
-  it('offers no right-click Hide on a kit row (Customize hides it), but does on an engine row', () => {
+  it('offers a right-click Hide on a kit row as on an engine row (protocol section 9: every menu row)', () => {
     const catalog = [row(['Window'], 'Layers', 'kit:panel.layers'), row(['Window'], 'Open', 'file.open')]
     render(app(fakeEditor(store({}, () => undefined, async () => undefined)), <Catalog catalog={catalog} />))
     click(byTestId('k-menu-Window'))
     contextMenu(byUiId('control:panel.layers'))
+    expect(byTestId('k-hide-element')).not.toBeNull()
+    act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })))
     expect(byTestId('k-hide-element')).toBeNull()
     contextMenu(byUiId('command:file.open'))
     expect(byTestId('k-hide-element')).not.toBeNull()
