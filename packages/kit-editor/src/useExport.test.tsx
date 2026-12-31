@@ -478,7 +478,7 @@ describe('round of the pilot kits (export, print, File menu, strings)', () => {
   it('names the File menu File in every locale, and keeps the kit submenus', async () => {
     const { fileTab } = await import('./fileMenu')
     const { editor } = fakeEditor({ commands: [command('file.properties')] })
-    const tab = fileTab({ ...editor, t: createStrings(KIT_UI_CATALOGS, 'zh-CN') } as KitEditor, { own: [{ label: 'Package', rows: [{ label: 'Fonts', command: 'package.fonts' }] }] })
+    const tab = fileTab({ ...editor, t: createStrings(KIT_UI_CATALOGS, 'zh-CN') } as KitEditor, { own: [{ menu: 'Package', rows: [{ label: 'Fonts', command: 'package.fonts' }] }] })
     expect([tab.id, tab.label]).toEqual(['File', '文件'])
     expect(tab.menu!.rows.map((row) => [row.path.join('/'), row.label])).toEqual([
       ['File/Package', 'Fonts'],

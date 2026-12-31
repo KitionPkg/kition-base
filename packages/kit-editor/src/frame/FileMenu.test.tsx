@@ -146,6 +146,20 @@ describe('the File menu (CM-S1)', () => {
     expect(document.querySelector('.kui-submenu-popover [data-kit-ui-id="command:file.newFromTemplate"]')).not.toBeNull()
   })
 
+  it('names a kit submenu in the person\'s language, and by its English name in ids (UI-C19)', () => {
+    const own: FileMenuRow[] = [{ menu: 'Render', label: '渲染', rows: [{ label: '渲染队列', command: 'render.queue' }, { menu: 'More', label: '更多', rows: [{ label: '清空', command: 'render.queue' }] }, { menu: 'Plain', rows: [{ label: '停止', command: 'render.queue' }] }] }]
+    render(frame(fakeEditor().editor, own))
+    click(byTestId('k-menu-File'))
+    const render_ = document.querySelector('[data-kit-ui-id="menu:File/Render"]')!
+    expect(render_.textContent).toBe('渲染')
+    hover(render_.closest('.kui-submenu'))
+    const inside = [...document.querySelectorAll('.kui-submenu-popover [data-kit-ui-id^="menu:"]')].map((item) => [item.getAttribute('data-kit-ui-id'), item.textContent])
+    expect(inside).toEqual([
+      ['menu:File/Render/More', '更多'],
+      ['menu:File/Render/Plain', 'Plain'],
+    ])
+  })
+
   it('gives every row an icon, the kit’s own rows included', () => {
     render(frame(fakeEditor().editor))
     click(byTestId('k-menu-File'))
