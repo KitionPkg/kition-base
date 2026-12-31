@@ -5,12 +5,13 @@
  * choices leads to a commit that succeeds; and a comments part this session did not read is never
  * deleted (`comments: null` is left out of the commit).
  */
-import { KitRpcError, unreadableDocumentData, type KitionComments } from '@kition/kit-ui-protocol'
+import { KitRpcError, unreadableDocumentData, type KitionComments, type KitionCommentThread } from '@kition/kit-ui-protocol'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { KitHost, KitWrittenKdmState } from './kitHost'
-import type { KitModuleManifest } from './kitModule'
+import type { KitModuleManifest, KitSavedKdmState } from './kitModule'
+import { mergeComments, sameComments, type CommentsOfOthers } from './commentMerge'
 import { isFileChangedError, READ_OUT_TRIES, useKitDocument } from './useKitDocument'
 
 declare global {
@@ -40,7 +41,9 @@ const encode = (text: string) => new TextEncoder().encode(text)
  * An engine whose every command moves its KDM state's version; its saves carry `comments` (the
  * part its `comment.list` makes: `null` when it has no threads; absent: it makes none). It takes
  * in the comments part it opens with (unless `took.partUnread`), and `comment.delete` deletes its
- * first thread. `took` is what `open` says of the stored data it was given (`storedUnread`,
+ * first thread; `comment.write` puts the `thread` it is given in the place of its own, or behind the
+ * others. `others` puts the comments that others stored into the part, as the worker does for a file whose
+ * format holds no comments. `took` is what `open` says of the stored data it was given (`storedUnread`,
  * `partUnread`).
  */
 function engine(comments?: KitionComments | null, took: { storedUnread?: string; partUnread?: boolean } = {}) {
@@ -48,7 +51,12 @@ function engine(comments?: KitionComments | null, took: { storedUnread?: string;
   let saved = 0
   let current = comments
   const snapshot = () => ({ revision: version, dirty: version !== saved, width: 1, height: 1, canUndo: false, canRedo: false, inspected: {}, kdmState: new Uint8Array([version]) })
-  const kdmState = () => ({ snapshot: encode(`state ${version}`).buffer as ArrayBuffer, blobs: new ArrayBuffer(0), version: new Uint8Array([version]).buffer as ArrayBuffer, ...(current !== undefined ? { comments: current } : {}) })
+  const partWith = (others?: CommentsOfOthers) => {
+    if (current === undefined) return {}
+    const both = others ? mergeComments(others.was, current, others.stored, true) : (current?.threads ?? [])
+    return sameComments(both, current?.threads ?? []) ? { comments: current } : { comments: part(both), own: current }
+  }
+  const kdmState = (others?: CommentsOfOthers) => ({ snapshot: encode(`state ${version}`).buffer as ArrayBuffer, blobs: new ArrayBuffer(0), version: new Uint8Array([version]).buffer as ArrayBuffer, ...partWith(others) })
   const open = {
     info: snapshot(),
     storedUnread: took.storedUnread ?? null,
@@ -57,7 +65,13 @@ function engine(comments?: KitionComments | null, took: { storedUnread?: string;
       if (current !== undefined && !took.partUnread && given) current = structuredClone(given) as KitionComments
     },
     threads: () => current?.threads ?? [],
-    execute: vi.fn(async (command?: string) => {
+    execute: vi.fn(async (command?: string, params?: { thread?: KitionCommentThread }) => {
+      if (command === 'comment.write' && params?.thread) {
+        const threads = [...(current?.threads ?? [])]
+        const at = threads.findIndex(({ id }) => id === params.thread!.id)
+        threads.splice(at < 0 ? threads.length : at, 1, params.thread)
+        current = { ...(current ?? part([])), threads }
+      }
       if (command === 'comment.delete' && current) {
         const threads = current.threads.slice(1)
         current = threads.length ? { ...current, threads } : null
@@ -67,8 +81,8 @@ function engine(comments?: KitionComments | null, took: { storedUnread?: string;
       return null
     }),
     serialize: vi.fn(async () => ({ bytes: encode('file'), revision: version })),
-    saveWithKdmState: vi.fn(async () => ({ bytes: encode('file'), kdmState: kdmState(), revision: version })),
-    kdmStateSnapshot: vi.fn(async () => kdmState()),
+    saveWithKdmState: vi.fn(async (_copy?: boolean, others?: CommentsOfOthers): Promise<{ bytes: Uint8Array; kdmState: KitSavedKdmState | null; revision: number; kdmStateError?: string }> => ({ bytes: encode('file'), kdmState: kdmState(others), revision: version })),
+    kdmStateSnapshot: vi.fn(async (others?: CommentsOfOthers) => kdmState(others)),
     markSaved: vi.fn(async (revision: number) => {
       saved = revision
       open.info = snapshot()
@@ -339,6 +353,201 @@ describe("an edit-mode save whose document data changed elsewhere (D18)", () => 
       await act(async () => void (await current.session.save()))
       expect(writes).toHaveLength(1)
       expect(current.session.conflict).toBe(false)
+    } finally {
+      warn.mockRestore()
+    }
+  })
+})
+
+describe('two people who comment at once keep both their comments (issue-comments-written-at-once)', () => {
+  const said = (id: string, author: string, body: string) => ({ id: `thread:${id}`, anchor: { page: 'p1' }, resolved: false, comments: [{ id: `comment:${id}`, author, body }] })
+  const [first, mine, theirs] = [said('t1', 'u1', 'First'), said('t2', 'u1', 'Mine'), said('t3', 'u2', 'Theirs')]
+  /** The bodies of the comments that the last commit left. */
+  const bodies = (data: { stored: unknown }) => (data.stored as { comments: KitionComments | null }).comments?.threads.flatMap(({ comments }) => comments.map(({ body }) => body)) ?? null
+
+  it.each([
+    ['a commenter', { readOnly: true, canComment: true }],
+    ['an editor', {}],
+  ] as const)('%s who keeps theirs after a refused commit writes what others wrote with their own, then and later', async (_who, options) => {
+    const open = engine(null)
+    const { host, data, writes } = storeHost({ comments: part([first]) })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const current = await openDocument(host, options)
+      const commit = async (command: string, params: Record<string, unknown> = {}) => {
+        await act(async () => void (await current.session.run(command, params)))
+        if (!('readOnly' in options)) await act(async () => void (await current.session.save()))
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 5)))
+      }
+      const keep = async () => {
+        engine(null) // the one that only checks what is read again
+        await act(async () => void (await current.session.keepMine()))
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 5)))
+      }
+      // Another one writes a comment, and deletes the first.
+      data.version += 1
+      data.stored = { comments: part([theirs]) }
+      await commit('comment.write', { thread: mine })
+      expect(writes).toEqual([])
+      expect(current.session.dataChanged).toBe(true)
+      await keep()
+      expect(bodies(data)).toEqual(['Theirs', 'Mine'])
+      // The document stays as the person has it, with its undo steps.
+      expect(open.threads()).toEqual([first, mine])
+      // Each commit from then on has both, with what this person changes.
+      await commit('comment.write', { thread: { ...mine, comments: [{ ...mine.comments[0], body: 'Mine, again' }] } })
+      expect(bodies(data)).toEqual(['Theirs', 'Mine, again'])
+      // Another one comes between a second time.
+      data.version += 1
+      data.stored = { comments: part([mine, said('t4', 'u2', 'Theirs, later')]) }
+      await commit('comment.write', { thread: { ...mine, comments: [{ ...mine.comments[0], body: 'Mine, at last' }] } })
+      expect(current.session.dataChanged).toBe(true)
+      await keep()
+      expect(bodies(data)).toEqual(['Mine, at last', 'Theirs, later'])
+      // What this person deletes is deleted: the first, which is gone, and then their own.
+      await commit('comment.delete')
+      expect(bodies(data)).toEqual(['Mine, at last', 'Theirs, later'])
+      await commit('comment.delete')
+      expect(bodies(data)).toEqual(['Theirs, later'])
+      expect(writes.some((write) => 'own' in write)).toBe(false)
+      expect(current.session.dataProblem).toBeNull()
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('writes what the document has where nobody can tell what others wrote: it was edited live, or the stored data is gone', async () => {
+    for (const live of [true, false]) {
+      const open = engine(null)
+      const { host, data } = storeHost({ comments: part([first]) })
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+      try {
+        const current = await openDocument(host)
+        if (live) await act(async () => void (await current.session.kdmState.liveUpdate({ method: 'liveAccept', local: 1 } as never)))
+        data.version += 1
+        data.stored = live ? { comments: part([first, theirs]) } : null
+        await act(async () => void (await current.session.run('comment.write', { thread: mine })))
+        await act(async () => void (await current.session.save()))
+        expect(current.session.dataChanged).toBe(true)
+        if (live) engine(null)
+        await act(async () => void (await current.session.keepMine()))
+        expect(open.saveWithKdmState.mock.lastCall).toEqual([false, undefined])
+        expect(bodies(data)).toEqual(['First', 'Mine'])
+      } finally {
+        warn.mockRestore()
+      }
+    }
+  })
+
+  it('writes what others wrote where changes from elsewhere came into the document, before the conflict or after it', async () => {
+    for (const before of [true, false]) {
+      const open = Object.assign(engine(null), { kdmStateImport: async () => null })
+      const { host, data } = storeHost({ comments: part([first]) })
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+      try {
+        const current = await openDocument(host)
+        const elsewhere = () => act(async () => void (await current.session.kdmState.importChanges(new ArrayBuffer(0), new ArrayBuffer(0))))
+        if (before) await elsewhere()
+        data.version += 1
+        data.stored = { comments: part([first, theirs]) }
+        await act(async () => void (await current.session.run('comment.write', { thread: mine })))
+        await act(async () => void (await current.session.save()))
+        engine(null)
+        await act(async () => void (await current.session.keepMine()))
+        expect(open.saveWithKdmState.mock.lastCall).toEqual([false, { was: part([first]), stored: part([first, theirs]) }])
+        if (!before) await elsewhere()
+        await act(async () => void (await current.session.run('text.insert', {})))
+        await act(async () => void (await current.session.save()))
+        expect(open.saveWithKdmState).toHaveBeenCalledTimes(3)
+        expect(bodies(data)).toEqual(['First', 'Theirs', 'Mine'])
+      } finally {
+        warn.mockRestore()
+      }
+    }
+  })
+
+  it('writes nothing over comments that do not fit in one part with the document\'s, and says that they are not kept, until they do', async () => {
+    const open = engine(null)
+    const { host, data, writes, file } = storeHost({ comments: part([first]) })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const current = await openDocument(host)
+      data.version += 1
+      data.stored = { comments: part([theirs]) }
+      await act(async () => void (await current.session.run('comment.write', { thread: mine })))
+      await act(async () => void (await current.session.save()))
+      const kept = file.writes
+      const save = open.saveWithKdmState.getMockImplementation()!
+      // A part of one thread at most, as a real one of so many comments.
+      open.saveWithKdmState.mockImplementation(async (copy, others) => {
+        const saved = await save(copy, others)
+        return (saved.kdmState?.comments?.threads.length ?? 0) < 2 ? saved : { ...saved, kdmState: null, kdmStateError: 'the part of these comments and those that others stored is not a kition-comments/1 part' }
+      })
+      engine(null)
+      await act(async () => void (await current.session.keepMine()))
+      // The file is saved; the comments are not, however often it is saved.
+      expect(file.writes).toBe(kept + 1)
+      for (let again = 0; again < READ_OUT_TRIES; again++) {
+        expect(current.session).toMatchObject({ dataUnkept: true, dataProblem: 'unkept' })
+        await act(async () => void (await current.session.save()))
+      }
+      expect(current.session).toMatchObject({ dataUnkept: true, dataProblem: 'unkept' })
+      expect(writes).toEqual([])
+      expect(bodies(data)).toEqual(['Theirs'])
+      // The person deletes the first, which others deleted too, and then their own: what is left fits.
+      for (let left = 2; left; left--) await act(async () => void (await current.session.run('comment.delete', {})))
+      await act(async () => void (await current.session.save()))
+      expect(writes).toHaveLength(1)
+      expect(bodies(data)).toEqual(['Theirs'])
+      expect(current.session.dataUnkept).toBe(false)
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('a document loaded anew has theirs, so what it deletes is deleted', async () => {
+    engine(null)
+    engine(null)
+    const { host, data } = storeHost({ comments: part([first]) })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const current = await openDocument(host)
+      data.version += 1
+      data.stored = { comments: part([theirs]) }
+      await act(async () => void (await current.session.run('comment.write', { thread: mine })))
+      await act(async () => void (await current.session.save()))
+      expect(current.session.dataChanged).toBe(true)
+      await act(async () => current.session.reopen())
+      await act(async () => undefined)
+      await act(async () => void (await current.session.run('comment.delete', {})))
+      await act(async () => void (await current.session.save()))
+      expect(bodies(data)).toBeNull()
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('a document loaded anew after both were kept is written as it is again', async () => {
+    engine(null)
+    const { host, data } = storeHost({ comments: part([first]) })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const current = await openDocument(host)
+      data.version += 1
+      data.stored = { comments: part([first, theirs]) }
+      await act(async () => void (await current.session.run('comment.write', { thread: mine })))
+      await act(async () => void (await current.session.save()))
+      engine(null)
+      await act(async () => void (await current.session.keepMine()))
+      expect(bodies(data)).toEqual(['First', 'Theirs', 'Mine'])
+      const anew = engine(null)
+      await act(async () => current.session.reopen())
+      await act(async () => undefined)
+      expect(anew.threads()).toEqual([first, theirs, mine])
+      for (let deleted = 2; deleted; deleted--) await act(async () => void (await current.session.run('comment.delete', {})))
+      await act(async () => void (await current.session.save()))
+      expect(anew.saveWithKdmState.mock.lastCall).toEqual([false, undefined])
+      expect(bodies(data)).toEqual(['Mine'])
     } finally {
       warn.mockRestore()
     }
@@ -1008,6 +1217,17 @@ describe('work done while a changed file opens by itself (checkFile) keeps the d
     expect(writes).toHaveLength(1)
     expect(current.session.conflict).toBe(false)
     expect(current.session.dirty).toBe(false)
+  })
+
+  it('a comment written elsewhere meanwhile stays when the edit is kept (issue-comments-written-at-once)', async () => {
+    const { current, check, finish, writes } = await follow()
+    await check()
+    await act(async () => void (await current.session.run('text.insert', {})))
+    await finish()
+    await act(async () => void (await current.session.keepMine()))
+    await act(async () => void (await current.session.save()))
+    expect(writes).toHaveLength(1)
+    expect(writes[0].comments?.threads).toEqual([other])
   })
 
   it("stored data that did not read is held: the edit is saved in the file, nothing is committed over the data", async () => {

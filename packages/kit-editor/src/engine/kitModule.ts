@@ -325,7 +325,11 @@ export type KitModuleKdmState = {
 }
 
 /** A KDM state a save took with the file's bytes: its snapshot, its blobs, and the version the snapshot holds (UI-R6). */
-export type KitSavedKdmState = KitModuleKdmState & { version: ArrayBuffer }
+export type KitSavedKdmState = KitModuleKdmState & {
+  version: ArrayBuffer
+  /** The document's own comments part, where `comments` has others' too (`mergeComments`). The host does not get it. */
+  own?: KitionComments | null
+}
 
 type KitModuleExports = {
   default: (input?: { module_or_path?: string | URL }) => Promise<unknown>

@@ -1,0 +1,25 @@
+format: 1
+id: regressions/issue-comments-written-at-once
+feature: sdk.editor.read-only
+dimension: data-safety
+intent: >-
+  Two people who comment at the same time on a document whose format holds no comments both keep what they
+  wrote. The commit of the second is refused, since the first one's data came between; when that person keeps
+  their own version, it is written with what others added, changed or deleted in the comments since both had
+  the same, and so is every later save. The open document stays as it is, with its undo steps. What this
+  person wrote stays, what they deleted stays deleted, also of the comments that an earlier state, a draft or
+  an import brought in, a question that they bring back stands before its replies, a thread that both have
+  stays where it is in this person's text, and one that somebody answered meanwhile is not moved by one who
+  may only comment. So it is for a commenter and for an editor of the file, and when an edit is kept over a
+  file that changed. Where what both had is not known, the document is written as it is. Where all of them do
+  not fit in one part, the file is saved and nothing is written over the stored comments, the document counts
+  as not kept, and each save tries again, however often.
+layer: gate
+source: { kind: issue, from: "a review of commenting by two people at once: the first one's comment lost", license: owned }
+input: []
+steps:
+  - exec: { cmd: [pnpm, exec, vitest, run, packages/kit-editor/src/engine/commentMerge.test.ts, packages/kit-editor/src/engine/documentDataCommit.test.tsx, packages/kit-editor/src/engine/kitEngine.storedData.test.ts] }
+expected:
+  - { actual: out:exit, compare: exit, value: 0 }
+since: "2026-12-30"
+timeout_s: 60

@@ -11,6 +11,11 @@ by revision; the commit a version was built from has the tag `v<version>`.
 - A new file on a disk without hard links (FAT32, as a small memory stick has) is put in place by the system's move that
   replaces nothing, where the disk has that: a file that another program puts there at that moment stays, and the new one
   takes another name or is refused (`write_whole`, and the `create` handles of kits).
+- Two people who comment at the same time on a document whose format holds no comments both keep their comments: an
+  editor whose commit was refused, and whose person keeps their own version, writes the comments that others stored
+  meanwhile with its own, then and at each later save. A comment that this person deleted stays deleted, and comments
+  stand in the order in which they were written. The document that is open stays as it is, with its undo steps, and
+  shows the others' comments when it is opened again.
 - `FileWrite::Save` takes the SHA-256 of what the editor read (`sha256`): the save is refused when the
   file holds other content, whatever its size and its time say, at either of the two moments where the
   version is asked: before an original is kept, and once the bytes to save are on the disk. What another

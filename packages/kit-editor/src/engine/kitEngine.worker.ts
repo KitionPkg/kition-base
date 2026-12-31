@@ -5,9 +5,10 @@
  * file is, and a failing engine cannot take the page down. Requests are
  * answered in the order they arrive.
  */
-import { commentsHomeOf, createKitModuleDocument, forkKitModuleKdmState, kitModuleCommands, kitModuleFileEncrypted, kitModuleFontHooks, kitModuleInterim, kitModuleResources, kitModuleResourcesToOpen, loadKitModule, openKitModuleDocument, type KitModuleDocument, type KitModuleManifest, type KitModuleKdmState } from './kitModule'
+import { commentsHomeOf, createKitModuleDocument, forkKitModuleKdmState, kitModuleCommands, kitModuleFileEncrypted, kitModuleFontHooks, kitModuleInterim, kitModuleResources, kitModuleResourcesToOpen, loadKitModule, openKitModuleDocument, type KitModuleDocument, type KitModuleManifest, type KitModuleKdmState, type KitSavedKdmState } from './kitModule'
 import type { KitCallContext, KitEngineEvent, KitEngineInfo, KitEngineRequest, KitEngineResponse, KitEngineSchema, KitFontsAnswer, KitModelChanges, KitToolMethod } from './kitEngine'
-import { KITION_COMMENTS_FORMAT, checkAxisMoves, fitComments, parseKitionComments, sha256Hex, type KitDiagnostic, type KitionComments } from '@kition/kit-ui-protocol'
+import { KITION_COMMENTS_FORMAT, checkAxisMoves, fitComments, parseKitionComments, sha256Hex, type KitDiagnostic, type KitionCommentThread, type KitionComments } from '@kition/kit-ui-protocol'
+import { mergeComments, sameComments, wording, type CommentsOfOthers } from './commentMerge'
 import { LentFonts, parseFontUses, type KitFontAsk, type KitFontHooks } from './lentFonts'
 import { parseResources, type PackageResources } from './packageResources'
 import type { DrawInterim, InterimFonts } from './interimFont'
@@ -736,6 +737,53 @@ function member<K extends 'version' | 'exportChanges' | 'importChanges' | 'snaps
 let listsComments: boolean | null = null
 let commentsHome: readonly string[] = []
 let fileSha256: string | null = null
+/** The ids of the comments that changes from elsewhere brought into the open document, or changed there (`meetComments`). */
+let commentsMet = new Set<string>()
+
+/** `home` when the extension of the file's name is one of `commentsHome`, and `mirror` otherwise. */
+const commentsRole = () => (commentsHome.includes(/\.[^./]+$/.exec(docName ?? '')?.[0].toLowerCase() ?? '') ? 'home' : 'mirror')
+
+/** The comments part of `threads`; `null` when there are none. `what` they are, for a part that does not check. */
+function partOf(threads: unknown[], what: string): KitionComments | null {
+  if (!threads.length) return null
+  const part = parseKitionComments({ format: KITION_COMMENTS_FORMAT, role: commentsRole(), file: { sha256: fileSha256 }, threads: fitComments(threads) })
+  if (!part) throw new Error(`${what} is not a kition-comments/1 part`)
+  return part
+}
+
+/** The document's threads, as its engine lists them; `undefined` where no part is made of them (`commentsPart`). */
+function listedThreads(open: KitModuleDocument): unknown[] | undefined {
+  listsComments ??= kitModuleCommands(open.commands()).some((command) => command.id === 'comment.list')
+  if (!listsComments || !fileSha256) return undefined
+  // A kit's comment.list answers `{ threads }` or the bare array of threads (KitCommon CM-C).
+  const answer = JSON.parse(open.execute('comment.list', '{}')) as { threads?: unknown[] } | unknown[]
+  const threads = Array.isArray(answer) ? answer : answer?.threads
+  // An answer without its threads says nothing of them: fail, so the stored part is kept, never deleted.
+  if (!Array.isArray(threads)) throw new Error("the kit's comment.list answer has no threads array")
+  return threads
+}
+
+/**
+ * Makes a change from elsewhere in the document (an import, a draft, an earlier state), and notes the comments
+ * that it brings in or changes (`commentsMet`).
+ */
+function meetComments<T>(open: KitModuleDocument, change: () => T): T {
+  const said = () => {
+    const comments = new Map<string, string>()
+    if (commentsRole() !== 'home') return comments
+    try {
+      for (const thread of (listedThreads(open) ?? []) as KitionCommentThread[]) for (const comment of thread.comments) comments.set(comment.id, JSON.stringify(wording(comment)))
+    } catch (error) {
+      // A save fails with the same, and says so.
+      console.warn('[kit] could not read the comments beside a change from elsewhere', error)
+    }
+    return comments
+  }
+  const before = said()
+  const answer = change()
+  for (const [id, text] of said()) if (before.get(id) !== text) commentsMet.add(id)
+  return answer
+}
 
 /**
  * The comments part to store with the KDM state, taken now: the engine's `comment.list` answer
@@ -746,20 +794,20 @@ let fileSha256: string | null = null
  * the part out and the host keeps the stored one (another kit's, one this engine cannot read). An
  * answer without a threads array, or a part that does not check, fails, so the save reports the
  * KDM state as not kept and the stored part stays as it was.
+ *
+ * With `others`, in a file whose format holds no comments, it is the part of both (`mergeComments`), and
+ * `own` is the document's alone. Where nothing is left of both it is a part without threads: the KDM
+ * state beside it may have some, and opens with those that the part names.
  */
-function commentsPart(open: KitModuleDocument): KitionComments | null | undefined {
-  listsComments ??= kitModuleCommands(open.commands()).some((command) => command.id === 'comment.list')
-  if (!listsComments || !fileSha256) return undefined
-  // A kit's comment.list answers `{ threads }` or the bare array of threads (KitCommon CM-C).
-  const answer = JSON.parse(open.execute('comment.list', '{}')) as { threads?: unknown[] } | unknown[]
-  const threads = Array.isArray(answer) ? answer : answer?.threads
-  // An answer without its threads says nothing of them: fail, so the stored part is kept, never deleted.
-  if (!Array.isArray(threads)) throw new Error("the kit's comment.list answer has no threads array")
-  if (!threads.length) return null
-  const extension = /\.[^./]+$/.exec(docName ?? '')?.[0].toLowerCase() ?? ''
-  const part = parseKitionComments({ format: KITION_COMMENTS_FORMAT, role: commentsHome.includes(extension) ? 'home' : 'mirror', file: { sha256: fileSha256 }, threads: fitComments(threads) })
-  if (!part) throw new Error("the kit's comment.list answer is not a kition-comments/1 part")
-  return part
+function commentsPart(open: KitModuleDocument, others?: CommentsOfOthers): Pick<KitSavedKdmState, 'comments' | 'own'> {
+  const threads = listedThreads(open)
+  if (!threads) return {}
+  const own = partOf(threads, "the kit's comment.list answer")
+  if (!others || commentsRole() !== 'home') return { comments: own }
+  const both = mergeComments(others.was, own, others.stored, !readOnly, commentsMet)
+  if (sameComments(both, own?.threads ?? [])) return { comments: own }
+  const none: KitionComments = { format: KITION_COMMENTS_FORMAT, role: 'home', file: { sha256: fileSha256! }, threads: [] }
+  return { comments: partOf(both, 'the part of these comments and those that others stored') ?? none, own }
 }
 
 /**
@@ -1395,6 +1443,7 @@ export async function handle(request: KitEngineRequest): Promise<{ value: unknow
       followKdmState = request.kdmState?.follow ?? false
       const opened = new Uint8Array(request.bytes)
       fileSha256 = await sha256Hex(opened)
+      commentsMet = new Set()
       listsComments = null
       commentsHome = commentsHomeOf(request.manifest)
       resources = await kitModuleResources(sdk, request.manifest, request.resources)
@@ -1435,6 +1484,7 @@ export async function handle(request: KitEngineRequest): Promise<{ value: unknow
       doc?.free()
       followKdmState = false
       fileSha256 = null
+      commentsMet = new Set()
       listsComments = null
       commentsHome = commentsHomeOf(request.manifest)
       doc = watched(createKitModuleDocument(sdk, request.manifest, request.name, request.width, request.height, request.creation), trapped)
@@ -1597,7 +1647,7 @@ export async function handle(request: KitEngineRequest): Promise<{ value: unknow
       const bytes = open.save(docName)
       gaveBytes(open, request.copy === true)
       const encrypted = isEncrypted(open)
-      let kdmState: { snapshot: ArrayBuffer; blobs: ArrayBuffer; version: ArrayBuffer; comments?: KitionComments | null } | null = null
+      let kdmState: KitSavedKdmState | null = null
       let kdmStateError: string | undefined
       // The engine is asked as the bytes are taken: a command before this one may have protected it (D21).
       if (!encrypted && keepsKdmState(open)) {
@@ -1607,8 +1657,7 @@ export async function handle(request: KitEngineRequest): Promise<{ value: unknow
           const version = member(open, 'version')().buffer as ArrayBuffer
           // The comments part goes with the KDM state in one commit, for the file just saved.
           fileSha256 = await sha256Hex(bytes)
-          const comments = commentsPart(open)
-          kdmState = { snapshot, blobs, version, ...(comments !== undefined ? { comments } : {}) }
+          kdmState = { snapshot, blobs, version, ...commentsPart(open, request.others) }
         } catch (error) {
           // The file still saves; the KDM state is not kept, and the editor says so (`kdmStateError`).
           kdmStateError = error instanceof Error ? error.message : String(error)
@@ -1625,12 +1674,12 @@ export async function handle(request: KitEngineRequest): Promise<{ value: unknow
       if (isEncrypted(open) || !keepsKdmState(open)) return { value: null }
       // A commenter's write carries the comments part too, for the file as it was read; none made
       // (`undefined`) leaves the stored one as it is.
-      const comments = commentsPart(open)
-      const kdmState = {
+      const comments = commentsPart(open, request.others)
+      const kdmState: KitSavedKdmState = {
         snapshot: member(open, 'snapshot')().buffer as ArrayBuffer,
         blobs: member(open, 'blobs')().buffer as ArrayBuffer,
         version: member(open, 'version')().buffer as ArrayBuffer,
-        ...(comments !== undefined ? { comments } : {}),
+        ...comments,
       }
       return { value: kdmState, transfer: [kdmState.snapshot, kdmState.blobs, kdmState.version] }
     }
@@ -1650,7 +1699,7 @@ export async function handle(request: KitEngineRequest): Promise<{ value: unknow
       const open = opened()
       if (isEncrypted(open)) throw encryptedRefusal('no state from elsewhere comes in')
       if (request.blobs.byteLength) member(open, 'addBlobs')(new Uint8Array(request.blobs))
-      const damage = JSON.parse(member(open, 'importChanges')(new Uint8Array(request.changes))) as unknown
+      const damage = JSON.parse(meetComments(open, () => member(open, 'importChanges')(new Uint8Array(request.changes)))) as unknown
       // Another KDM state's changes may be a newer kit's (M5a).
       schema = readSchema(open) ?? schema
       // Reading the same content again can replace the history without moving the revision.
@@ -1735,7 +1784,7 @@ export async function handle(request: KitEngineRequest): Promise<{ value: unknow
       if (request.blobs.byteLength && typeof open.addBlobs === 'function') open.addBlobs(new Uint8Array(request.blobs))
       let answer: { summary: unknown }
       try {
-        answer = JSON.parse(merge(new Uint8Array(request.changes), encodeOrigin(request.origin))) as { summary: unknown }
+        answer = JSON.parse(meetComments(open, () => merge(new Uint8Array(request.changes), encodeOrigin(request.origin)))) as { summary: unknown }
       } catch (error) {
         throw draftRefusal(error)
       }
@@ -1756,7 +1805,7 @@ export async function handle(request: KitEngineRequest): Promise<{ value: unknow
       if (isEncrypted(open)) throw encryptedRefusal('no earlier state comes back')
       const restore = engineMember(open, 'restoreState', 'restore an earlier state')
       if (request.blobs.byteLength && typeof open.addBlobs === 'function') open.addBlobs(new Uint8Array(request.blobs))
-      const damage = JSON.parse(restore(new Uint8Array(request.snapshot), encodeOrigin(request.origin))) as unknown
+      const damage = JSON.parse(meetComments(open, () => restore(new Uint8Array(request.snapshot), encodeOrigin(request.origin)))) as unknown
       return { value: { damage, info: sent(info(open)) } }
     }
     case 'modelVersion': {

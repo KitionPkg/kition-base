@@ -879,6 +879,8 @@ features:
       - packages/kit-editor/src/engine/kitEngine.worker.ts
       - packages/kit-editor/src/engine/useKitDocument.ts
       - packages/kit-editor/src/engine/commenterKdmState.test.tsx
+      - packages/kit-editor/src/engine/commentMerge.ts
+      - packages/kit-editor/src/engine/commentMerge.test.ts
       - packages/kit-editor/src/useKitSession.ts
       - packages/kdm/src/touched.ts
       - packages/kit-editor/src/engine/kdmState.ts
@@ -893,6 +895,7 @@ features:
       - regressions/issue-commenter-comments-reopened
       - regressions/issue-commenter-agent-on
       - regressions/issue-commenter-comment-while-others-edit
+      - regressions/issue-comments-written-at-once
     since: "2026-11-25"
   - id: sdk.editor.file-follow
     title: An editor follows its file changed on disk without losing edits still being sent to the engine
