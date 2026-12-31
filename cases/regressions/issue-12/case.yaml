@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-12
+feature: sdk.editor.ui-configuration
+intent: >-
+  A command that a kit draws in another menu than the engine's own is refused when the host hides or
+  disables either menu: where it runs, for an agent, and in what ui/elements lists. It stayed runnable
+  when the host named the kit's menu. A clipboard row that the kit runs itself is disabled when the
+  host disables its command. A menu that the person alone hides refuses nothing.
+layer: gate
+source:
+  kind: issue
+  from: "KitionPkg/kition-base#12"
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, exec, vitest, run, packages/kit-editor/src/useKitSession.test.tsx, packages/kit-editor/src/uiCatalog.test.ts, packages/kit-editor/src/shellHabits.test.tsx]
+expected:
+  - { actual: "out:exec", compare: exit, value: 0 }
+since: "2026-12-31"
+timeout_s: 120

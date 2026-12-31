@@ -353,6 +353,26 @@ describe('round of the pilot kits', () => {
     expect(copy).toHaveBeenCalled()
   })
 
+  it('disables the kit own clipboard rows the host disables, by their command or their menu (UI-C2)', () => {
+    for (const disable of [['command:edit.copy'], ['menu:Edit']]) {
+      const copy = vi.fn()
+      const { editor } = fakeEditor([command('edit.copy'), command('edit.paste', { menu: ['Paste'] })])
+      editor.host.ui.replace({ ...EMPTY_UI_CONFIG, disable })
+      render(
+        <KitEditorProvider editor={editor}>
+          <ContextMenu at={{ x: 1, y: 1 }} onClose={() => undefined} testId="menu">
+            {clipboardItems({ cut: false, copy: { onSelect: copy }, paste: { onSelect: () => undefined }, delete: false })}
+          </ContextMenu>
+        </KitEditorProvider>,
+      )
+      expect((byTestId('k-clipboard-copy') as HTMLButtonElement).disabled, disable[0]).toBe(true)
+      expect((byTestId('k-clipboard-paste') as HTMLButtonElement).disabled, disable[0]).toBe(false)
+      click(byTestId('k-clipboard-copy'))
+      expect(copy, disable[0]).not.toHaveBeenCalled()
+      act(() => roots.pop()?.unmount())
+    }
+  })
+
   it('the palette and the shortcut list name shared actions with the shared strings, and take the kit rows', () => {
     const fake = fakeEditor([command('file.export', { title: 'Export As', menu: ['File'], shortcut: 'Cmd+Alt+E' })])
     render(

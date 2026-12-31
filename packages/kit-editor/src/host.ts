@@ -44,11 +44,11 @@ import type { KitHost } from './engine/kitHost'
 import { shareResources } from './engine/sharedResources'
 import { createFilesClient, type KitFilesClient } from './files'
 import { createHostActionsClient, type KitHostActionsClient } from './hostActions'
-import { parseUiConfig } from './uiConfig'
+import { parseUiConfig, type UiConfig } from './uiConfig'
 import { createUiStore, type UiStore } from './uiStore'
 import { kitPresence } from './presence'
 import { createStrings, HOST_WRITE_CATALOGS } from './strings'
-import type { KitUiDeclaration } from './uiCatalog'
+import { commandMenus, type KitUiDeclaration } from './uiCatalog'
 import type { KitEditorOnly } from './editorOnly'
 import { guardFileDrops, rememberPastePlace } from './paste'
 import { loadKitModule, type KitModuleManifest } from './engine/kitModule'
@@ -345,13 +345,15 @@ export function connectHost(kit: { id: string; version: string; capabilities?: s
           // The brand comes from kit.json, so it is checked at runtime.
           const brand = validBrand(kit.brand)
           applyTheme(init.theme, brand)
+          const menusOf = commandMenus(kit.ui)
+          const configured = (raw: unknown): UiConfig => (menusOf ? { ...parseUiConfig(raw), menusOf } : parseUiConfig(raw))
           const ui = createUiStore(
-            parseUiConfig(init.ui),
+            configured(init.ui),
             init.capabilities.includes('customize') ? async (hide) => void (await peer.request('host/customize', { personal: { hide } })) : null,
             (params) => peer.notify('ui/action', params),
           )
           // Malformed params (no object) configure nothing rather than throw.
-          peer.on('ui/configure', (params) => ui.replace(parseUiConfig(params?.ui)))
+          peer.on('ui/configure', (params) => ui.replace(configured(params?.ui)))
           document.documentElement.lang = init.locale
           const permissions = parseDocumentPermissions(init.document.permissions)
           const restoreOutput = guardFrameOutput(permissions)

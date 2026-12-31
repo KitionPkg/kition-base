@@ -752,6 +752,18 @@ features:
       - regressions/issue-menu-label-truncation
       - regressions/issue-tab-strip-observer-churn
     since: "2026-11-16"
+  - id: sdk.editor.ui-configuration
+    title: "The host hides or disables elements of an editor (Kit UI protocol section 9): a command it names, or by any menu that holds it, is refused on every path"
+    dimension: [function]
+    priority: P0
+    status: has
+    paths:
+      - packages/kit-editor/src/uiConfig.ts
+      - packages/kit-editor/src/uiCatalog.ts
+      - packages/kit-editor/src/host.ts
+      - packages/kit-editor/src/shellHabits.tsx
+    cases: [regressions/issue-12]
+    since: "2026-12-31"
   - id: sdk.editor.display-modes
     title: The editor frame's two display modes (Menus and Classic, chosen from the mode button's menu; Classic when nothing names one, Menus for a read-only document or a frame without tabs); Classic's ribbon gives way before the frame steps down to Menus
     dimension: [function]

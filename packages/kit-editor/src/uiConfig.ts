@@ -7,8 +7,12 @@ import { KitRpcError, type KitUiConfig, type KitUiHostButton } from '@kition/kit
 import type { KitCommand } from './engine/kitModule'
 import { NO_MODE_RULES, isDisplayMode, type DisplayMode, type ModeRules } from './frame/modes'
 
-/** A parsed configuration: every list present, every entry valid. `personal` is the person's hides; `modes` the display modes the host allows and presets. */
-export type UiConfig = { hide: string[]; disable: string[]; add: KitUiHostButton[]; personal: string[]; modes: ModeRules }
+/**
+ * A parsed configuration: every list present, every entry valid. `personal` is the person's hides;
+ * `modes` the display modes the host allows and presets. `menusOf` is the kit's, not the host's: the
+ * menus of its declared catalog that hold each command (`commandMenus`), by element id.
+ */
+export type UiConfig = { hide: string[]; disable: string[]; add: KitUiHostButton[]; personal: string[]; modes: ModeRules; menusOf?: ReadonlyMap<string, readonly string[]> }
 
 export const EMPTY_UI_CONFIG: UiConfig = Object.freeze({
   hide: Object.freeze([]) as unknown as string[],
@@ -163,18 +167,22 @@ export function idsFor(id: string, menu: readonly string[] = []) {
 export const MORE_ACTION = 'action:more'
 
 /**
- * An element's state: `hidden` (not drawn), `disabled` (drawn greyed), and `denied` (refused on
- * every path, UI-C2; only the host's configuration denies). A host hide counts before a personal
- * one, and a personal hide never covers `action:more`.
+ * An element's state, `menu` being the engine's menu path of a command or the path of a menu row.
+ * `hidden` (not drawn), `disabled` (drawn greyed), and `denied` (refused on every path, UI-C2; only
+ * the host's configuration denies). The host's patterns also match a command by the menus of the
+ * kit's catalog that hold it (`menusOf`), so a menu's commands are refused wherever else they are
+ * drawn. A host hide counts before a personal one, and a personal hide never covers `action:more`.
  */
 export type UiState = { hostHidden: boolean; hostDisabled: boolean; personalHidden: boolean; hidden: boolean; disabled: boolean; denied: boolean }
 
 export function uiState(config: UiConfig, id: string, menu: readonly string[] = []): UiState {
-  const names = idsFor(id, menu)
-  const any = (patterns: readonly string[]) => patterns.some((pattern) => names.some((name) => matches(pattern, name)))
-  const hostHidden = any(config.hide)
-  const hostDisabled = !hostHidden && any(config.disable)
-  const personalHidden = !hostHidden && id !== MORE_ACTION && any(config.personal)
+  const own = idsFor(id, menu)
+  const held = config.menusOf?.get(id)
+  const all = held ? [...own, ...held] : own
+  const any = (patterns: readonly string[], names: readonly string[]) => patterns.some((pattern) => names.some((name) => matches(pattern, name)))
+  const hostHidden = any(config.hide, all)
+  const hostDisabled = !hostHidden && any(config.disable, all)
+  const personalHidden = !hostHidden && id !== MORE_ACTION && any(config.personal, own)
   return { hostHidden, hostDisabled, personalHidden, hidden: hostHidden || personalHidden, disabled: hostDisabled, denied: hostHidden || hostDisabled }
 }
 
