@@ -10,9 +10,9 @@
 import { needsParams } from '../CommandDialog'
 import { useHistoryState, useKitEditor } from '../editor'
 import { commandIcon } from '../toolIcons'
-import { RibbonButton, RibbonGroup } from '@kition/tessera/ui'
+import { RibbonButton, RibbonGroup, type RibbonButtonProps } from '@kition/tessera/ui'
 import { useUi } from '../uiContext'
-import { useElementItems, useElementMenu } from '../uiElements'
+import { useElementItems, useElementMenu, type ElementSource } from '../uiElements'
 import { isArranged } from '../uiPlaces'
 import { placeOf } from '../uiLayout'
 import { ArrangedMenu } from '../HostButtons'
@@ -22,13 +22,19 @@ import type { FrameTab, MenuTree } from './menus'
 
 const rowsOf = (nodes: readonly CatalogNode[]): MenuRow[] => nodes.flatMap((node) => (node.kind === 'row' ? [node.row] : node.kind === 'submenu' ? rowsOf(node.children) : []))
 
-/** An element a list brought to the menu, as a button. */
-function ElementButton({ id, place }: { id: string; place: string }) {
+/**
+ * An element as a ribbon button, by its id: its name, icon, state and what a press does are the
+ * element's (`useKitActions`, a declared control's command, its menu row). For a kit's own ribbon
+ * (`<ElementButton id="control:average" />`; other button props replace the element's), and for
+ * what a list brought to a menu; `place` is where it is, `source` the row it stands for.
+ */
+export function ElementButton({ id, place, source, ...props }: { id: string; place?: string; source?: ElementSource } & Partial<Omit<RibbonButtonProps, 'onClick'>>) {
   const { testId } = useKitEditor()
-  const item = useElementItems().item(id, place)
+  const item = useElementItems().item(id, place, source)
   const onContextMenu = useElementMenu()(id, place)
   if (!item) return null
-  return <RibbonButton icon={item.icon} label={item.label} pressed={item.checked} disabled={item.disabled} onClick={item.run} onContextMenu={onContextMenu} data-testid={`${testId}-${id.replace(':', '-')}`} data-kit-ui-id={id} />
+  if (item.render) return <>{item.render()}</>
+  return <RibbonButton icon={item.icon} label={item.label} pressed={item.checked} {...props} disabled={item.disabled || props.disabled} onClick={item.run} onContextMenu={onContextMenu ?? props.onContextMenu} data-testid={`${testId}-${id.replace(':', '-')}`} data-kit-ui-id={id} />
 }
 
 /** A row's button. */
@@ -42,6 +48,7 @@ function MenuRowButton({ row, tree }: { row: MenuRow; tree: MenuTree }) {
   const label = phrase(row.label)
   if (row.command.startsWith(KIT_COMMAND_PREFIX)) {
     const id = catalogRowId(row.command)
+    if (editor.actions?.get(id)) return <ElementButton id={id} place={place} source={{ row, view: true }} />
     const state = ui.state(id, row.path)
     const icon = commandIcon({ id: row.command.slice(KIT_COMMAND_PREFIX.length), title: row.label })
     return (

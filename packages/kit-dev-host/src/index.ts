@@ -240,6 +240,8 @@ export type DevHost = {
   changes: unknown[]
   /** Sends a UI configuration (`ui/configure`) and keeps it for the next open. */
   configure: (ui: KitUiConfig) => void
+  /** The UI configuration the editor has: the host's, with what the person chose (`personal`). */
+  uiConfig: () => KitUiConfig
   /** Every `ui/action` the editor sent. */
   actions: unknown[]
   /** Switches the color scheme (`ui/theme`). */
@@ -890,6 +892,7 @@ export function startDevHost(options: DevHostOptions = {}) {
     recordCheckpoint,
     changes,
     configure,
+    uiConfig: current,
     actions,
     setScheme,
     presences,

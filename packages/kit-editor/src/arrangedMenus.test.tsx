@@ -7,6 +7,7 @@ import type { KitUiHostButton } from '@kition/kit-ui-protocol'
 import { KitEditorProvider, SubMenu, type KitEditor, type KitTools } from './editor'
 import { EditorFrame, type EditorFrameProps } from './frame/EditorFrame'
 import { catalogTabs, type FrameTab, type MenuTabOptions } from './frame/menus'
+import { ElementButton } from './frame/MenuRibbon'
 import type { DisplayMode } from './frame/modes'
 import type { KitCommand } from './engine/kitModule'
 import type { KitUiDeclaration, MenuRow } from './uiCatalog'
@@ -306,6 +307,32 @@ describe('a host\'s button that runs a command (UI-C15)', () => {
     act(() => editor.host.ui.replace({ ...editor.host.ui.get(), disable: [] }))
     press()
     expect(editor.run).toHaveBeenCalledWith('table.insert', undefined)
+  })
+})
+
+describe('an element in a ribbon of the kit\'s own', () => {
+  const declaration = { controls: [{ id: 'control:average', label: 'average', command: 'sum', params: { function: 'AVERAGE' } }] }
+
+  it('is drawn and pressed as itself, with the kit\'s own look for the button, and offers the person its menu', () => {
+    const editor = fakeEditor({ declaration })
+    render(frame(editor, {}, <ElementButton id="control:average" size="large" label="Avg" />))
+    const average = byUiId('control:average')!
+    expect(average.textContent).toBe('Avg')
+    click(average)
+    expect(editor.run).toHaveBeenCalledWith('sum', { function: 'AVERAGE' })
+    render(frame(fakeEditor({ declaration, config: { hide: ['control:average'] } }), {}, <ElementButton id="control:average" />))
+    expect(byUiId('control:average')).toBeNull()
+  })
+
+  it('runs the action the kit registered, in the generated ribbon too', () => {
+    const symbol = vi.fn()
+    const editor = fakeEditor({ display: 'classic' })
+    editor.actions.set({}, { 'control:symbol': { run: symbol, checked: true } })
+    render(frame(editor, { onKitCommand: () => undefined }, null, { defaultTab: 'Insert' }))
+    const button = document.querySelector('.kui-ribbon-panel [data-kit-ui-id="control:symbol"]')!
+    expect(button.getAttribute('aria-pressed')).toBe('true')
+    click(button)
+    expect(symbol).toHaveBeenCalledTimes(1)
   })
 })
 
