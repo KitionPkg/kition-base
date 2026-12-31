@@ -13,6 +13,10 @@ by revision; the commit a version was built from has the tag `v<version>`.
   four bends turns where the one with corners does.
 - `kition_fontbook::ideograph_of_radical` names the ideograph a radical of Chinese characters looks like (U+2E80 to
   U+2FD5), with whose glyph a kit draws it.
+- `kition_fontbook::is_emoji` says which signs are emoji by themselves (a rocket, a star). A kit draws the others
+  that have an emoji form too (a check mark, a gear) with a font of signs, in the text's colour.
+- The catalogue of the kits' fonts has five more: Noto Sans Symbols and Symbols 2, Noto Sans Math, Noto Sans Thai and
+  Noto Sans Devanagari.
 - `drawing.insert` refuses, naming it, what an object of its `kind` cannot hold: `chart` without
   `kind: "chart"` (`table` and `picture` were refused so), and `text`, `warp`, `geometry`, `fill`,
   `stroke` and `effects` of a chart, a picture or a table, each with the member that says it instead.

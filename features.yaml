@@ -2825,7 +2825,7 @@ features:
     priority: P0
     status: has
     paths: [crates/kition-fontbook/**, crates/kition-kit/src/lib.rs, crates/kition-kit/src/resources.rs, crates/kition-headless/src/lib.rs, packages/kit-editor/src/engine/packageResources.ts, packages/kit-editor/src/engine/interimFont.ts, packages/kit-editor/src/engine/kitEngine.worker.ts, packages/kit-editor/src/engine/KitCanvas.tsx, tools/check-manifest.mjs, templates/kit/web.gitignore, docs/platform/kits/engine.md, docs/standards/kit-resources.md]
-    cases: [sdk.engine.package-resources/book, sdk.engine.package-resources/headless, sdk.engine.package-resources/interim, sdk.engine.package-resources/page, sdk.engine.package-resources/where-they-sit, regressions/issue-radical-glyphs]
+    cases: [sdk.engine.package-resources/book, sdk.engine.package-resources/headless, sdk.engine.package-resources/interim, sdk.engine.package-resources/page, sdk.engine.package-resources/where-they-sit, regressions/issue-radical-glyphs, regressions/issue-signs-and-emoji]
     since: "2026-12-24"
   - id: sdk.resources.shared
     title: "The files the kits bring are kept once on a machine for every kit, named by their content: a kit's lock lists them with their SHA-256, license and npm package, its packages carry the lock and not the files, a host gets one when a kit asks for it and lends it to the kit's page and its program, and a file that cannot be had is refused by name and tried again later"
