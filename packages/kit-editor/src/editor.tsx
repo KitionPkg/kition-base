@@ -38,6 +38,7 @@ import { ElementMenu, type ElementMenuState } from './ElementMenu'
 import type { PersonalChange } from './uiStore'
 import type { FrameTab } from './frame/menus'
 import { CustomizeInterface } from './CustomizeInterface'
+import { PlaceList } from './PlaceList'
 import type { CustomizePage } from './CustomizeDialog'
 import { PasswordDialog } from './PasswordDialog'
 import { RenderFailure } from './RenderFailure'
@@ -119,6 +120,7 @@ export const KIT_UI_CATALOGS: Record<string, Catalog> = {
     elementHidden: 'Hidden',
     elementHiddenNamed: '“{name}” is hidden',
     quickAccess: 'Quick access',
+    documentActions: 'Document actions',
     quickAdd: 'Add to quick access',
     quickRemove: 'Remove from quick access',
     moveUp: 'Move up',
@@ -498,6 +500,7 @@ export const KIT_UI_CATALOGS: Record<string, Catalog> = {
     elementHidden: '已隐藏',
     elementHiddenNamed: '已隐藏“{name}”',
     quickAccess: '快速访问栏',
+    documentActions: '文档操作',
     quickAdd: '添加到快速访问栏',
     quickRemove: '从快速访问栏移除',
     moveUp: '上移',
@@ -1271,7 +1274,10 @@ export function KitEditorProvider({ editor, tools = null, children }: { editor: 
   return (
     <KitEditorContext.Provider value={value}>
       <StringsProvider strings={editor.t} locale={host.init?.locale}>
-        <UiProvider value={ui}>{children}</UiProvider>
+        <UiProvider value={ui}>
+          {children}
+          <PlaceList tabs={() => frame.current?.tabs ?? null} />
+        </UiProvider>
         {session.passwordAsked ? <FilePassword session={session} asked={session.passwordAsked} name={host.init.document.name} t={editor.t} /> : null}
       </StringsProvider>
     </KitEditorContext.Provider>
