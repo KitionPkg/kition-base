@@ -58,6 +58,29 @@ impl std::fmt::Display for EncryptionError {
 
 impl std::error::Error for EncryptionError {}
 
+/// The password of an open document, which its saves are encrypted with: wiped from memory when
+/// dropped, and never printed (`Debug` shows `***`).
+#[derive(Clone, PartialEq, Eq)]
+pub struct Password(Zeroizing<String>);
+
+impl Password {
+    #[must_use]
+    pub fn new(password: &str) -> Self {
+        Self(Zeroizing::new(password.to_owned()))
+    }
+
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for Password {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Password(***)")
+    }
+}
+
 /// The spin count [`encrypt`] writes.
 pub const DEFAULT_SPIN_COUNT: u32 = 100_000;
 /// The largest spin count the specification allows (§2.3.4.10 `ST_SpinCount`): it bounds the
@@ -785,6 +808,7 @@ mod tests {
             let enc = encrypt_with_spin_count(&data, "x", 1).unwrap();
             assert_eq!(decrypt(&enc, Some("x")).unwrap(), data);
         }
+        assert_eq!(format!("{:?}", Password::new("hunter2")), "Password(***)");
         assert!(encrypt(&pkg, "").is_err());
         assert!(encrypt(&pkg, &"x".repeat(MAX_PASSWORD_CHARS + 1)).is_err());
     }
