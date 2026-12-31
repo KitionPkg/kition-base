@@ -22,6 +22,8 @@ rand = "0.9"
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = "0.10"
+# Moves a file to a new name without replacing one (`files.rs`).
+tempfile = "3"
 thiserror = { workspace = true }
 tokio = { version = "1", features = ["io-std", "io-util", "macros", "net", "process", "rt-multi-thread", "sync", "time"] }
 tracing = "0.1"
@@ -36,5 +38,4 @@ seccompiler = "0.4"
 kition-fontbook = { path = "../kition-fontbook", features = ["testing"] }
 kition-kdm = { path = "../kition-kdm" }
 kition-package = { path = "../kition-package" }
-tempfile = "3"
 ttf-parser = "0.25"

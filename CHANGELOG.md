@@ -8,6 +8,9 @@ by revision; the commit a version was built from has the tag `v<version>`.
 - `kition_document_store::Save` takes the SHA-256 of the file the editor's state is of (`file`): when
   the write has its turn and the file holds other content, nothing is stored (`FILE_CHANGED`,
   `is_file_changed`), and a state that is stored records the content that was compared.
+- A new file on a disk without hard links (FAT32, as a small memory stick has) is put in place by the system's move that
+  replaces nothing, where the disk has that: a file that another program puts there at that moment stays, and the new one
+  takes another name or is refused (`write_whole`, and the `create` handles of kits).
 - `FileWrite::Save` takes the SHA-256 of what the editor read (`sha256`): the save is refused when the
   file holds other content, whatever its size and its time say, at either of the two moments where the
   version is asked: before an original is kept, and once the bytes to save are on the disk. What another
