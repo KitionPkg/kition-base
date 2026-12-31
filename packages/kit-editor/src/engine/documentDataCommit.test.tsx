@@ -1004,6 +1004,19 @@ describe('document data a commit did not keep is unsaved work', () => {
     expect(current.session.held).toBe(false)
   })
 
+  it("in a commenter's document, when nobody can write the comment that waited: the person hears of it", async () => {
+    const { host, writes } = storeHost()
+    host.stamp = async () => null
+    host.read = async () => ({ bytes: encode('file').buffer as ArrayBuffer, stamp: null })
+    const { current, made } = await commentThatWaits(host)
+    await made(true)
+    await act(async () => undefined)
+    expect(writes).toHaveLength(0)
+    expect(current.session.dataUnkept).toBe(true)
+    expect(current.session.dataProblem).toBe('unkept')
+    expect(current.session.held).toBe(false)
+  })
+
   it("in a commenter's document, not when the comment that waited was refused", async () => {
     const { host, writes } = storeHost()
     const { current, made } = await commentThatWaits(host)

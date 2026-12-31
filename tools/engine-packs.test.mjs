@@ -4,7 +4,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import { BUILD_SECTION, assign, digestOf, readList, readModule, withLoader, withSection } from './engine-packs.mjs'
-import { first, generated, plain, second, section, text, wasm } from './engine-packs.fixture.mjs'
+import { INT, first, generated, plain, second, section, text, vec, wasm } from './engine-packs.fixture.mjs'
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-packs-test-'))
 afterAll(() => fs.rmSync(dir, { recursive: true }))
@@ -125,6 +125,10 @@ describe('the packs of an engine', () => {
   it('refuses a first pack of another build, before a document is opened', async () => {
     const { module } = await engine('mixed')
     await expect(module.default(withSection(plain, BUILD_SECTION, 'build two'))).rejects.toThrow('two builds (build two, build one)')
+    await expect(module.default({ module_or_path: await WebAssembly.compile(plain) })).rejects.toMatchObject({ builds: true })
+    // One that asks for what this module does not give, before it could be compared.
+    const asking = withSection(wasm(section(1, vec([INT])), section(2, vec([[...text('later.edit'), ...text('memory'), 2, 0, 1]]))), BUILD_SECTION, 'build one')
+    await expect(module.default(asking)).rejects.toMatchObject({ builds: true })
     // It is as it was: the right one starts after it.
     await module.default(first)
     expect(module.packs.ready('edit')).toBe(false)

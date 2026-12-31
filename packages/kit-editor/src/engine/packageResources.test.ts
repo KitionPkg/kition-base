@@ -406,6 +406,96 @@ describe('a worker with an engine that asks for files of its package', () => {
     })
   })
 
+  describe('with an engine in packs', () => {
+    const SONG_FILE = `fonts/${sha256(SONG)}.ttf`
+    type Packed = { state: { first: (() => void) | null; start: () => void; come: () => void } }
+    /** The engine's pack `edit` and the font come when the test says so. */
+    async function openedInPacks(kitId: string) {
+      const manifest: KitModuleManifest = { kitId, base, module: 'packed_resources_engine', documentClass: 'PackagedDocument', runtime: 'ts-worker' }
+      await import('./kitEngine.worker')
+      const { files, state } = (await loadKitModule(manifest)) as unknown as { files: Files } & Packed
+      Object.assign(files, { given: [], laidOutWith: [], came: [], atCommand: undefined, atOpen: undefined })
+      state.start()
+      let arrive = () => {}
+      host.set(SONG_FILE, SONG)
+      slow.set(SONG_FILE, new Promise((resolve) => (arrive = resolve)))
+      expect((await ask({ method: 'open', manifest, name: 'a.notes', bytes: new TextEncoder().encode('A').buffer as ArrayBuffer, lent: null, resources: SHARED })).ok).toBe(true)
+      return { state, manifest, arrive: () => arrive() }
+    }
+    const place = (text: string) => ask({ method: 'execute', command: 'file.place', params: { text, measured: true } })
+    const type = (text: string) => ask({ method: 'invoke', name: 'typeKeys', args: [text] })
+    const save = async () => {
+      const answer = await ask({ method: 'save' })
+      return answer.ok ? new TextDecoder().decode((answer.value as { bytes: ArrayBuffer }).bytes) : answer.error
+    }
+    const quiet = () => new Promise((resolve) => setTimeout(resolve, 30))
+
+    it('has a change wait for its pack and then for its font, and everything after it for both', async () => {
+      const { state, arrive } = await openedInPacks('kit.packedFonts')
+      const all = [place('中'), save(), type('b'), save()]
+      let done = 0
+      for (const one of all) void one.then(() => (done += 1))
+      await quiet()
+      state.come()
+      await vi.waitFor(() => expect(read.some((url) => url.endsWith(SONG_FILE)), 'the font is asked for once the pack is there').toBe(true))
+      await vi.waitFor(() => expect(held(), 'it waits for the pack, then for the font').toEqual([1, 0, 1]))
+      expect(done, 'nothing goes past it').toBe(0)
+      arrive()
+      expect((await Promise.all(all)).filter((answer) => typeof answer === 'string')).toEqual(['A中', 'A中b'])
+      expect(held().at(-1)).toBe(0)
+    })
+
+    it.each([1, 2, 3])('goes on when the engine fails as the wait for its font begins (call %i)', async (at) => {
+      const { state, arrive } = await openedInPacks(`kit.packedFontsFail${at}`)
+      const all = [place('中'), save(), type('b')] as const
+      await quiet()
+      let calls = 0
+      const failing = () => {
+        if (++calls < at) state.first = failing
+        else throw new Error('no commands')
+      }
+      state.first = failing
+      state.come()
+      // Longer than a change waits at all before it is put aside for its font.
+      await new Promise((resolve) => setTimeout(resolve, 500))
+      expect(calls).toBeGreaterThan(0)
+      arrive()
+      const [placed, saved, typed] = await Promise.all(all)
+      expect(typed.ok).toBe(true)
+      expect(saved).toBe(placed.ok ? 'A中' : 'A')
+      expect(held().at(-1) ?? 0).toBe(0)
+    })
+
+    it('refuses all of it when another document is opened meanwhile, before the pack and before the font', async () => {
+      const { state, manifest, arrive } = await openedInPacks('kit.packedFontsClosed')
+      const open = (text: string) => ask({ method: 'open', manifest, name: 'b.notes', bytes: new TextEncoder().encode(text).buffer as ArrayBuffer, lent: null, resources: SHARED })
+      const first = [place('中'), type('b')]
+      await quiet()
+      await open('B')
+      expect((await Promise.all(first)).map(({ ok }) => ok)).toEqual([false, false])
+      const second = [place('中'), type('c')]
+      await quiet()
+      state.come()
+      await vi.waitFor(() => expect(held().at(-2)).toBe(0))
+      await vi.waitFor(() => expect(held().at(-1)).toBe(1))
+      await open('C')
+      arrive()
+      expect((await Promise.all(second)).map(({ ok }) => ok)).toEqual([false, false])
+      expect((await type('d')).ok).toBe(true)
+      expect(await save()).toBe('Cd')
+    })
+  })
+
+  it('does not call a document unsaved that one only looks at while its export waits for a font', async () => {
+    const manifest: KitModuleManifest = { kitId: 'kit.packagedViewer', base, module: 'package_resources_engine', documentClass: 'PackagedDocument', runtime: 'ts-worker' }
+    await import('./kitEngine.worker')
+    const { files } = (await loadKitModule(manifest)) as unknown as { files: Files }
+    Object.assign(files, { given: [], laidOutWith: [], came: [], atCommand: undefined, atOpen: undefined })
+    await ask({ method: 'open', manifest, name: 'a.notes', bytes: new TextEncoder().encode('Report').buffer as ArrayBuffer, lent: null, resources: SHARED, readOnly: true })
+    expect((await ask({ method: 'execute', command: 'file.export', params: { text: '中文' } })).ok).toBe(false)
+    expect(posted.flatMap((message) => ('unsaved' in message ? [message.unsaved] : [])).every((unsaved) => unsaved === false)).toBe(true)
+  })
+
   // regressions/issue-host-fonts-unanswered
   it('goes on without a font of the host when the host does not answer', async () => {
     const manifest: KitModuleManifest = { kitId: 'kit.lentUnanswered', base, module: 'lent_fonts_engine', documentClass: 'FontedDocument', runtime: 'ts-worker' }

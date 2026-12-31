@@ -335,7 +335,12 @@ function __same_build(module) {
     if (build !== __build) throw Object.assign(new Error('the engine and its module are of two builds (' + build + ', ' + __build + '): load the page again'), { builds: true });
 }
 async function __start(input) {
-    const started = await __wbg_init(input);
+    const given = input?.module_or_path ?? input;
+    if (given instanceof WebAssembly.Module) __same_build(given);
+    const started = await __wbg_init(input).catch((error) => {
+        // An engine that asks for what this module does not give is one of another build too.
+        throw error instanceof WebAssembly.LinkError ? Object.assign(error, { builds: true }) : error;
+    });
     // A page's own thread may not stop to read a pack, so there the engine starts with all of them.
     if (typeof document === 'object') await Promise.all(packs.names.map((name) => packs.load(name)));
     return started;

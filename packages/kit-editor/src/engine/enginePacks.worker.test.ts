@@ -352,6 +352,7 @@ describe('a worker with an engine in packs', () => {
     const save = send({ method: 'saveWithKdmState' })
     send(type('c'))
     const live = send({ method: 'liveExport' })
+    const version = send({ method: 'kdmStateVersion' })
     const last = send(type('d'))
     await vi.waitFor(() => expect(state.asked).toEqual(['edit']))
     state.come('edit')
@@ -359,6 +360,25 @@ describe('a worker with an engine in packs', () => {
     expect(saved(await answered(save))).toBe('Ab')
     expect(state.did.filter((what) => !['snapshot', 'blobs', 'blobsSince'].includes(what)).slice(0, 5)).toEqual(['typeKeys', 'save', 'typeKeys', 'exportLive', 'typeKeys'])
     expect((await answered(live)).ok).toBe(true)
+    const at = await answered(version)
+    expect(at.ok === true && new Uint8Array(at.value as ArrayBuffer).at(-1), 'after two changes, not three').toBe(2)
+  })
+
+  it("answers an agent as it is when its reply's pack cannot be had, and the engine goes on", async () => {
+    const state = await opened(false)
+    await ask(draw)
+    state.come('edit')
+    const reply = send({ method: 'modelReply', value: { block: 1 } } as KitEngineRequest)
+    for (let time = 1; time <= 5; time++) {
+      await vi.waitFor(() => expect(state.asked).toHaveLength(1 + time))
+      expect((await ask(type('b'))).ok, 'who types does not wait for it').toBe(true)
+      state.lose('rare')
+      await quiet()
+      self.dispatchEvent(new Event('online'))
+    }
+    expect(await answered(reply)).toMatchObject({ ok: true, value: { block: 1 } })
+    expect(state.early).toEqual([])
+    expect(posted.filter((message) => 'stopped' in message)).toEqual([])
   })
 
   it('asks nothing more of an engine that stopped, whatever waits', async () => {

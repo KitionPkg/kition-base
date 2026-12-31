@@ -257,6 +257,7 @@ describe('commands after engine tool events', () => {
     let saved!: Promise<unknown>
     act(() => void (saved = current.session.save()))
     await tell(0)
+    expect(current.session.held, 'the engine has none of it before the click is answered').toBe(true)
     await act(async () => {
       come()
       await saved

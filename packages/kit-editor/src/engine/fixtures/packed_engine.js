@@ -113,6 +113,11 @@ export class PackedDocument extends NotesDocument {
     return '[]'
   }
 
+  modelReply(value) {
+    this.does('modelReply')
+    return value
+  }
+
   blobsSince() {
     this.does('blobsSince')
     return new Uint8Array()

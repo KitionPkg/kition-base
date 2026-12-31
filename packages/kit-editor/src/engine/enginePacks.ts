@@ -27,7 +27,7 @@ export type EnginePacks = {
 type Method = KitEngineRequest['method']
 
 /** What is asked at once, whatever is there: it opens, draws or only describes the document. */
-const AT_ONCE: ReadonlySet<Method> = new Set<Method>(['open', 'create', 'render', 'renderArea', 'info', 'commands', 'summary', 'lendHandle', 'modelReply'])
+const AT_ONCE: ReadonlySet<Method> = new Set<Method>(['open', 'create', 'render', 'renderArea', 'info', 'commands', 'summary', 'lendHandle'])
 
 /** Whether a request waits for no part of the engine, and for nothing that does. */
 export const runsAtOnce = (request: KitEngineRequest) => AT_ONCE.has(request.method)
@@ -99,6 +99,8 @@ function membersOf(request: KitEngineRequest, readOnly: boolean, has: HasMember)
       return ['acceptLive']
     case 'modelChanges':
       return ['changesSince', 'version']
+    case 'modelReply':
+      return there('modelReply')
     default:
       return null
   }

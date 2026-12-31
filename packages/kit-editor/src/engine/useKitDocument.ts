@@ -735,19 +735,17 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
   /**
    * The person's keys that wait on the page while the engine waits for a part of itself or for files
    * (`inputQueued`): the engine knows nothing of them, and closing the document would lose them. They are
-   * held as any work that is not in the document yet; a save needs to bring in nothing, it takes its place
-   * behind them.
+   * held as any work that is not in the document yet, until the engine has the last of them; a save needs to
+   * bring in nothing, it takes its place behind them.
    */
   const input = useRef<{ queued: boolean; over: (() => void) | null }>({ queued: false, over: null })
   const holdInput = useCallback(() => {
     // Of a document one only looks at, a key changes nothing.
-    const waits = !readOnly && input.current.queued && (docRef.current?.held?.waiting ?? 0) > 0
-    if (waits === (input.current.over !== null)) return
-    if (waits) input.current.over = hold(async () => undefined)
-    else {
-      input.current.over?.()
+    const { queued, over } = input.current
+    if (over && !queued) {
       input.current.over = null
-    }
+      over()
+    } else if (!over && queued && !readOnly && (docRef.current?.held?.waiting ?? 0) > 0) input.current.over = hold(async () => undefined)
   }, [hold, readOnly])
   useEffect(() => {
     holdInput()
@@ -767,17 +765,19 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
       one.made = true
       const version = doc.info.kdmState ? Array.from(doc.info.kdmState).join(',') : null
       const written = kept.current.doc === doc && kept.current.version === version
-      void (written ? Promise.resolve() : commentsWritten.current()).finally(() => {
+      void (async () => {
+        // Nobody tried to write it (the host has no version of the file, say): it is only here, and the person hears of it.
+        if (!written && keepsComments && (await commentsWritten.current()) === null && docRef.current === doc) notKept()
         one.over()
         if (comment.current === one) comment.current = null
-      })
+      })()
     })
     return () => {
       stop?.()
       comment.current?.over()
       comment.current = null
     }
-  }, [doc, hold, refresh])
+  }, [doc, hold, keepsComments, notKept, refresh])
 
   /** The person's answer to `passwordAsked`: the file is opened with it, or the question comes back (`incorrect`). */
   const givePassword = useCallback((value: string) => {
@@ -1141,7 +1141,7 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
     const waited = commented || comment.current !== null
     if (waited || (keepsComments && unkeptNow.current)) {
       const written = await commentsWritten.current()
-      return waited ? written : !unkeptNow.current
+      return waited ? written === true : !unkeptNow.current
     }
     if (!auto) await Promise.all([...holds.current].map((finish) => finish().catch((error: unknown) => console.warn('[kit] what was held is not in the document', error))))
     await saveWith(undefined, always)
@@ -1168,7 +1168,7 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
   // told to the person (`dataProblem`).
   const kdmStateNow = info?.kdmState ? Array.from(info.kdmState).join(',') : null
   if (kept.current.doc !== doc) kept.current = { doc, version: kdmStateNow }
-  const writing = useRef<{ running: Promise<void> | null; again: boolean; written: boolean }>({ running: null, again: false, written: false })
+  const writing = useRef<{ running: Promise<void> | null; again: boolean; written: boolean | null }>({ running: null, again: false, written: null })
   const keepComments = useCallback(() => {
     const open = docRef.current
     if (!open || !host.kdmStateWrite || live.current || permission.current !== 'consumed' || open.info.encrypted) return
@@ -1177,11 +1177,12 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
       held.again = true
       return
     }
-    held.written = false
+    held.written = null
     held.running = (async () => {
       try {
         const kdmState = await ordered(() => open.kdmStateSnapshot()).catch((error: unknown) => {
           console.warn("[kit] the engine could not take the commenter's comments to store", error)
+          held.written = false
           if (docRef.current === open) notRead()
           return null
         })
@@ -1189,6 +1190,7 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
         if (!kdmState || !stamp || docRef.current !== open) return
         // The permission may have gone while the snapshot was taken (a conflict, a read again).
         if (permission.current !== 'consumed') {
+          held.written = false
           pendData(true)
           return
         }
@@ -1201,6 +1203,7 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
         held.written = true
       } catch (error) {
         console.warn("[kit] could not keep the commenter's comments with the document", error)
+        held.written = false
         if (docRef.current === open) {
           if (isDataConflict(error)) dataConflict()
           else notKept()
@@ -1214,12 +1217,12 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
       }
     })()
   }, [dataConflict, host, notKept, notRead, ordered, path, pendData])
-  /** Writes the commenter's comments now, after a write under way; answers whether the host has them. */
-  const commentsWritten = useRef<() => Promise<boolean>>(async () => false)
+  /** Writes the commenter's comments now, after a write under way; answers whether the host has them, null when nobody could try. */
+  const commentsWritten = useRef<() => Promise<boolean | null>>(async () => null)
   commentsWritten.current = async () => {
     if (live.current) return true
-    if (!keepsComments) return false
-    if (!writing.current.running) writing.current.written = false
+    if (!keepsComments) return null
+    if (!writing.current.running) writing.current.written = null
     keepComments()
     while (writing.current.running) await writing.current.running
     return writing.current.written

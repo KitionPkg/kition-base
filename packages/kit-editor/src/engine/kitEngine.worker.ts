@@ -434,7 +434,7 @@ export async function beforeRequest(request: KitEngineRequest, waited = false) {
 /** Whether an agent, a script or the host asks for this, not the person at the document. */
 function byAnother(request: KitEngineRequest): boolean {
   if (request.method === 'execute') return request.agent !== undefined || (request.origin !== undefined && request.origin.kind !== 'person')
-  return request.method === 'modelBatch' || request.method === 'premiseRead'
+  return request.method === 'modelBatch' || request.method === 'premiseRead' || request.method === 'modelReply'
 }
 
 /** The commands that hand over a file or a picture of the document. */
@@ -865,7 +865,7 @@ let fileMovedOn = false
  * (`turns`) too, which no save holds yet. A viewer has nothing: room imports make the engine unsaved, but
  * not the viewer's edits; a commenter only the comment that waits, as one made is kept by itself.
  */
-const unsaved = (open: KitModuleDocument) => (!readOnly && (open.dirty || fileMovedOn)) || changeWaits(open)
+const unsaved = (open: KitModuleDocument) => !readOnly && (open.dirty || fileMovedOn || changeWaits(open)) || (open === doc && line.changes)
 
 /** What `info` depends on that can change: the size, revision, saved state, KDM state, history, and schema versions. */
 function infoKey(open: KitModuleDocument) {
@@ -1877,7 +1877,10 @@ function leave() {
   toldWaiting = false
 }
 
-/** What only answers what there is, or writes it out: it holds up nothing that was asked after it. What a save holds is what the document was when it was asked, so that does. */
+/**
+ * What only answers what there is, or writes it out: it holds up nothing that was asked after it. What is kept
+ * or sent to others holds what the document was in its turn, so that does (`GIVEN_OUT`, a save, `liveExport`).
+ */
 const READS: ReadonlySet<KitEngineRequest['method']> = new Set<KitEngineRequest['method']>([
   'agentInspect',
   'agentCommands',
@@ -1888,15 +1891,14 @@ const READS: ReadonlySet<KitEngineRequest['method']> = new Set<KitEngineRequest[
   'takeOutput',
   'premiseRead',
   'touchedObjects',
-  'kdmStateSnapshot',
-  'kdmStateVersion',
   'kdmStateDocId',
-  'kdmStateExport',
   'kdmStateCompare',
-  'modelVersion',
   'modelChanges',
   'modelDescribe',
+  'modelReply',
 ])
+/** What the host asks for to keep or to send on, with the version it is of; it can ask again. */
+const GIVEN_OUT: ReadonlySet<KitEngineRequest['method']> = new Set<KitEngineRequest['method']>(['kdmStateSnapshot', 'kdmStateVersion', 'kdmStateExport', 'modelVersion'])
 
 /** Whether what comes after the request rests on it: its text stands where this one put the caret. */
 function holdsUp(request: KitEngineRequest): boolean {
@@ -1960,7 +1962,12 @@ async function standInLine(id: number, request: KitEngineRequest) {
     post({ held: ++held })
     try {
       // What a person did in the document would be lost if it were refused.
-      await packs!.read(names, !another && holds && (!readOnly || change), signal)
+      await packs!.read(names, !another && holds && !GIVEN_OUT.has(request.method) && (!readOnly || change), signal)
+    } catch (error) {
+      // Only the agent's reply is named in tool ids; a reply never fails for want of them.
+      if (request.method !== 'modelReply' || doc !== open || stopped) throw error
+      self.postMessage({ id, ok: true, value: request.value } satisfies KitEngineResponse)
+      return answered(id)
     } finally {
       post({ held: --held })
     }
@@ -1994,7 +2001,7 @@ function takesTurns(request: KitEngineRequest): boolean {
 const turns = new Map<number, { open: KitModuleDocument | null; another: boolean; go: (() => void) | null }>()
 
 /** Whether a change of `open` waits. */
-const changeWaits = (open: KitModuleDocument) => (open === doc && line.changes) || [...turns.values()].some((turn) => turn.open === open)
+const changeWaits = (open: KitModuleDocument) => [...turns.values()].some((turn) => turn.open === open)
 
 /** Whether the page knows of a change that waits. */
 let toldWaiting = false
@@ -2002,7 +2009,7 @@ let toldWaiting = false
 function tellWaiting() {
   // The engine is asked nothing any more; the page knows why.
   if (stopped) return
-  const waiting = doc !== null && changeWaits(doc)
+  const waiting = doc !== null && (changeWaits(doc) || line.changes)
   if (waiting === toldWaiting) return
   toldWaiting = waiting
   if (!doc) return
@@ -2097,14 +2104,16 @@ let held = 0
 /** Answers a request once its files are there; what draws, reads or saves the document goes on meanwhile. */
 async function waitThenAnswer(id: number, request: KitEngineRequest, tries: number) {
   const open = doc
-  waits(id, request)
-  post({ held: ++held })
   try {
-    await allResources('the document was not changed')
+    waits(id, request)
+    post({ held: ++held })
+    try {
+      await allResources('the document was not changed')
+    } finally {
+      post({ held: --held })
+    }
   } catch (error) {
     return refuse(id, error)
-  } finally {
-    post({ held: --held })
   }
   inTurn(id, () => answer(id, request, tries, false, open))
 }
