@@ -253,7 +253,9 @@ pub fn parse(b: &[u8]) -> Option<MathTable> {
 }
 
 /// Math fonts to use, in order, for a requested math font that isn't installed: open fonts
-/// with a `MATH` table that are close to Cambria Math in weight and proportion first.
+/// with a `MATH` table that are close to Cambria Math in weight and proportion first. All have
+/// letters with serifs: Noto Sans Math, which has none, lends its signs only
+/// ([`super::layout::MathFonts::signs`]).
 pub const MATH_SUBSTITUTES: &[&str] = &[
     "Cambria Math",
     "STIX Two Math",
@@ -264,7 +266,6 @@ pub const MATH_SUBSTITUTES: &[&str] = &[
     "Latin Modern Math",
     "DejaVu Math TeX Gyre",
     "Asana Math",
-    "Noto Sans Math",
 ];
 
 #[cfg(test)]

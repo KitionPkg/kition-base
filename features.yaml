@@ -2899,6 +2899,14 @@ features:
     paths: [crates/kition-office-core/src/encryption.rs]
     cases: [regressions/issue-office-password-standard]
     since: "2026-12-30"
+  - id: sdk.office.math-layout
+    title: "Equations are set by the layout the Office kits share: with a font that has no table for mathematics the letters are its own, and what it lacks or has too small (operators, tall brackets and roots, wide accents, script and double-struck letters) comes from a font lent for signs"
+    dimension: [function, fidelity]
+    priority: P0
+    status: has
+    paths: [crates/kition-office-core/src/math/layout.rs, crates/kition-office-core/src/math/mod.rs, crates/kition-office-core/src/math/table.rs]
+    cases: [regressions/issue-math-signs-shown-as-boxes]
+    since: "2026-12-30"
   - id: sdk.office.smart-graphics
     title: Smart graphics (DiagramML) drawn from their stored drawing, and laid out again by their layout definition in a frame of another size
     dimension: [fidelity, conversion]

@@ -15,6 +15,9 @@ by revision; the commit a version was built from has the tag `v<version>`.
   U+2FD5), with whose glyph a kit draws it.
 - `kition_fontbook::is_emoji` says which signs are emoji by themselves (a rocket, a star). A kit draws the others
   that have an emoji form too (a check mark, a gear) with a font of signs, in the text's colour.
+- An equation takes the signs its font lacks, and tall brackets, roots, big operators and wide accents, from a
+  face the kit lends for them (`MathFonts::signs` and `sign_table`), and keeps its own letters. Bold letters are bold
+  in a font without the math alphabets. Noto Sans Math, whose letters have no serifs, sets no equation by itself.
 - The catalogue of the kits' fonts has five more: Noto Sans Symbols and Symbols 2, Noto Sans Math, Noto Sans Thai and
   Noto Sans Devanagari.
 - `drawing.insert` refuses, naming it, what an object of its `kind` cannot hold: `chart` without
