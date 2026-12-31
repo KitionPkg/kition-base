@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
-import { BUILD_SECTION, assign, digestOf, readList, readModule, withLoader, withSection } from './engine-packs.mjs'
+import { BUILD_SECTION, assign, digestOf, reachedNext, readCalls, readList, readModule, withLoader, withNext, withSection } from './engine-packs.mjs'
 import { INT, first, generated, plain, second, section, text, vec, wasm } from './engine-packs.fixture.mjs'
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-packs-test-'))
@@ -65,9 +65,6 @@ describe('readList', () => {
     expect(() => read({ ...list, functions: { core: [] } })).toThrow('functions.edit')
     expect(() => read({ ...list, runs: { core: ['look'] } })).toThrow('runs.edit')
     expect(() => read({ ...list, whole: { core: 'kit::' } })).toThrow('whole.core')
-    expect(read(list).small).toEqual({})
-    expect(read({ ...list, small: { edit: 600 } }).small).toEqual({ edit: 600 })
-    for (const edit of ['600', 0, 1.5]) expect(() => read({ ...list, small: { edit } })).toThrow('small.edit')
   })
 })
 
@@ -82,10 +79,39 @@ describe('assign', () => {
     expect(known).toBe(1)
   })
 
-  it('puts a small function no list names in the pack that says so, and leaves one that has its place there', () => {
-    const sizes = [600, 9000, 601, 600, 9000, 9000]
-    const { packs } = assign({ ...module, sizes }, { functions: { core: new Set([digestOf('kit::open')]), edit: new Set([digestOf('kit::type_text')]) }, small: { edit: 600 } })
-    expect(packs).toEqual({ core: [0, 5], edit: [1, 3], rare: [2, 4] })
+  describe('what the functions of a pack may reach next', () => {
+    const names = ['host::log', 'kit::open', 'kit::read_row', 'kit::read_rare_row', 'kit::text', 'kit::type_text', 'kit::export', 'kit::print', 'kit::break_line', 'kit::copy_row', 'kit::copy_all']
+    const engine = { importedFunctions: 1, sizes: [900, 100, 300, 50, 700, 100, 5000, 400, 20, 30], names: new Map(names.map((name, index) => [index, name])) }
+    const edges = [[1, 0], [1, 2], [1, 6], [2, 3], [3, 4], [5, 6], [5, 8], [6, 7], [8, 4], [10, 7]]
+    const graph = ['digraph call {', '  "kit::open" [style="filled", fillcolor="gray"];', '  "host::log" [style="filled, rounded"];', '  "kit::copy_row" [style="filled, rounded"];', '  "kit::copy_all" [style="filled, rounded"];', ...edges.map(([from, to]) => `  "${names[from]}" -> "${names[to]}"; // call`), '}'].join('\n')
+    const reach = readCalls(engine, graph)
+    const next = (there, near) => [...reachedNext(engine, reach, new Set(there), near)].sort()
+
+    it('reads which function calls which and which are handed over, without the ones the engine is given', () => {
+      expect([...reach.calls].map(([caller, called]) => [caller, [...called]])).toEqual([[0, [1, 5]], [1, [2]], [2, [3]], [4, [5, 7]], [5, [6]], [7, [3]], [9, [6]]])
+      expect([...reach.handed]).toEqual([8, 9])
+    })
+
+    it('takes a function along with all it calls, where that is small', () => {
+      expect(next([0], { called: 450 })).toEqual([1, 2, 3])
+      expect(next([0], { called: 449 })).toEqual([])
+      // What is there already counts for nothing.
+      expect(next([0, 1, 3], { called: 300 })).toEqual([2])
+      expect(next([0], {})).toEqual([])
+    })
+
+    it('takes what may be handed over along, where that is smaller still', () => {
+      expect(next([0], { handed: 30 })).toEqual([8])
+      expect(next([0, 6], { handed: 30 })).toEqual([8, 9])
+    })
+
+    it('adds it to the list, once, in the first pack that may reach it', () => {
+      const digests = (...of) => of.map(digestOf).sort()
+      const functions = { core: digests('kit::open'), edit: digests('kit::type_text') }
+      expect(withNext(engine, reach, { functions, near: { core: { called: 450 }, edit: { called: 400, handed: 20 } } })).toEqual({ core: digests('kit::open', 'kit::read_row', 'kit::read_rare_row', 'kit::text'), edit: digests('kit::type_text', 'kit::break_line', 'kit::copy_row') })
+      expect(withNext(engine, reach, { functions, near: { edit: { called: 450 } } })).toEqual({ core: functions.core, edit: digests('kit::type_text', 'kit::break_line', 'kit::text', 'kit::read_row', 'kit::read_rare_row') })
+      expect(withNext(engine, reach, { functions })).toEqual(functions)
+    })
   })
 
   it('tells how much of the list this engine still has', () => {

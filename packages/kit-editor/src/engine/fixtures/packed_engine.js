@@ -149,15 +149,17 @@ export class PackedDocument extends NotesDocument {
     return '[]'
   }
 
-  /** Text on the left, an object on the right. */
-  toolState(x) {
-    return JSON.stringify({ requests: [], overlays: [], cursor: x < 100 ? 'text' : 'move', busy: false, wantsText: true })
+  /** Text on the left, an object on the right: the cursor is that of the pointer's last place, whatever place is asked for. */
+  toolState() {
+    return JSON.stringify({ requests: [], overlays: [], cursor: this.at < 100 ? 'text' : 'move', busy: false, wantsText: true })
   }
 
   pointer(event) {
-    const { x, clicks = 1 } = JSON.parse(event)
-    this.does(x < 100 && clicks === 1 ? 'pointer' : 'pointer on an object')
-    return this.toolState(x)
+    const { action, x, clicks = 1 } = JSON.parse(event)
+    this.at = x
+    if (action !== 'move') this.does(x < 100 && clicks === 1 ? 'pointer' : 'pointer on an object')
+    else if (!ready.has('edit')) state.early.push('pointer')
+    return this.toolState()
   }
 
   save() {

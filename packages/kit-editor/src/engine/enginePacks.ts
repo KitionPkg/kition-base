@@ -12,7 +12,8 @@ export type EnginePacks = {
    * What a document does with the packs read so far: `core` what runs with the first alone, and by the
    * name of each later one what runs once that is in too. Commands by their ids, the rest by the name
    * of the engine's member. What is in none of them may need every pack; so may a press that is not a
-   * single one on text without a modifier key, though `pointer` is in them (`plainPointer`).
+   * single one on text without a modifier key, though `pointer` is in them (`PackGate`'s `plain`), and a
+   * key with Cmd or Ctrl held, though `toolKey` is: it runs a command of the kit's.
    */
   readonly runs: Readonly<Record<string, readonly string[]>>
   /** The members an editor calls, and the commands it queries, that only read the document: what comes after one does not wait for it. */
@@ -38,29 +39,21 @@ export const WRITING_TOOLS: ReadonlySet<KitToolMethod> = new Set<KitToolMethod>(
 
 /** Whether the open document has a member of this name. */
 export type HasMember = (name: string) => boolean
-/** Whether the engine's cursor is the text's at a place in the document. */
-export type OverText = (x: number, y: number, zoom: number) => boolean
+/** The engine's cursor at the place of an event of the pointer; null where it says none. */
+export type CursorAt = (event: Readonly<Record<string, unknown>>) => string | null
 
-/**
- * Whether an event of the pointer is one of those everyday work is full of: a move, a drag, a release, or a
- * press that puts the caret in the text. What any other press does is in what is under it and which key is
- * held (an object of any kind, a table's border, the header, a word of a link), and no recorded one tells
- * that of the next.
- */
-function plainPointer(event: unknown, overText: OverText): boolean {
-  let at: { action?: unknown; x?: unknown; y?: unknown; zoom?: unknown; clicks?: unknown; button?: unknown; mods?: Record<string, unknown> }
+/** Whether a key with these modifiers held is a shortcut, whose command the engine runs. */
+function runsCommand(mods: unknown): boolean {
   try {
-    at = JSON.parse(event as string) ?? {}
+    const { command, control } = (JSON.parse(mods as string) ?? {}) as { command?: unknown; control?: unknown }
+    return Boolean(command) || Boolean(control)
   } catch {
-    return false
+    return true
   }
-  if (at.action === 'move' || at.action === 'drag' || at.action === 'up') return true
-  if (at.action !== 'down' || Number(at.clicks ?? 1) > 1 || at.button !== undefined || Object.values(at.mods ?? {}).some(Boolean)) return false
-  return overText(Number(at.x), Number(at.y), Number(at.zoom))
 }
 
 /** The members of the engine a request calls, a command by its id; null where that cannot be told. */
-function membersOf(request: KitEngineRequest, readOnly: boolean, has: HasMember, overText: OverText): readonly string[] | null {
+function membersOf(request: KitEngineRequest, readOnly: boolean, has: HasMember): readonly string[] | null {
   /** Those of them the engine has. */
   const there = (...names: string[]) => names.filter(has)
   /** The first of them the engine has; the last one is asked for in any case. */
@@ -70,8 +63,6 @@ function membersOf(request: KitEngineRequest, readOnly: boolean, has: HasMember,
     case 'execute':
       return request.agent === undefined ? [request.command] : null
     case 'tool':
-      if (request.name === 'pointer' && !plainPointer(request.args[0], overText)) return null
-      return [request.name]
     case 'invoke':
       return [request.name]
     case 'takeBack':
@@ -160,6 +151,8 @@ export class PackGate {
   private readonly missing = new Set<string>()
   /** They are read in the background; or the server has one of them no more, until the connection is back. */
   private all = false
+  /** The last press was on the selected text, which a drag then carries elsewhere. */
+  private carries = false
 
   constructor(private readonly packs: EnginePacks) {
     this.runs = new Map(Object.entries(packs.runs).map(([pack, names]) => [pack, new Set(names)]))
@@ -169,18 +162,44 @@ export class PackGate {
   /**
    * The packs `request` needs that are not there yet, in the order they are read. Who only looks at the
    * document (`readOnly`) needs no more than what is done does: the first pack answers what it was seen to
-   * answer. What no work of the list did may need them all.
+   * answer. What no work of the list did may need them all. Asked again once those are there: only the
+   * pack of an event of the pointer tells what is under it, and so whether the event needs more.
    */
-  needs(request: KitEngineRequest, readOnly: boolean, has: HasMember, overText: OverText = () => false): readonly string[] {
+  needs(request: KitEngineRequest, readOnly: boolean, has: HasMember, cursorAt: CursorAt = () => null): readonly string[] {
     const { names } = this.packs
     if (runsAtOnce(request) || names.every((name) => this.packs.ready(name))) return []
-    const members = membersOf(request, readOnly, has, overText)
+    const members = request.method === 'tool' && request.name === 'toolKey' && runsCommand(request.args[1]) ? null : membersOf(request, readOnly, has)
     if (members?.length === 0) return []
     const order = ['core', ...names]
     const places = (members ?? []).map((name) => order.findIndex((pack) => this.runs.get(pack)?.has(name)))
     // For who edits, the first pack's own work needs the next one too: a document that changes is laid out and followed in other ways.
     const needed = members === null || places.includes(-1) ? names : names.slice(0, Math.max(...places, readOnly ? 0 : 1))
-    return needed.filter((name) => !this.packs.ready(name))
+    const missing = (of: readonly string[]) => of.filter((name) => !this.packs.ready(name))
+    if (request.method === 'tool' && request.name === 'pointer' && !missing(needed).length && !this.plain(request.args[0], cursorAt)) return missing(names)
+    return missing(needed)
+  }
+
+  /**
+   * Whether an event of the pointer is one of those everyday work is full of: a move, a drag that selects, a
+   * release, or a press that puts the caret in the text. What any other press does is in what is under it and
+   * which key is held (an object of any kind, a table's border, the header, a word of a link), what a drag of
+   * the selected text does in what is selected, and no recorded one tells that of the next.
+   */
+  private plain(event: unknown, cursorAt: CursorAt): boolean {
+    let at: Record<string, unknown>
+    try {
+      at = (JSON.parse(event as string) ?? {}) as Record<string, unknown>
+    } catch {
+      return false
+    }
+    if (at.action === 'move' || at.action === 'up') return true
+    if (at.action === 'drag') return !this.carries
+    this.carries = false
+    if (at.action !== 'down' || Number(at.clicks ?? 1) > 1 || at.button !== undefined || Object.values(at.mods ?? {}).some(Boolean)) return false
+    const cursor = cursorAt(at)
+    // The arrow is over the selected text, where a press puts the caret when it is let go.
+    this.carries = cursor === 'default'
+    return this.carries || cursor === 'text'
   }
 
   /** Reads `names`; `keep`: what waits for them would be lost if it were refused. `signal` ends the wait: the document was closed. */

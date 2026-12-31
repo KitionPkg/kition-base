@@ -422,7 +422,11 @@ describe('a worker with an engine in packs', () => {
     await ask(draw)
     state.come('edit')
     await vi.waitFor(() => expect(state.asked).toEqual(['edit', 'rare']))
-    const press = (x: number, clicks = 1): KitEngineRequest => ({ method: 'tool', name: 'pointer', args: [JSON.stringify({ action: 'down', x, y: 1, zoom: 1, clicks, mods: {} })], settled: true })
+    const at = (action: string, x: number, clicks?: number): KitEngineRequest => ({ method: 'tool', name: 'pointer', args: [JSON.stringify({ action, x, y: 1, zoom: 1, clicks, mods: {} })], settled: true })
+    const press = (x: number, clicks = 1) => at('down', x, clicks)
+    // The mouse was over the object last: what is under the press counts.
+    expect((await ask(at('move', 150))).ok).toBe(true)
+    state.did = []
     expect((await ask(press(50))).ok).toBe(true)
     expect((await ask(type('b'))).ok).toBe(true)
     const twice = send(press(50, 2))

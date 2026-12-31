@@ -116,19 +116,36 @@ describe('PackGate', () => {
     expect(gate.needs({ method: 'saveWithKdmState' }, false, has)).toEqual(['edit'])
   })
 
-  it('has a single press on text wait for its pack alone, and every other press for all of them', () => {
+  it('has a single press on text go by its pack alone, and every other press wait for all of them', () => {
     const { packs, come } = fakePacks()
     const gate = new PackGate({ ...packs, runs: { ...packs.runs, edit: [...packs.runs.edit!, 'pointer'] } })
-    const none = { shift: false, alt: false, command: false, control: false, space: false }
-    const needs = (event: object) => gate.needs({ method: 'tool', name: 'pointer', args: [JSON.stringify({ x: 10, y: 20, zoom: 2, mods: none, ...event })], settled: true }, false, () => true, (x, y, zoom) => x === 10 && y === 20 && zoom === 2)
-    for (const event of [{ action: 'down' }, { action: 'down', clicks: 1 }, { action: 'move', x: 500 }, { action: 'drag', x: 500, mods: { ...none, alt: true } }, { action: 'up', x: 500 }]) expect(needs(event), JSON.stringify(event)).toEqual(['edit'])
-    for (const event of [{ action: 'down', clicks: 2 }, { action: 'doubleClick' }, { action: 'down', x: 500 }, { action: 'down', button: 'secondary' }, { action: 'down', mods: { ...none, command: true } }, { action: 'new' }]) expect(needs(event), JSON.stringify(event)).toEqual(['edit', 'rare'])
-    expect(gate.needs({ method: 'tool', name: 'pointer', args: [], settled: true }, false, () => true)).toEqual(['edit', 'rare'])
-    for (const name of packs.names) {
+    const arrive = (name: string) => {
       void packs.load(name, new AbortController().signal)
       come(name)
     }
+    const none = { shift: false, alt: false, command: false, control: false, space: false }
+    /** Text, then what is selected of it, then an object. */
+    const cursorAt = ({ x }: Readonly<Record<string, unknown>>) => (x === 10 ? 'text' : x === 20 ? 'default' : 'move')
+    const needs = (event: object) => gate.needs({ method: 'tool', name: 'pointer', args: [JSON.stringify({ x: 10, y: 20, zoom: 2, mods: none, ...event })], settled: true }, false, () => true, cursorAt)
+    // Only its pack tells what is under the pointer.
+    expect([needs({ action: 'down' }), needs({ action: 'down', x: 500 }), needs({ action: 'move' })]).toEqual([['edit'], ['edit'], ['edit']])
+    arrive('edit')
+    for (const event of [{ action: 'down' }, { action: 'down', clicks: 1 }, { action: 'move', x: 500 }, { action: 'drag', x: 500, mods: { ...none, alt: true } }, { action: 'up', x: 500 }, { action: 'down', x: 20 }, { action: 'up', x: 20 }]) expect(needs(event), JSON.stringify(event)).toEqual([])
+    for (const event of [{ action: 'down', clicks: 2 }, { action: 'doubleClick' }, { action: 'down', x: 500 }, { action: 'down', button: 'secondary' }, { action: 'down', mods: { ...none, command: true } }, { action: 'new' }]) expect(needs(event), JSON.stringify(event)).toEqual(['rare'])
+    expect(gate.needs({ method: 'tool', name: 'pointer', args: [], settled: true }, false, () => true, cursorAt)).toEqual(['rare'])
+    // A drag of the selected text carries it elsewhere; one from anywhere else selects.
+    expect([needs({ action: 'down', x: 20 }), needs({ action: 'drag', x: 30 }), needs({ action: 'up', x: 30 })]).toEqual([[], ['rare'], []])
+    expect([needs({ action: 'down' }), needs({ action: 'drag', x: 30 })]).toEqual([[], []])
+    arrive('rare')
     expect(needs({ action: 'doubleClick' })).toEqual([])
+  })
+
+  it('has a key with Cmd or Ctrl held wait for every pack: it runs a command', () => {
+    const { packs } = fakePacks()
+    const gate = new PackGate({ ...packs, runs: { ...packs.runs, edit: [...packs.runs.edit!, 'toolKey'] } })
+    const needs = (mods: object) => gate.needs({ method: 'tool', name: 'toolKey', args: ['Enter', JSON.stringify({ shift: false, alt: false, command: false, control: false, ...mods }), 1], settled: true }, false, () => true)
+    expect([needs({}), needs({ shift: true, alt: true })]).toEqual([['edit'], ['edit']])
+    expect([needs({ command: true }), needs({ control: true })]).toEqual([['edit', 'rare'], ['edit', 'rare']])
   })
 
   it('ends the wait of a document that is closed', async () => {

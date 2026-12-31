@@ -18,7 +18,7 @@ import { KitCommandFailure, KitEngineRefusal, KitParamsError, KitPlanStepError, 
 import type { ChangeAudit, Origin } from '@kition/kdm'
 import { EngineLine } from './engineLine'
 import { lostPack, watched } from './engineStopped'
-import { WRITING_TOOLS, packGate, runsAtOnce, type PackGate } from './enginePacks'
+import { WRITING_TOOLS, packGate, runsAtOnce, type CursorAt, type PackGate } from './enginePacks'
 
 declare const self: DedicatedWorkerGlobalScope
 
@@ -1946,17 +1946,18 @@ function take(id: number, request: KitEngineRequest) {
 /** The packs of the engine the request needs that are not there yet. */
 function needs(request: KitEngineRequest): readonly string[] {
   const open = doc as unknown as Record<string, unknown> | null
-  return packs?.needs(request, readOnly, (name) => typeof open?.[name] === 'function', overText) ?? []
+  return packs?.needs(request, readOnly, (name) => typeof open?.[name] === 'function', cursorAt) ?? []
 }
 
-/** Whether the text's cursor is at a place in the document, as far as the engine's first pack can tell. */
-function overText(x: number, y: number, zoom: number): boolean {
-  const open = doc as unknown as { toolState?: (x: number, y: number, mods: string, zoom: number) => string } | null
-  if (!packs?.looks('toolState') || typeof open?.toolState !== 'function') return false
+/** The engine's cursor where an event of the pointer is: that of a pointer that only comes there, for a finger does not before it presses. */
+const cursorAt: CursorAt = (event) => {
+  const open = doc as unknown as { pointer?: (event: string) => string } | null
+  if (typeof open?.pointer !== 'function') return null
   try {
-    return (JSON.parse(open.toolState(x, y, '{}', zoom)) as { cursor?: unknown } | null)?.cursor === 'text'
+    const { cursor } = JSON.parse(open.pointer(JSON.stringify({ ...event, action: 'move', clicks: undefined }))) as { cursor?: unknown }
+    return typeof cursor === 'string' ? cursor : null
   } catch {
-    return false
+    return null
   }
 }
 
@@ -1972,12 +1973,13 @@ async function standInLine(id: number, request: KitEngineRequest) {
   await mine
   if (stopped) return
   if (doc !== open) throw new Error('the document was closed')
-  const names = needs(request)
+  let names = needs(request)
   if (names.length) {
     post({ held: ++held })
     try {
-      // What a person did in the document would be lost if it were refused.
-      await packs!.read(names, !another && (holds || askedFirst(request)) && !GIVEN_OUT.has(request.method) && (!readOnly || change), signal)
+      // What a person did in the document would be lost if it were refused. What is there may tell that it needs more.
+      const keep = !another && (holds || askedFirst(request)) && !GIVEN_OUT.has(request.method) && (!readOnly || change)
+      for (; names.length; names = needs(request)) await packs!.read(names, keep, signal)
     } catch (error) {
       // Only the agent's reply is named in tool ids; a reply never fails for want of them.
       if (request.method !== 'modelReply' || doc !== open || stopped) throw error
