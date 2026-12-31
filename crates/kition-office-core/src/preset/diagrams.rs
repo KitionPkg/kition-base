@@ -333,7 +333,7 @@ mod tests {
     fn an_up_down_arrow_callout_is_the_left_right_one_turned() {
         let upright = super::super::build("upDownArrowCallout", 100.0, 300.0, &[]).unwrap();
         let level = super::super::build("leftRightArrowCallout", 300.0, 100.0, &[]).unwrap();
-        for x in [5.0, 30.0, 50.0, 70.0, 95.0] {
+        for x in [5.0, 33.0, 50.0, 67.0, 95.0] {
             for y in [5.0, 20.0, 60.0, 150.0, 240.0, 295.0] {
                 assert_eq!(filled(&upright, x, y), filled(&level, y, x), "{x} {y}");
             }
