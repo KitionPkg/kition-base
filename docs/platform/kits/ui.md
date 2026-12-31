@@ -70,7 +70,7 @@ kit does this, and then lists `ui-layout` in `connectHost`'s `capabilities`:
     ],
     controls: [
       { id: 'control:sum-average', label: 'average', command: 'formula.autoSum', params: { function: 'AVERAGE' } },
-      { id: 'control:insert-picture', label: 'picture' },
+      { id: 'control:insert-picture', label: 'picture', command: 'image.insert' },
     ],
   })
   ```
@@ -88,6 +88,9 @@ kit does this, and then lists `ui-layout` in `connectHost`'s `capabilities`:
   })
   ```
 
+  Declare the command it ends in as well (`command: 'image.insert'` above): the control is then hidden,
+  disabled and refused in a read-only document with it, and the action still does the work.
+
   An action may also be `checked`, be `hidden` while it has nothing to do, change its `label`, or
   `render` a part of a pop-up menu whose content changes (spelling suggestions, a colour grid). A menu
   row `kit:insert-picture` is the element `control:insert-picture`.
@@ -100,9 +103,12 @@ kit does this, and then lists `ui-layout` in `connectHost`'s `capabilities`:
   ```
 
   A menu the kit draws itself and filters by what is typed (a slash menu) takes its rows from
-  `usePopupRows('popup:slash')`, each with its `label`, `icon`, `keywords` and `run`. `await row.run()`
-  lasts as long as the parameters dialog or file picker it opens, and answers `null` when the command
-  was refused or failed, or the person cancelled: the kit then puts the typed text back (UI-C16).
+  `usePopupRows('popup:slash')`, each with its `label`, `icon`, `disabled`, `keywords` and `run`. With
+  no rows the menu does not open: it is hidden, or nothing in it can be used here. `await row.run()`
+  lasts as long as the parameters dialog or file picker it opens, and answers `null` when the row is
+  `disabled`, when its command was refused or failed, or when the person cancelled: the kit then puts
+  the typed text back (UI-C16). A command with a dialog of the editor's own (Export, Print) answers
+  `null` as that opens.
 
 ## Co-editing on the canvas
 

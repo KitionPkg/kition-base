@@ -1970,7 +1970,9 @@ state itself.
 
 `add[].place` is `menu:<path>`, `popup:<name>`, `quick`, `group:<tab>/<group>`, or `action`. A
 top-level menu the kit does not have (`menu:Tickets`) is made by its first button, in an editor
-with menus; `menuLabels` names such menus by locale, and does nothing to a menu of the kit's. A ribbon group built from
+with menus; `menuLabels` names such menus by locale, and does nothing to a menu of the kit's. It is
+not drawn in a read-only document, which shows only the tabs a kit marks as viewing tabs; a button
+in `quick` or `action` is. A ribbon group built from
 the engine's command paths (`@kition/base/editor`'s `CommandTab`) has the id of its menu path, so it
 takes buttons at `menu:<menu>/<group>` (or `menu:<menu>` for commands with one segment), not at
 a `group:` place. `add[].shortcut` is checked after the active tool and the kit's own keys but
@@ -2022,17 +2024,19 @@ tab that is not File.
 
 The kit sends one `host/customize` at a time: a change made meanwhile waits for the answer, and of
 several only the last is sent, so an older choice never lands on a newer one. When the host could not
-keep a choice, the kit says so, and the choice holds until the document is closed. The host refuses a
+keep a choice, the kit says so, and the choice holds until the document is closed or the host sends
+another `personal`. The host refuses a
 `personal` over 64 KB of JSON (`error.data.reason` `too-large`).
 
 Only when the host's `ui/initialize` `capabilities` include `customize` and the kit declares its UI
 (`connectHost`'s `ui`) can the person change what they see. `@kition/base/editor`'s shared editor
-then opens a menu on a right-click of a command button, a menu row, a declared control, a button of
-the quick access bar, or a tool slot: Add to or Remove from quick access, Hide (a notice takes it
-back), and Customize interface…, which its More menu has too. A host's button offers no Hide
-(UI-C13). The Customize dialog has two pages: what to show, and what the quick access bar holds;
-its Restore defaults takes back all of the person's choices. Panels and ribbon groups are hidden in
-the dialog alone. It does not list `action:more`, and a personal hide never covers it, so the person
+then opens a menu on a right-click of a command button, a menu row, a control drawn by its id
+(`ElementButton`), a button of the quick access bar, or a tool slot: Add to or Remove from quick
+access, Hide (a notice takes it back), and Customize interface…, which its More menu has too. A host's
+button offers no Hide (UI-C13). The Customize dialog has two pages: what to show, and what the quick
+access bar holds; its Restore defaults takes back all of the person's choices. Panels, ribbon groups
+and what a kit wraps in `KitElement` are hidden in the dialog alone. It does not list `action:more`,
+and a personal hide never covers it, so the person
 cannot lock themselves out of Customize (a host may still hide it). Nor does it list elements under a
 host-hidden parent.
 
@@ -2070,7 +2074,8 @@ host-hidden parent.
 - **UI-C7** The editor opens in the first of these that the kit draws and `modes.allowed` includes:
   the person's mode (`personal.mode`, or the page's stored one when the host does not keep it),
   `modes.default`, Menus for a read-only document, the kit's `ui.display`, `classic`; else in the
-  first mode that is allowed. Invalid entries of `modes` are dropped one by one (UI-C4).
+  first mode that is allowed. When the host allows only modes the kit does not draw, the kit's own are
+  allowed. Invalid entries of `modes` are dropped one by one (UI-C4).
 - **UI-C8** When Classic's ribbon does not fit the editor's width, it gives way first, in steps:
   large buttons draw small, then buttons with an icon draw the icon alone, then groups collapse
   to one button each (opening the group whole), from the last group. Only when every group is
@@ -2107,8 +2112,12 @@ components never list it for a kit. With a kit that does not, a host's lists may
 A **pressable element** is `command:<id>`, `control:<name>` (one that runs a command, or that the kit
 registered an action for), `tool:<id>`, or `host:<button id>`. Its name, icon, shortcut, checked and
 enabled state are the same wherever it is drawn: the name is the one of its menu row, else the
-command's title. The document's context menu is `popup:context`, a slash menu `popup:slash`; a kit
-with other pop-up menus names each.
+command's title. A pop-up menu's own row keeps the name the kit gave it there. The document's context
+menu is `popup:context`, a slash menu `popup:slash`; a kit with other pop-up menus names each.
+
+A `menu:` place is drawn as a drop-down menu in Menus, and in Classic as the ribbon of a tab that has
+none of its own. In Classic a tab with a ribbon of the kit's own draws that ribbon: neither the list
+of its menu nor a button put in it shows there, and a host puts its button in a `group:`.
 
 ### Lists
 
@@ -2150,27 +2159,34 @@ For a default of `a b --- c d`:
 ### `ui/places`
 
 `modes` are the display modes the kit draws. Each place has its `id`, its `label` in the person's
-language, whether a list arranges it (`arrangeable`), the kit's own list (`defaults`) and what is drawn
-now (`shown`), both as the lists above, without what is not in a list. For `action` and a `group:`,
-`defaults` is empty and `shown` holds the host's buttons alone.
+language, whether a list arranges it (`arrangeable`), the kit's own list (`defaults`) and what it holds
+now (`shown`), both as the lists above, without what is not in a list. `shown` is what a person finds
+on opening the place: also while it is closed, or while Classic draws a tab's own ribbon instead of
+its menu; nothing for a place that is hidden, or that a read-only document does not draw. What a kit
+leaves out of a pop-up menu for the thing that was pressed is not known before it opens. For
+`action` and a `group:`, `defaults` is empty and `shown` holds the host's buttons alone.
 
 ### Rules
 
 - **UI-C9** Each place is worked out as above: the kit's default, the host's list, the person's.
 - **UI-C10** `hide` and `disable` go before any list: a command the host hides is drawn nowhere, the
-  quick access bar included, and one it disables is drawn greyed.
+  quick access bar included, and one it disables is drawn greyed, as is one that a list brings to a
+  menu the host disables.
 - **UI-C11** `layout` is not a permission. A command taken away from a place still runs from its
   shortcut, the command palette and the other places that draw it, and a person may put it back. A
   host that wants a permission uses `hide` or `disable`.
 - **UI-C12** An element the kit adds later is drawn with the rest of the default, so not in a place
   whose list has `-*`.
 - **UI-C13** The person moves a host's button and cannot take it away: `-host:<id>` in their list and a
-  `host:` id in `personal.hide` do nothing. A menu the person hides stays while it holds a host's
-  button, with the host's buttons alone. A copy that the person put in the quick access bar is
-  theirs to remove.
+  `host:` id in `personal.hide` do nothing, and a button with `command` stays when they hide that
+  command. A menu the person hides stays while it, or a submenu of it, holds a host's button, with the
+  host's buttons alone. This holds for menus: a ribbon tab or group that the person hides goes with
+  the host's buttons in it, so a host puts a button that must stay in a menu, `quick` or `action`. A
+  copy that the person put in the quick access bar is theirs to remove.
 - **UI-C14** An unknown place or id, an element a place cannot hold, and an entry that is not text are
   ignored one by one (as UI-C4). The kit keeps the places and ids it does not know in the person's
-  choices it hands back, so that a choice holds again when its element is back.
+  choices it hands back, so that a choice holds again when its element is back: what the person took
+  away is still away then. An entry of `hide` that is not a pattern of section 9 is dropped.
 - **UI-C15** A button with `command` is that command: hidden, disabled and refused with it, read-only
   included, one undo step in the person's history, a failure shown as for any command. It is not
   drawn when the kit has no such command. It gives an agent no command.
@@ -2185,6 +2201,7 @@ now (`shown`), both as the lists above, without what is not in a list. For `acti
 - **UI-C19** Ids are the same in every language: a menu's path is its English name, and what the person
   reads is translated apart from it.
 - **UI-C20** Every kit in the Kition collection does this section, with no exemption (`commonExempt`).
-  `tools/check-common.mjs` and the shared editor test ([`KitCommon`](../sets/common.md) section 9)
-  check it: a kit that does not list `ui-layout` yet gets a warning, and one that lists it fails when
-  a part is missing.
+  A kit that does not list `ui-layout` yet gets a warning from `tools/check-common.mjs`; one that
+  lists it fails there without a declared `popup:context` or with an id made of translated text. The
+  shared editor test ([`KitCommon`](../sets/common.md) section 9) then arranges one menu and the
+  quick access bar and hides one command. The rest of this section is the kit's to test.

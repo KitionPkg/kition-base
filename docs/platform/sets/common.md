@@ -666,10 +666,12 @@ A kit conforms to `KitCommon 1.0` when:
    of the kit's own in its editor source (CM3). Its warnings name the titles,
    names and translations that are not yet those of CM-T5 to CM-T8, and the
    context menus of a kit that has clipboard commands and draws none with
-   `clipboardItems()` (CM-S4). CM-S9 is not checked.
+   `clipboardItems()` (CM-S4), and a kit whose menus do not follow lists yet
+   ([Kit UI protocol](../reference/ui-protocol.md) UI-C20). CM-S9 is not checked.
 3. The shared editor test of `@kition/base/editor` passes on the kit's sample
    document: the entries, rows, order, buttons, notices and keys of CM-F,
    CM-C and CM-S. For a kit with exports, it types a file name and checks the host's request.
+   For a kit that lists `ui-layout`, it arranges a menu and the quick access bar, and hides a command.
 4. For each format, `file.export` called headless with the dialog's values
    writes the bytes the editor wrote.
 5. For a kit with comments, `kition_headless::comments_ready::check` passes in
