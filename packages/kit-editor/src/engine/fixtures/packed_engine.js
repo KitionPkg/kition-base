@@ -21,6 +21,10 @@ export const state = {
   moves: [],
   /** What the engine asks of the page with its next answer. */
   requests: [],
+  /** Whether something is selected, and where: commands that look for a text go there when it is `find`. */
+  selected: false,
+  place: 0,
+  find: '',
   start() {
     ready.clear()
     waiting.clear()
@@ -31,6 +35,9 @@ export const state = {
     state.first = {}
     state.moves = []
     state.requests = []
+    state.selected = false
+    state.place = 0
+    state.find = ''
   },
   /** The engine reads a pack itself, at once, as for a function that was called before it came. */
   readNow: (name) => void ready.add(name),
@@ -44,8 +51,8 @@ export const state = {
 export const packs = {
   names: ['edit', 'rare'],
   runs: {
-    core: ['edit.copy', 'version', 'check', 'exportLive', 'receiveLive', 'editorState', 'restoreEditorState', 'caret.right', 'toolState'],
-    edit: ['text.insert', 'comment.add', 'typeKeys', 'tools', 'scopes', 'save', 'snapshot', 'blobs', 'blobsSince', 'startLive', 'acceptLive', 'pointer', 'toolKey'],
+    core: ['edit.copy', 'edit.find', 'select.text', 'version', 'check', 'exportLive', 'receiveLive', 'editorState', 'restoreEditorState', 'caret.right', 'toolState'],
+    edit: ['text.insert', 'comment.add', 'typeKeys', 'tools', 'scopes', 'save', 'snapshot', 'blobs', 'blobsSince', 'startLive', 'acceptLive', 'pointer', 'toolKey', 'toolPreedit'],
   },
   reads: ['agentScopes', 'scopes', 'tools', 'chart.list'],
   ready: (name) => ready.has(name),
@@ -58,7 +65,7 @@ export const packs = {
 
 export default async function prepare() {}
 
-const COMMANDS = ['text.insert', 'chart.insert', 'comment.add', 'chart.list'].map((id) => ({ id, title: id, menu: ['Edit'], mutates: id !== 'chart.list', enabled: true }))
+const COMMANDS = ['text.insert', 'chart.insert', 'table.insert', 'comment.add', 'edit.undo', 'chart.list'].map((id) => ({ id, title: id, menu: ['Edit'], mutates: id !== 'chart.list', enabled: true }))
 const PACK = new Map([...packs.runs.core.map((name) => [name, null]), ...packs.runs.edit.map((name) => [name, 'edit'])])
 
 export class PackedDocument extends NotesDocument {
@@ -75,7 +82,7 @@ export class PackedDocument extends NotesDocument {
 
   /** The document does something of a pack, which must be there. */
   does(what, text = '') {
-    const pack = PACK.has(what) ? PACK.get(what) : 'rare'
+    const pack = PACK.has(what.replace(' ended', '')) ? PACK.get(what.replace(' ended', '')) : 'rare'
     if (pack && !ready.has(pack)) state.early.push(what)
     state.did.push(what)
     state.first[what]?.()
@@ -141,7 +148,13 @@ export class PackedDocument extends NotesDocument {
 
   execute(command, params) {
     if (command === 'engine.trap') throw new WebAssembly.RuntimeError('unreachable')
+    if (command === 'edit.find' || command === 'select.text') {
+      this.does(command)
+      if (JSON.parse(params).text === state.find) state.place++
+      return 'null'
+    }
     this.does(command, JSON.parse(params).text)
+    if (command === 'edit.undo') state.place++
     return JSON.stringify(this.title)
   }
 
@@ -155,9 +168,10 @@ export class PackedDocument extends NotesDocument {
     return '[]'
   }
 
-  /** Text on the left, an object on the right: the cursor is that of the pointer's last place, whatever place is asked for. */
+  /** Selected text far on the left, then text, an object on the right: the cursor is that of the pointer's last place, whatever place is asked for. */
   toolState() {
-    return JSON.stringify({ requests: state.requests.splice(0), overlays: [], cursor: this.at < 100 ? 'text' : 'move', busy: false, wantsText: true })
+    const cursor = this.at < 0 ? 'default' : this.at < 100 ? 'text' : 'move'
+    return JSON.stringify({ requests: state.requests.splice(0), overlays: [{ kind: state.selected ? 'highlight' : 'line', at: state.place }], cursor, busy: false, wantsText: true })
   }
 
   pointer(event) {
@@ -171,6 +185,11 @@ export class PackedDocument extends NotesDocument {
 
   toolKey() {
     this.does('toolKey')
+    return this.toolState()
+  }
+
+  toolPreedit(text) {
+    this.does(text ? 'toolPreedit' : 'toolPreedit ended')
     return this.toolState()
   }
 

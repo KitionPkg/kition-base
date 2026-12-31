@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { KitEngineRequest, KitEngineResponse } from './kitEngine'
 import type { KitModuleManifest } from './kitModule'
 
-type State = { asked: string[]; early: string[]; did: string[]; opening: (() => void) | null; first: Record<string, () => void>; moves: number[]; requests: unknown[]; readNow: (name: string) => void; start: () => void; come: (name: string) => void; lose: (name: string, gone?: boolean) => void }
+type State = { asked: string[]; early: string[]; did: string[]; opening: (() => void) | null; first: Record<string, () => void>; moves: number[]; requests: unknown[]; selected: boolean; find: string; readNow: (name: string) => void; start: () => void; come: (name: string) => void; lose: (name: string, gone?: boolean) => void }
 
 /** The worker with an engine in packs: what it reads when, and what waits for it. */
 describe('a worker with an engine in packs', () => {
@@ -465,16 +465,10 @@ describe('a worker with an engine in packs', () => {
     expect(state.moves, 'nothing is asked of the pointer once all is there').toEqual([])
   })
 
-  it('refuses what is written behind a press that was refused, until the person says anew where', async () => {
-    const state = await opened(false)
-    await ask(draw)
-    state.come('edit')
-    await vi.waitFor(() => expect(state.asked).toEqual(['edit', 'rare']))
-    expect((await ask(execute('caret.right'))).ok).toBe(true)
-    const refused = { ok: false, reason: 'resources-unavailable' }
+  /** Has the last pack found gone, as often as whoever waits for it tries. */
+  function goneOf(state: State) {
     let asked = 1
-    /** The pack is found gone, as often as whoever waits for it tries. */
-    const gone = async (answer: () => KitEngineResponse | undefined) => {
+    return async (answer: () => KitEngineResponse | undefined) => {
       while (!answer()) {
         await vi.waitFor(() => expect(answer() ?? state.asked.length > asked).toBeTruthy())
         if (answer()) break
@@ -485,6 +479,16 @@ describe('a worker with an engine in packs', () => {
       }
       return answer()
     }
+  }
+
+  it('refuses what is written behind a press that was refused, until the person says anew where', async () => {
+    const state = await opened(false)
+    await ask(draw)
+    state.come('edit')
+    await vi.waitFor(() => expect(state.asked).toEqual(['edit', 'rare']))
+    expect((await ask(execute('caret.right'))).ok).toBe(true)
+    const refused = { ok: false, reason: 'resources-unavailable' }
+    const gone = goneOf(state)
     state.did = []
     const object = send(press(150))
     const behind = [send(type('b')), send(pressKey('Backspace')), send(execute('text.insert', { text: 'c' })), send(pressKey('ArrowRight', { shift: true })), send(execute('caret.right', { extend: true })), send(type('d'))]
@@ -501,7 +505,7 @@ describe('a worker with an engine in packs', () => {
     expect(await ask(type('g'))).toMatchObject(refused)
     expect((await ask(pressKey('ArrowRight'))).ok).toBe(true)
     expect((await ask(type('h'))).ok).toBe(true)
-    // And with a command. One that is refused and moves no caret holds up nothing.
+    // And with a command. One that is refused holds up nothing where only the caret stands.
     expect(await gone(send(press(150, 2)))).toMatchObject(refused)
     expect((await ask(execute('caret.right'))).ok).toBe(true)
     expect(await gone(send(execute('chart.insert', { text: '#' })))).toMatchObject(refused)
@@ -510,7 +514,7 @@ describe('a worker with an engine in packs', () => {
     expect(state.early).toEqual([])
   })
 
-  it('writes on behind a press that was refused once the whole engine came', async () => {
+  it('refuses it also once the whole engine came: the place is still the old one', async () => {
     const state = await opened(false)
     await ask(draw)
     state.come('edit')
@@ -526,8 +530,89 @@ describe('a worker with an engine in packs', () => {
     await vi.waitFor(() => expect(state.asked).toHaveLength(7))
     state.come('rare')
     await quiet()
+    expect(await ask(type('c'))).toMatchObject({ ok: false, reason: 'resources-unavailable', error: expect.stringContaining('press where it belongs') })
+    expect((await ask(press(150))).ok).toBe(true)
+    expect((await ask(type('d'))).ok).toBe(true)
+    expect(state.did).toEqual(['pointer on an object', 'typeKeys'])
+  })
+
+  it('refuses it behind a command that was refused where something is selected, and behind a drag that carries that off', async () => {
+    const state = await opened(false)
+    await ask(draw)
+    state.come('edit')
+    await vi.waitFor(() => expect(state.asked).toEqual(['edit', 'rare']))
+    const gone = goneOf(state)
+    state.selected = true
+    state.did = []
+    const chart = send(execute('chart.insert', { text: '#' }))
+    const typed = send(type('b'))
+    expect((await gone(chart))?.ok).toBe(false)
+    expect((await answered(typed)).ok).toBe(false)
+    // The end of a composition is no writing: the page would show it on.
+    const compose = (text: string): KitEngineRequest => ({ method: 'tool', name: 'toolPreedit', args: [text, 0, 1], settled: true })
+    expect((await ask(compose('n'))).ok).toBe(false)
+    expect((await ask(compose(''))).ok).toBe(true)
+    expect((await ask(press(50))).ok).toBe(true)
     expect((await ask(type('c'))).ok).toBe(true)
-    expect(state.did).toEqual(['typeKeys'])
+    // A press on what is selected goes by, the drag that carries it waits.
+    expect((await ask(press(-10))).ok).toBe(true)
+    const drag: KitEngineRequest = { method: 'tool', name: 'pointer', args: [JSON.stringify({ action: 'drag', x: 50, y: 1, zoom: 1, mods: {} })], settled: false }
+    expect((await gone(send(drag)))?.ok).toBe(false)
+    expect((await ask(type('d'))).ok).toBe(false)
+    expect(state.did).toEqual(['toolPreedit ended', 'pointer', 'typeKeys', 'pointer'])
+    expect(state.early).toEqual([])
+  })
+
+  it('does a command with what is selected again once it can, and writes on where that put the caret', async () => {
+    const state = await opened(false)
+    await ask(draw)
+    state.come('edit')
+    await vi.waitFor(() => expect(state.asked).toEqual(['edit', 'rare']))
+    state.selected = true
+    state.did = []
+    const chart = send(execute('chart.insert', { text: '#' }))
+    const behind = send(execute('table.insert', { text: '%' }))
+    for (let reads = 2; !chart(); reads = state.asked.length) {
+      state.lose('rare')
+      await quiet()
+      if (chart()) break
+      self.dispatchEvent(new Event('online'))
+      await vi.waitFor(() => expect(state.asked.length).toBeGreaterThan(reads))
+    }
+    expect(chart()?.ok).toBe(false)
+    self.dispatchEvent(new Event('online'))
+    await quiet()
+    state.come('rare')
+    expect((await answered(behind)).ok, 'asked before the person could hear of it').toBe(false)
+    expect((await ask(type('b'))).ok).toBe(false)
+    expect((await ask(execute('chart.insert', { text: '#' }))).ok).toBe(true)
+    expect((await ask(type('c'))).ok).toBe(true)
+    expect(state.did).toEqual(['chart.insert', 'typeKeys'])
+  })
+
+  it('takes a command that looks for something as saying where only when it found it', async () => {
+    const state = await opened(false)
+    await ask(draw)
+    state.come('edit')
+    await vi.waitFor(() => expect(state.asked).toEqual(['edit', 'rare']))
+    const gone = goneOf(state)
+    state.find = 'here'
+    for (const command of ['edit.find', 'select.text']) {
+      expect((await gone(send(press(150))))?.ok).toBe(false)
+      expect((await ask(execute(command, { text: 'nowhere' }))).ok).toBe(true)
+      expect((await ask(type('b'))).ok, `${command} found nothing`).toBe(false)
+      expect((await ask(execute(command, { text: 'here' }))).ok).toBe(true)
+      expect((await ask(type('c'))).ok, `${command} found it`).toBe(true)
+    }
+    expect((await gone(send(press(150))))?.ok).toBe(false)
+    expect((await ask(type('d'))).ok).toBe(false)
+    // What takes a step back is no writing either, and shows where that was.
+    const reads = state.asked.length
+    const undo = send(execute('edit.undo'))
+    await vi.waitFor(() => expect(state.asked.length).toBeGreaterThan(reads))
+    state.come('rare')
+    expect((await answered(undo)).ok).toBe(true)
+    expect((await ask(type('e'))).ok).toBe(true)
   })
 
   it('has the page hear what the engine asks of it while a press is looked at', async () => {

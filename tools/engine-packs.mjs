@@ -270,6 +270,19 @@ export function reachedNext(module, { calls, handed }, there, near) {
   return next
 }
 
+/**
+ * What the functions `there` whose names `from` matches may come to by calling others by name, on any
+ * document at all, that is not there: through every function they call, but for those `but` names, which
+ * belong to work of another kind (another format of the document, say). What is only handed over is not
+ * among it: a graph does not tell who calls that.
+ */
+export function reachedFrom(module, { calls }, there, { from, but }) {
+  const named = (index, pattern) => pattern?.test(lastingName(module.names.get(index + module.importedFunctions) ?? '')) === true
+  const reached = new Set([...there].filter((index) => named(index, from)))
+  for (const one of reached) for (const other of calls.get(one) ?? []) if (there.has(other) || !named(other, but)) reached.add(other)
+  return new Set([...reached].filter((index) => !there.has(index)))
+}
+
 /** The section of `core` that names the build it was cut in: the module beside it says the same (`packs.build`). */
 export const BUILD_SECTION = 'kition.engine-build'
 
@@ -475,15 +488,19 @@ export async function split({ dir, module: name, list }) {
 }
 
 /** Adds to the `functions` of each pack what those there may reach next, as far as `near` says for it (`reachedNext`). */
-export function withNext(module, reach, { functions, whole = {}, near = {} }) {
+export function withNext(module, reach, { functions, whole = {}, all = {}, near = {} }) {
   const sets = Object.fromEntries(Object.entries(functions).map(([pack, digests]) => [pack, new Set(digests)]))
   const there = new Set()
   for (const pack of ['core', 'edit']) {
     for (const index of assign(module, { functions: sets, whole }).packs[pack]) there.add(index)
-    for (const index of reachedNext(module, reach, there, near[pack] ?? {})) {
-      there.add(index)
-      if (module.names.has(index + module.importedFunctions)) sets[pack].add(digestOf(module.names.get(index + module.importedFunctions)))
+    const take = (indexes) => {
+      for (const index of indexes) {
+        there.add(index)
+        if (module.names.has(index + module.importedFunctions)) sets[pack].add(digestOf(module.names.get(index + module.importedFunctions)))
+      }
     }
+    if (all[pack]) take(reachedFrom(module, reach, there, all[pack]))
+    take(reachedNext(module, reach, there, near[pack] ?? {}))
   }
   return { core: [...sets.core].sort(), edit: [...sets.edit].filter((digest) => !sets.core.has(digest)).sort() }
 }
@@ -493,7 +510,7 @@ export async function record({ dir, module: name, list, work: script, files }) {
   const tool = await wasmSplit()
   const module = readModule(fs.readFileSync(path.join(dir, `${name}_bg.wasm`)))
   if (!module.names.size) throw new Error(`${dir}'s engine has no function names: build it with wasm-opt -g`)
-  const { whole = {}, near = {}, reads = [], must = {} } = await import(pathToFileURL(path.resolve(script)).href)
+  const { whole = {}, all = {}, near = {}, reads = [], must = {} } = await import(pathToFileURL(path.resolve(script)).href)
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-packs-'))
   try {
     fs.writeFileSync(path.join(work, 'whole.wasm'), module.nameless)
@@ -541,7 +558,7 @@ export async function record({ dir, module: name, list, work: script, files }) {
       runs[pack] = [...names].sort()
     }
     const graph = execFileSync(path.join(path.dirname(tool), 'wasm-opt'), [...FEATURES, '--print-call-graph', path.join(dir, `${name}_bg.wasm`), '-o', path.join(work, 'none')], { encoding: 'utf8', maxBuffer: 1 << 29 })
-    Object.assign(functions, withNext(module, readCalls(module, graph), { functions, whole, near }))
+    Object.assign(functions, withNext(module, readCalls(module, graph), { functions, whole, all, near }))
     const lines = (digests) => Array.from({ length: Math.ceil(digests.length / 12) }, (_, line) => digests.slice(line * 12, line * 12 + 12).join(' '))
     const note = 'Which functions of the engine go into the packs `core` and `edit`: what documents used and what that may reach next, as digests of their names, and whole modules; the rest goes into `rare`. Made by kition-base tools/engine-packs.mjs record; do not edit.'
     fs.writeFileSync(list, `${JSON.stringify({ note, runs, reads, whole, functions: Object.fromEntries(Object.entries(functions).map(([pack, digests]) => [pack, lines(digests)])) }, null, 1)}\n`)

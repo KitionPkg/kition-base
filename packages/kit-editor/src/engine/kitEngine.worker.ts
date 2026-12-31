@@ -1862,6 +1862,7 @@ self.onmessage = (event: MessageEvent<{ id: number; request: KitEngineRequest } 
   }
   const { id, request } = event.data
   asked.add(id)
+  lastAsked = id
   inTurn(id, () => take(id, request))
 }
 
@@ -1938,15 +1939,21 @@ function mayChange(request: KitEngineRequest): boolean {
 }
 
 /**
- * Why the person's last press, or key or command that moves the caret, was refused. The caret is still where it
- * was, and all that was selected too: what they write next was meant for another place, and would take its place.
+ * Something that says where the person writes next was refused, and nothing has said it anew. The caret is
+ * still where it was, and all that was selected too: what they write was meant for another place, and would
+ * take the place of that. `asked` is the last request that came before they could hear of it.
  */
-let astray: { why: unknown } | null = null
+let astray: { asked: number } | null = null
+/** The last request of the page. */
+let lastAsked = 0
 
 /** The keys that move the caret, as the page names them. */
 const MOVING_KEYS = /^(Arrow|Home$|End$|Page)/
-/** The commands that say where a person writes next. */
-const PLACES = /^(caret|select)\.|^edit\.(select|deselect)All$/
+/** The commands that say where a person writes next; `SURELY`, those that do so whatever they find. */
+const PLACES = /^(caret|select)\.|\.((de)?select[A-Z]\w*|goto|next|previous)$/
+const SURELY = /^caret\.|\.(de)?selectAll$/
+/** What the tools show over something that is selected (`ToolOverlay`): what is written takes its place. */
+const SELECTED = new Set(['highlight', 'anchor', 'handle'])
 
 /** What a person's request does to where they write next: puts it in a `new` place, or has what is selected go `further`; null for any other. */
 function placed(request: KitEngineRequest): 'new' | 'further' | null {
@@ -1962,19 +1969,61 @@ function placed(request: KitEngineRequest): 'new' | 'further' | null {
   }
 }
 
-/** Whether a person's request writes where the caret is, or over what is selected. */
+/** Whether a request takes back what was done, or does it again: that is not written where the caret is. */
+const takesBack = (request: KitEngineRequest) => request.method === 'execute' && /^edit\.(un|re)do$/.test(request.command)
+
+/** Whether a person's request writes where the caret is, or over what is selected. The end of a composition does not: its text comes by itself. */
 function writesThere(request: KitEngineRequest): boolean {
-  if (request.method === 'execute') return !request.command.startsWith('comment.') && mayChange(request)
-  if (request.method === 'tool' && request.name === 'toolKey') return request.args[0] !== 'Escape'
-  return (request.method === 'tool' || request.method === 'invoke') && mayChange(request)
+  if (request.method === 'execute') return !request.command.startsWith('comment.') && !takesBack(request) && mayChange(request)
+  if (request.method !== 'tool' && request.method !== 'invoke') return false
+  if (request.name === 'toolKey') return request.args[0] !== 'Escape'
+  if (request.name === 'toolPreedit' || request.name === 'setPreedit') return request.args[0] !== ''
+  return mayChange(request)
 }
 
-/** Refuses what a person writes behind a press that was refused, until they say anew where; or until the whole engine is there, and they can. */
-function follows(request: KitEngineRequest) {
-  if (!astray || readOnly || byAnother(request)) return
+/** What the tools show over the document now, as `toolState` has it: the caret, what is selected. Null for an engine that does not say. */
+function overlays(): { kind?: string }[] | null {
+  const open = doc as unknown as { toolState?: (x: number, y: number, mods: string, zoom: number) => string } | null
+  if (typeof open?.toolState !== 'function' || packs?.looks('toolState') === false) return null
+  try {
+    const { overlays, requests } = JSON.parse(open.toolState(0, 0, '{}', 1)) as { overlays?: { kind?: string }[]; requests?: unknown[] }
+    owed.push(...(requests ?? []))
+    return overlays ?? null
+  } catch {
+    return null
+  }
+}
+
+/** Whether what a person writes next is meant for another place than where it would go, now that this request is refused. */
+function leadsAstray(request: KitEngineRequest): boolean {
+  if (readOnly || byAnother(request)) return false
+  // An event of the pointer that is no press waits only where it carries off what is selected.
+  if (placed(request) || (request.method === 'tool' && request.name === 'pointer')) return true
+  // Another command may put the caret somewhere too (into the note it makes). Where nothing is selected, writing goes on.
+  return writesThere(request) && overlays()?.some(({ kind }) => SELECTED.has(kind ?? '')) !== false
+}
+
+/** Whether a person asks for a command that is no writing (an early one) after they heard of the refusal: they see what is selected, and want it done with that. */
+const knowsWhere = (id: number, request: KitEngineRequest) => request.method === 'execute' && !placed(request) && id > astray!.asked && !packs?.early(request.command)
+
+/** Refuses what a person writes behind something that was refused and said where, until they say it anew. */
+function follows(id: number, request: KitEngineRequest) {
+  if (!astray || readOnly || byAnother(request) || knowsWhere(id, request)) return
   const place = placed(request)
-  if (place === 'new' || packs?.whole) astray = null
-  else if (place === 'further' || writesThere(request)) throw astray.why
+  if (place === 'new' || (!place && !writesThere(request))) return
+  throw new KitEngineRefusal(RESOURCES_REASON, 'the document was not changed: what was to say where it goes could not be done, and it would have gone to another place; press where it belongs first')
+}
+
+/** Answers a request that says where the person writes next with whether it did: one that looks for something may find nothing. */
+async function saysWhere<T>(id: number, request: KitEngineRequest, work: () => Promise<T>): Promise<T> {
+  if (!astray || byAnother(request)) return work()
+  const said = placed(request) === 'new'
+  const surely = said ? request.method !== 'execute' || SURELY.test(request.command) : writesThere(request) && knowsWhere(id, request)
+  const looks = !surely && (said || takesBack(request) || (request.method === 'execute' && !mayChange(request)))
+  const before = looks ? JSON.stringify(overlays()) : ''
+  const answer = await work()
+  if (surely || (looks && JSON.stringify(overlays()) !== before)) astray = null
+  return answer
 }
 
 /** Takes a request of the page: it is answered now, or stands in the line. */
@@ -1983,11 +2032,8 @@ function take(id: number, request: KitEngineRequest) {
   if (stopped) return
   if (!packs || runsAtOnce(request)) return answer(id, request)
   if (!line.isBefore(byAnother(request)) && !needs(request).length) {
-    try {
-      follows(request)
-    } catch (error) {
-      return refuse(id, error)
-    }
+    // One that is refused answers the request (`inTurn`).
+    follows(id, request)
     return answer(id, request)
   }
   void standInLine(id, request).catch((error: unknown) => refuse(id, error))
@@ -2035,7 +2081,12 @@ async function standInLine(id: number, request: KitEngineRequest) {
       const keep = !another && (holds || askedFirst(request)) && !GIVEN_OUT.has(request.method) && (!readOnly || change)
       for (; names.length; names = needs(request)) await packs!.read(names, keep, signal)
     } catch (error) {
-      if (doc === open && !another && placed(request)) astray = { why: error }
+      // In its turn, after what was asked before it.
+      if (doc === open && !another)
+        return inTurn(id, () => {
+          if (doc === open && !stopped && leadsAstray(request)) astray = { asked: lastAsked }
+          throw error
+        })
       // Only the agent's reply is named in tool ids; a reply never fails for want of them.
       if (request.method !== 'modelReply' || doc !== open || stopped) throw error
       self.postMessage({ id, ok: true, value: request.value } satisfies KitEngineResponse)
@@ -2044,8 +2095,10 @@ async function standInLine(id: number, request: KitEngineRequest) {
       post({ held: --held })
     }
   }
-  follows(request)
-  inTurn(id, () => answer(id, request, 0, false, open))
+  inTurn(id, () => {
+    if (doc === open) follows(id, request)
+    return answer(id, request, 0, false, open)
+  })
 }
 
 /** Whether a request acts on the document in its turn: a command, a tool's call, another state of it. What draws, reads or saves it does not. */
@@ -2143,7 +2196,7 @@ async function answer(id: number, request: KitEngineRequest, tries = 0, waited =
     // The fonts the host lends for what the request's commands draw or write (E9b).
     await beforeRequest(request, true)
     if (lacksItsFiles(request, tries)) return void waitThenAnswer(id, request, tries + 1)
-    const { value, transfer = [] } = await handle(request)
+    const { value, transfer = [] } = await saysWhere(id, request, () => handle(request))
     // What it drew or wrote without a file it needed is not answered: it is made again with it.
     if (lacksItsFiles(request, tries) && changesNothing(request)) return void waitThenAnswer(id, request, tries + 1)
     self.postMessage({ id, ok: true, value } satisfies KitEngineResponse, transfer)

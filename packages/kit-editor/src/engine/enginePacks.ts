@@ -224,6 +224,11 @@ export class PackGate {
     }
   }
 
+  /** Whether the engine's member or command `name` runs before the last pack is there. */
+  early(name: string): boolean {
+    return [...this.runs.values()].some((names) => names.has(name))
+  }
+
   /** Whether the engine's member `name` changes nothing of the document, as far as is known. */
   looks(name: string): boolean {
     return this.reads(name) || this.runs.get('core')?.has(name) === true

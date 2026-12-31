@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
-import { BUILD_SECTION, assign, digestOf, reachedNext, readCalls, readList, readModule, withLoader, withNext, withSection } from './engine-packs.mjs'
+import { BUILD_SECTION, assign, digestOf, reachedFrom, reachedNext, readCalls, readList, readModule, withLoader, withNext, withSection } from './engine-packs.mjs'
 import { INT, first, generated, plain, second, section, text, vec, wasm } from './engine-packs.fixture.mjs'
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-packs-test-'))
@@ -105,11 +105,23 @@ describe('assign', () => {
       expect(next([0, 6], { handed: 30 })).toEqual([8, 9])
     })
 
+    it('takes everything some of them may come to by name, however big, but for what is said to be other work', () => {
+      const from = (there, from, but) => [...reachedFrom(engine, reach, new Set(there), { from, but })].sort()
+      expect(from([0], /^kit::open$/)).toEqual([1, 2, 3, 5, 6])
+      expect(from([0], /^kit::open$/, /::export$/)).toEqual([1, 2, 3])
+      // What is there is gone through, whatever its name.
+      expect(from([0, 5], /^kit::open$/, /::export$/)).toEqual([1, 2, 3, 6])
+      // Only from those there.
+      expect(from([0], /^kit::(open|type_text)$/, /::export$/)).toEqual([1, 2, 3])
+      expect(from([4], /^kit::open$/)).toEqual([])
+    })
+
     it('adds it to the list, once, in the first pack that may reach it', () => {
       const digests = (...of) => of.map(digestOf).sort()
       const functions = { core: digests('kit::open'), edit: digests('kit::type_text') }
       expect(withNext(engine, reach, { functions, near: { core: { called: 450 }, edit: { called: 400, handed: 20 } } })).toEqual({ core: digests('kit::open', 'kit::read_row', 'kit::read_rare_row', 'kit::text'), edit: digests('kit::type_text', 'kit::break_line', 'kit::copy_row') })
       expect(withNext(engine, reach, { functions, near: { edit: { called: 450 } } })).toEqual({ core: functions.core, edit: digests('kit::type_text', 'kit::break_line', 'kit::text', 'kit::read_row', 'kit::read_rare_row') })
+      expect(withNext(engine, reach, { functions, all: { core: { from: /^kit::open$/, but: /::export$/ } }, near: { edit: { called: 400 } } })).toEqual({ core: digests('kit::open', 'kit::read_row', 'kit::read_rare_row', 'kit::text'), edit: digests('kit::type_text', 'kit::break_line') })
       expect(withNext(engine, reach, { functions })).toEqual(functions)
     })
   })
