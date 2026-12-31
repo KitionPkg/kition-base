@@ -181,7 +181,7 @@ const lastingName = (name) =>
 export const digestOf = (name) => createHash('sha256').update(lastingName(name)).digest('hex').slice(0, 10)
 
 export function readList(file) {
-  const { runs, reads = [], whole = {}, functions } = JSON.parse(fs.readFileSync(file, 'utf8'))
+  const { runs, reads = [], whole = {}, small = {}, functions } = JSON.parse(fs.readFileSync(file, 'utf8'))
   const wrong = (why) => new Error(`${file} is no list of packs: ${why}; make it with \`record\``)
   const words = (list) => Array.isArray(list) && list.every((word) => typeof word === 'string' && word.length)
   const sets = {}
@@ -189,21 +189,24 @@ export function readList(file) {
   for (const pack of ['core', 'edit']) {
     if (!words(runs?.[pack])) throw wrong(`runs.${pack} is not a list of names`)
     if (whole[pack] !== undefined && !words(whole[pack])) throw wrong(`whole.${pack} is not a list of names`)
+    if (small[pack] !== undefined && !(Number.isInteger(small[pack]) && small[pack] > 0)) throw wrong(`small.${pack} is not a number of bytes`)
     if (!words(functions?.[pack])) throw wrong(`functions.${pack} is not a list of digests`)
     const digests = functions[pack].join(' ').split(' ').filter(Boolean)
     const odd = digests.find((digest) => !/^[0-9a-f]{10}$/.test(digest))
     if (odd !== undefined) throw wrong(`${JSON.stringify(odd)} in functions.${pack} is no digest`)
     sets[pack] = new Set(digests)
   }
-  return { runs, reads, whole, functions: sets }
+  return { runs, reads, whole, small, functions: sets }
 }
 
 /**
  * The engine's functions by pack, by their place among its own (as wasm-split counts those without a name):
  * where the documents of the list used them; every function of the modules in `whole`, used or not (a file
- * with something rare in it needs a few more of the same readers); and `rare`, the rest.
+ * with something rare in it needs a few more of the same readers); every function of no more bytes than
+ * `small` says (what no document of the list happened to need of everyday work is nearly always one of
+ * those: how one more kind of value is copied, written or compared); and `rare`, the rest.
  */
-export function assign(module, { functions, whole = {} }) {
+export function assign(module, { functions, whole = {}, small = {} }) {
   const inWhole = (pack, name) => (whole[pack] ?? []).some((part) => name.includes(part))
   const packs = { core: [], edit: [], rare: [] }
   const found = new Set()
@@ -212,7 +215,8 @@ export function assign(module, { functions, whole = {} }) {
     const digest = name === undefined ? null : digestOf(name)
     // One without a name is not in any list: it goes where every document has it.
     const lasting = digest === null ? '' : lastingName(name)
-    const pack = digest === null || functions.core.has(digest) || inWhole('core', lasting) ? 'core' : functions.edit.has(digest) || inWhole('edit', lasting) ? 'edit' : 'rare'
+    const goes = (pack) => functions[pack].has(digest) || inWhole(pack, lasting) || module.sizes[index] <= (small[pack] ?? 0)
+    const pack = digest === null || goes('core') ? 'core' : goes('edit') ? 'edit' : 'rare'
     if (digest !== null) found.add(digest)
     packs[pack].push(index)
   }
@@ -389,10 +393,10 @@ export function withSection(bytes, name, text) {
 export async function split({ dir, module: name, list }) {
   const wasmFile = path.join(dir, `${name}_bg.wasm`)
   const scriptFile = path.join(dir, `${name}.js`)
-  const { runs, reads, whole, functions } = readList(list)
+  const { runs, reads, whole, small, functions } = readList(list)
   const module = readModule(fs.readFileSync(wasmFile))
   if (!module.names.size) throw new Error(`${wasmFile} has no function names: build it with wasm-opt -g`)
-  const { packs, known } = assign(module, { functions, whole })
+  const { packs, known } = assign(module, { functions, whole, small })
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-packs-'))
   try {
     fs.writeFileSync(path.join(work, 'whole.wasm'), module.nameless)
@@ -429,7 +433,7 @@ export async function record({ dir, module: name, list, work: script, files }) {
   const tool = await wasmSplit()
   const module = readModule(fs.readFileSync(path.join(dir, `${name}_bg.wasm`)))
   if (!module.names.size) throw new Error(`${dir}'s engine has no function names: build it with wasm-opt -g`)
-  const { whole = {}, reads = [], must = {} } = await import(pathToFileURL(path.resolve(script)).href)
+  const { whole = {}, small = {}, reads = [], must = {} } = await import(pathToFileURL(path.resolve(script)).href)
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-packs-'))
   try {
     fs.writeFileSync(path.join(work, 'whole.wasm'), module.nameless)
@@ -477,8 +481,8 @@ export async function record({ dir, module: name, list, work: script, files }) {
       runs[pack] = [...names].sort()
     }
     const lines = (digests) => Array.from({ length: Math.ceil(digests.length / 12) }, (_, line) => digests.slice(line * 12, line * 12 + 12).join(' '))
-    const note = 'Which functions of the engine go into the packs `core` and `edit`, as digests of their names and by whole modules; the rest goes into `rare`. Made by kition-base tools/engine-packs.mjs record; do not edit.'
-    fs.writeFileSync(list, `${JSON.stringify({ note, runs, reads, whole, functions: Object.fromEntries(Object.entries(functions).map(([pack, digests]) => [pack, lines(digests)])) }, null, 1)}\n`)
+    const note = 'Which functions of the engine go into the packs `core` and `edit`, as digests of their names, by whole modules and by their size; the rest goes into `rare`. Made by kition-base tools/engine-packs.mjs record; do not edit.'
+    fs.writeFileSync(list, `${JSON.stringify({ note, runs, reads, whole, small, functions: Object.fromEntries(Object.entries(functions).map(([pack, digests]) => [pack, lines(digests)])) }, null, 1)}\n`)
     return { functions: Object.fromEntries(Object.entries(functions).map(([pack, digests]) => [pack, digests.length])), skipped, refused }
   } finally {
     fs.rmSync(work, { recursive: true })

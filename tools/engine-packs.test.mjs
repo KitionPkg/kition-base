@@ -65,6 +65,9 @@ describe('readList', () => {
     expect(() => read({ ...list, functions: { core: [] } })).toThrow('functions.edit')
     expect(() => read({ ...list, runs: { core: ['look'] } })).toThrow('runs.edit')
     expect(() => read({ ...list, whole: { core: 'kit::' } })).toThrow('whole.core')
+    expect(read(list).small).toEqual({})
+    expect(read({ ...list, small: { edit: 600 } }).small).toEqual({ edit: 600 })
+    for (const edit of ['600', 0, 1.5]) expect(() => read({ ...list, small: { edit } })).toThrow('small.edit')
   })
 })
 
@@ -77,6 +80,12 @@ describe('assign', () => {
     // One without a name is in no list, so it goes where every document has it.
     expect(packs).toEqual({ core: [0, 3, 5], edit: [1, 4], rare: [2] })
     expect(known).toBe(1)
+  })
+
+  it('puts a small function no list names in the pack that says so, and leaves one that has its place there', () => {
+    const sizes = [600, 9000, 601, 600, 9000, 9000]
+    const { packs } = assign({ ...module, sizes }, { functions: { core: new Set([digestOf('kit::open')]), edit: new Set([digestOf('kit::type_text')]) }, small: { edit: 600 } })
+    expect(packs).toEqual({ core: [0, 5], edit: [1, 3], rare: [2, 4] })
   })
 
   it('tells how much of the list this engine still has', () => {
