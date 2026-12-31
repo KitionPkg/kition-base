@@ -962,6 +962,64 @@ describe('document data a commit did not keep is unsaved work', () => {
     expect(writes).toHaveLength(1)
   })
 
+  /** A commenter's document whose comment waits for its part of the engine: `made` has it there, or refused. */
+  async function commentThatWaits(host: KitHost) {
+    const listeners = new Set<() => void>()
+    const open = Object.assign(engine(), { commentWaits: false, onUnsaved: (listener: () => void) => (listeners.add(listener), () => void listeners.delete(listener)) })
+    const current = await openDocument(host, { readOnly: true, canComment: true })
+    const tell = (waits: boolean) => {
+      open.commentWaits = waits
+      for (const listener of [...listeners]) listener()
+    }
+    await act(async () => tell(true))
+    return { open, current, made: (comment: boolean) => act(async () => {
+      if (comment) await open.execute('comment.add')
+      tell(false)
+    }) }
+  }
+
+  it("in a commenter's document, from the moment a comment waits until the host has it", async () => {
+    const { host, writes } = storeHost()
+    const write = host.kdmStateWrite!
+    let arrive!: () => void
+    host.kdmStateWrite = async (...args) => {
+      await new Promise<void>((resolve) => (arrive = resolve))
+      return write(...args)
+    }
+    const { current, made } = await commentThatWaits(host)
+    expect(current.session.held).toBe(true)
+    await made(true)
+    expect(writes).toHaveLength(0)
+    expect(current.session.held, 'it is made, and on its way to the host').toBe(true)
+    let saved: unknown
+    act(() => void current.session.save().then((kept) => (saved = kept)))
+    await act(async () => undefined)
+    expect(saved).toBeUndefined()
+    await act(async () => arrive())
+    // What the save asked for is written after it.
+    await act(async () => arrive())
+    await act(async () => undefined)
+    expect(saved).toBe(true)
+    expect(writes.length).toBeGreaterThan(0)
+    expect(current.session.held).toBe(false)
+  })
+
+  it("in a commenter's document, not when the comment that waited was refused", async () => {
+    const { host, writes } = storeHost()
+    const { current, made } = await commentThatWaits(host)
+    await made(false)
+    expect(current.session.held).toBe(false)
+    expect(writes).toHaveLength(0)
+  })
+
+  it("in a commenter's document, a save says that nothing keeps a comment that waited where the host stores none", async () => {
+    const { host } = storeHost()
+    delete host.kdmStateWrite
+    const { current, open } = await commentThatWaits(host)
+    Object.assign(open, { kdmStateVersion: async () => new ArrayBuffer(1) })
+    expect(await current.session.save()).toBe(false)
+  })
+
   it("in a commenter's document, until the engine gave it to none of three writes", async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     try {

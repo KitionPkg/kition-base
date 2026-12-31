@@ -15,6 +15,8 @@ export const state = {
   did: [],
   /** What opening a document does instead, once. */
   opening: null,
+  /** What a member does before its own work, by its name: throws, say. */
+  first: {},
   start() {
     ready.clear()
     waiting.clear()
@@ -22,7 +24,10 @@ export const state = {
     state.early = []
     state.did = []
     state.opening = null
+    state.first = {}
   },
+  /** The engine reads a pack itself, at once, as for a function that was called before it came. */
+  readNow: (name) => void ready.add(name),
   come(name) {
     ready.add(name)
     waiting.get(name).resolve()
@@ -33,11 +38,13 @@ export const state = {
 export const packs = {
   names: ['edit', 'rare'],
   runs: {
-    core: ['edit.copy', 'version'],
-    edit: ['text.insert', 'comment.add', 'typeKeys', 'tools', 'save', 'snapshot', 'blobs', 'startLive', 'exportLive', 'receiveLive', 'acceptLive'],
+    core: ['edit.copy', 'version', 'check', 'exportLive', 'receiveLive', 'editorState', 'restoreEditorState', 'caret.right'],
+    edit: ['text.insert', 'comment.add', 'typeKeys', 'tools', 'scopes', 'save', 'snapshot', 'blobs', 'blobsSince', 'startLive', 'acceptLive'],
   },
+  reads: ['scopes', 'tools'],
   ready: (name) => ready.has(name),
   load(name) {
+    if (ready.has(name)) return Promise.resolve()
     state.asked.push(name)
     return new Promise((resolve, reject) => waiting.set(name, { resolve, reject }))
   },
@@ -65,6 +72,7 @@ export class PackedDocument extends NotesDocument {
     const pack = PACK.has(what) ? PACK.get(what) : 'rare'
     if (pack && !ready.has(pack)) state.early.push(what)
     state.did.push(what)
+    state.first[what]?.()
     if (!text) return
     this.title += text
     this.revision += 1n
@@ -72,8 +80,53 @@ export class PackedDocument extends NotesDocument {
   }
 
   commands() {
+    state.first.commands?.()
     return JSON.stringify(COMMANDS)
   }
+
+  get dirty() {
+    state.first.dirty?.()
+    return this.changed
+  }
+
+  set dirty(changed) {
+    this.changed = changed
+  }
+
+  /** What is kept of it moves with every change. */
+  version() {
+    return new Uint8Array(16).fill(1, 15).fill(Number(this.revision), 15)
+  }
+
+  scopes() {
+    this.does('scopes')
+    return '[]'
+  }
+
+  check() {
+    this.does('check')
+    return '[]'
+  }
+
+  agentCheck() {
+    this.does('agentCheck')
+    return '[]'
+  }
+
+  blobsSince() {
+    this.does('blobsSince')
+    return new Uint8Array()
+  }
+
+  editorState() {
+    return '{}'
+  }
+
+  restoreEditorState() {
+    this.does('restoreEditorState')
+  }
+
+  setContext() {}
 
   execute(command, params) {
     if (command === 'engine.trap') throw new WebAssembly.RuntimeError('unreachable')

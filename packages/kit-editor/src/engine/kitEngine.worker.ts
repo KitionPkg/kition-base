@@ -16,8 +16,9 @@ import { KitModelError, batchWrites, modelSupport } from './kitModel'
 import { READ_ONLY_RULES, ReadOnlyError, commentCommands, commentObjectsOf, commenterHistory, editsDocument } from './readOnly'
 import { KitCommandFailure, KitEngineRefusal, KitParamsError, KitPlanStepError, RESOURCES_REASON, REVISION_REASON, UNSUPPORTED_REASON, KitPasswordError, commandFailure, encryptedRefusal, paramsRefusal, passwordRefusal } from './refusal'
 import type { ChangeAudit, Origin } from '@kition/kdm'
+import { EngineLine } from './engineLine'
 import { lostPack, watched } from './engineStopped'
-import { packGate, runsAtOnce, type PackGate } from './enginePacks'
+import { WRITING_TOOLS, packGate, runsAtOnce, type PackGate } from './enginePacks'
 
 declare const self: DedicatedWorkerGlobalScope
 
@@ -1408,6 +1409,7 @@ export async function handle(request: KitEngineRequest): Promise<{ value: unknow
       packs = packGate(sdk)
       lendFiles(request.lent)
       clearPremisePlans()
+      leave()
       doc?.free()
       followKdmState = request.kdmState?.follow ?? false
       const opened = new Uint8Array(request.bytes)
@@ -1420,7 +1422,7 @@ export async function handle(request: KitEngineRequest): Promise<{ value: unknow
       const unread: string[] = []
       const stored = request.kdmState?.stored ?? null
       try {
-        doc = watched(openWithStored(sdk, request.manifest, request.name, opened, stored, request.password ?? null, (why) => unread.push(why)), trapped)
+        doc = guardedDocument(openWithStored(sdk, request.manifest, request.name, opened, stored, request.password ?? null, (why) => unread.push(why)))
       } catch (error) {
         doc = null
         throw passwordRefusal(error) ?? error
@@ -1450,12 +1452,13 @@ export async function handle(request: KitEngineRequest): Promise<{ value: unknow
       packs = packGate(sdk)
       lendFiles(request.lent)
       clearPremisePlans()
+      leave()
       doc?.free()
       followKdmState = false
       fileSha256 = null
       listsComments = null
       commentsHome = commentsHomeOf(request.manifest)
-      doc = watched(createKitModuleDocument(sdk, request.manifest, request.name, request.width, request.height, request.creation), trapped)
+      doc = guardedDocument(createKitModuleDocument(sdk, request.manifest, request.name, request.width, request.height, request.creation))
       lendsFonts = request.lendsFonts === true
       fontHooks = lendsFonts ? kitModuleFontHooks(sdk, request.manifest) : null
       resources = await kitModuleResources(sdk, request.manifest, request.resources)
@@ -1819,7 +1822,20 @@ export async function handle(request: KitEngineRequest): Promise<{ value: unknow
   }
 }
 
+/** The page's requests, one after the other. */
 let queue = Promise.resolve()
+/** The requests that were not answered yet. */
+const asked = new Set<number>()
+
+/** Has `work`, a step of request `id`, done after those before it. One that fails answers the request, and what comes after it goes on. */
+function inTurn(id: number, work: () => unknown) {
+  queue = queue
+    .then(async () => void (await work()))
+    .catch((error: unknown) => {
+      if (asked.has(id)) return refuse(id, error)
+      console.warn('[kit] what follows a request failed', error)
+    })
+}
 
 /** The engine trapped: the page is told, and nothing is asked of it any more. */
 let stopped = false
@@ -1832,6 +1848,9 @@ function trapped(error: unknown) {
   doc = null
 }
 
+/** The open document, asked nothing more once its engine stopped. */
+const guardedDocument = (open: KitModuleDocument) => watched(open, trapped, () => stopped)
+
 self.onmessage = (event: MessageEvent<{ id: number; request: KitEngineRequest } | KitFontsAnswer | KitCompiledEngine>) => {
   if ('engine' in event.data) return pageEngineCame(event.data.engine)
   // The page's answer to a `lendFonts` event: the worker is waiting for it inside the queue.
@@ -1841,7 +1860,112 @@ self.onmessage = (event: MessageEvent<{ id: number; request: KitEngineRequest } 
     return
   }
   const { id, request } = event.data
-  queue = queue.then(() => answer(id, request))
+  asked.add(id)
+  inTurn(id, () => take(id, request))
+}
+
+/** What waits for a part of the engine, and what comes after it. */
+const line = new EngineLine()
+/** Ends the waits of the open document when another takes its place. */
+let closing = new AbortController()
+
+/** Another document takes the place of the open one: what waits to be done in that is refused. */
+function leave() {
+  closing.abort()
+  closing = new AbortController()
+  line.clear()
+  toldWaiting = false
+}
+
+/** What only answers what there is, or writes it out: it holds up nothing that was asked after it. What a save holds is what the document was when it was asked, so that does. */
+const READS: ReadonlySet<KitEngineRequest['method']> = new Set<KitEngineRequest['method']>([
+  'agentInspect',
+  'agentCommands',
+  'disabledCommands',
+  'check',
+  'invalidValues',
+  'inspectAt',
+  'takeOutput',
+  'premiseRead',
+  'touchedObjects',
+  'kdmStateSnapshot',
+  'kdmStateVersion',
+  'kdmStateDocId',
+  'kdmStateExport',
+  'kdmStateCompare',
+  'modelVersion',
+  'modelChanges',
+  'modelDescribe',
+])
+
+/** Whether what comes after the request rests on it: its text stands where this one put the caret. */
+function holdsUp(request: KitEngineRequest): boolean {
+  if (READS.has(request.method) || (request.method === 'modelBatch' && !batchWrites(request.request))) return false
+  if (request.method === 'invoke' || request.method === 'tool') return packs?.reads(request.name) !== true
+  return !changesNothing(request)
+}
+
+/** Whether the request may change what is kept of the document, which is unsaved then as long as that waits. */
+function mayChange(request: KitEngineRequest): boolean {
+  if (!doc) return false
+  switch (request.method) {
+    case 'execute':
+      // Of a read-only document only a commenter's own comments change.
+      if (readOnly && !comments.has(request.command) && !commenterHistory(request.command, comments)) return false
+      return commandEdits(doc, request.command, request.params)
+    case 'invoke':
+      return !readOnly && packs?.looks(request.name) !== true
+    case 'tool':
+      return !readOnly && WRITING_TOOLS.has(request.name)
+    case 'takeBack':
+    case 'kdmStateMerge':
+    case 'kdmStateRestore':
+      return !readOnly
+    case 'modelBatch':
+      return !readOnly && batchWrites(request.request)
+    default:
+      return false
+  }
+}
+
+/** Takes a request of the page: it is answered now, or stands in the line. */
+function take(id: number, request: KitEngineRequest) {
+  // The page answered what waits itself when it heard that the engine stopped.
+  if (stopped) return
+  if (!packs || runsAtOnce(request)) return answer(id, request)
+  if (!line.isBefore(byAnother(request)) && !needs(request).length) return answer(id, request)
+  void standInLine(id, request).catch((error: unknown) => refuse(id, error))
+}
+
+/** The packs of the engine the request needs that are not there yet. */
+function needs(request: KitEngineRequest): readonly string[] {
+  const open = doc as unknown as Record<string, unknown> | null
+  return packs?.needs(request, readOnly, (name) => typeof open?.[name] === 'function') ?? []
+}
+
+/** Answers a request once everybody before it in the line is through and its part of the engine is there. */
+async function standInLine(id: number, request: KitEngineRequest) {
+  const open = doc
+  const { signal } = closing
+  const another = byAnother(request)
+  const holds = holdsUp(request)
+  const change = mayChange(request)
+  const mine = line.join(id, { another, holds, change })
+  tellWaiting()
+  await mine
+  if (stopped) return
+  if (doc !== open) throw new Error('the document was closed')
+  const names = needs(request)
+  if (names.length) {
+    post({ held: ++held })
+    try {
+      // What a person did in the document would be lost if it were refused.
+      await packs!.read(names, !another && holds && (!readOnly || change), signal)
+    } finally {
+      post({ held: --held })
+    }
+  }
+  inTurn(id, () => answer(id, request, 0, false, open))
 }
 
 /** Whether a request acts on the document in its turn: a command, a tool's call, another state of it. What draws, reads or saves it does not. */
@@ -1862,89 +1986,15 @@ function takesTurns(request: KitEngineRequest): boolean {
   }
 }
 
-/** What only answers or writes out what there is: what comes after it does not wait for it. */
-const READS: ReadonlySet<KitEngineRequest['method']> = new Set<KitEngineRequest['method']>([
-  'agentInspect',
-  'agentCommands',
-  'check',
-  'invalidValues',
-  'inspectAt',
-  'takeOutput',
-  'premiseRead',
-  'save',
-  'saveWithKdmState',
-  'touchedObjects',
-  'kdmStateSnapshot',
-  'kdmStateVersion',
-  'kdmStateDocId',
-  'kdmStateExport',
-  'kdmStateCompare',
-  'modelVersion',
-  'modelChanges',
-  'modelDescribe',
-])
-
-/** What a person writes with in the engine's own tools; the others say or show something. */
-const WRITING_TOOLS: ReadonlySet<KitToolMethod> = new Set<KitToolMethod>(['toolText', 'toolKey', 'toolPreedit'])
-
-/** Whether the request may change what is kept of the document, which is unsaved then as long as that waits. */
-function mayChange(request: KitEngineRequest): boolean {
-  if (!doc) return false
-  switch (request.method) {
-    case 'execute':
-      // Of a read-only document only a commenter's own comments change.
-      if (readOnly && !comments.has(request.command) && !commenterHistory(request.command, comments)) return false
-      return commandEdits(doc, request.command, request.params)
-    case 'invoke':
-      return !readOnly && packs?.looks(request.name) !== true
-    case 'tool':
-      // The pointer changes something once it is pressed: not while it only passes over the document.
-      return !readOnly && (WRITING_TOOLS.has(request.name) || (request.name === 'pointer' && !String(request.args[0]).includes('"action":"move"')))
-    case 'takeBack':
-    case 'kdmStateMerge':
-    case 'kdmStateRestore':
-      return !readOnly
-    case 'modelBatch':
-      return !readOnly && batchWrites(request.request)
-    default:
-      return false
-  }
-}
-
-type Turn = {
-  open: KitModuleDocument | null
-  /** An agent, a script or the host asked: a person's work goes on while theirs waits. */
-  another: boolean
-  /** It acts on the document in its turn (`takesTurns`). What does not waits behind nothing but a part of the engine. */
-  takes: boolean
-  /** What comes later waits behind it. */
-  holds: boolean
-  /**
-   * It waits for a part of the engine, or behind something that does: everything later then waits behind
-   * it, in the order it was asked, what is typed and saved too. A person sees such a wait at the start of
-   * their work only, and nothing they did may be missing from what is saved or stand in another order.
-   */
-  part: boolean
-  /** `mayChange`: the document is unsaved as long as it waits. */
-  change: boolean
-  /** How it goes on once nothing it waits behind is left; null for one that waits by itself, or goes on now. */
-  go: (() => void) | null
-}
-
-/** What waits, by its number: a later one does not run before an earlier one, or the text typed after a file was placed would stand before it. */
-const turns = new Map<number, Turn>()
-
-/** Whether what comes after the request rests on it: its text stands where this one put the caret. */
-const holdsUp = (request: KitEngineRequest) => !READS.has(request.method) && !changesNothing(request)
-
-/** Has the request wait: by itself, or behind others until it can `go` on. */
-function takeTurn(id: number, request: KitEngineRequest, part: boolean, go: Turn['go']) {
-  turns.set(id, { open: doc, another: byAnother(request), takes: takesTurns(request), holds: holdsUp(request), part, change: mayChange(request), go })
-  tellWaiting()
-}
+/**
+ * The changes that wait for fonts or files, and the requests that wait behind them (`go`, how each
+ * goes on), by their number: a later one does not run before an earlier one, or the text typed after
+ * a file was placed would stand before it. Only a person's work goes on while an agent's waits.
+ */
+const turns = new Map<number, { open: KitModuleDocument | null; another: boolean; go: (() => void) | null }>()
 
 /** Whether a change of `open` waits. */
-const changeWaits = (open: KitModuleDocument) => [...turns.values()].some((turn) => turn.open === open && turn.change)
+const changeWaits = (open: KitModuleDocument) => (open === doc && line.changes) || [...turns.values()].some((turn) => turn.open === open)
 
 /** Whether the page knows of a change that waits. */
 let toldWaiting = false
@@ -1955,70 +2005,59 @@ function tellWaiting() {
   const waiting = doc !== null && changeWaits(doc)
   if (waiting === toldWaiting) return
   toldWaiting = waiting
-  if (doc) post({ unsaved: unsaved(doc) })
+  if (!doc) return
+  let now = true
+  try {
+    now = unsaved(doc)
+  } catch (error) {
+    console.warn('[kit] the engine cannot say whether the document is saved', error)
+  }
+  if (!stopped) post({ unsaved: now })
 }
 
-/** What came before this request, of the open document, and holds it up. */
-function before(id: number, { another, takes }: Pick<Turn, 'another' | 'takes'>): Turn[] {
-  return [...turns].filter(([earlier, turn]) => earlier < id && turn.open === doc && turn.holds && (another || !turn.another) && (takes || turn.part)).map(([, turn]) => turn)
+/** Whether a change of the open document that came before this request still waits. */
+function isBehind(id: number, another: boolean): boolean {
+  return [...turns].some(([earlier, turn]) => earlier < id && turn.open === doc && (another || !turn.another))
 }
 
-/** The request no longer holds up what came after it. */
+/** The request no longer holds up what came after it: that goes on, in its order. */
 function turnOver(id: number) {
   if (!turns.delete(id)) return
   tellWaiting()
-  goOn()
-}
-
-/** Has what nothing holds up any more go on, in its order. */
-function goOn() {
   for (const [later, turn] of [...turns].sort(([one], [other]) => one - other)) {
-    if (!turn.go || before(later, turn).length) continue
+    if (!turn.go || isBehind(later, turn.another)) continue
     const { go } = turn
     turn.go = null
     go()
   }
 }
 
-/** Has the request wait by itself for fonts or files; the changes behind it wait too when it is one, and nothing else. */
+/** Has the request wait by itself for fonts or files; the changes behind it wait too when it is one. */
 function waits(id: number, request: KitEngineRequest) {
   if (!takesTurns(request) || changesNothing(request)) return turnOver(id)
-  takeTurn(id, request, false, null)
-  goOn()
+  turns.set(id, { open: doc, another: byAnother(request), go: null })
+  tellWaiting()
 }
 
 /**
  * Answers one request of the page, and what follows it, before the worker takes its next one. One that
- * waited acts on the document it was asked of (`asked`), or not at all: another may be open by its turn.
- * `whole`: what it needs of the engine is there.
+ * waited acts on the document it was asked of (`of`), or not at all: another may be open by its turn.
  */
-async function answer(id: number, request: KitEngineRequest, tries = 0, waited = false, asked?: KitModuleDocument | null, whole = false) {
+async function answer(id: number, request: KitEngineRequest, tries = 0, waited = false, of?: KitModuleDocument | null) {
   // The page answered what waits itself when it heard that the engine stopped.
   if (stopped) return
-  if (asked !== undefined && doc !== asked) return refuse(id, new Error('the document was closed'))
+  if (of !== undefined && doc !== of) return refuse(id, new Error('the document was closed'))
   const open = doc
-  const again = (withFonts: boolean, withParts: boolean) => () => {
-    queue = queue.then(() => answer(id, request, tries, withFonts, open, withParts))
-  }
-  const earlier = runsAtOnce(request) ? [] : before(id, { another: byAnother(request), takes: takesTurns(request) })
-  if (earlier.length) return takeTurn(id, request, earlier.some((turn) => turn.part), again(waited, whole))
-  // Its part of the engine is on its way. What a person did in the document would be lost if it were refused.
-  const part = whole ? null : packs?.wait(request, readOnly, !readOnly && !byAnother(request) && holdsUp(request))
-  if (part) {
-    takeTurn(id, request, true, null)
-    post({ held: ++held })
-    const over = () => post({ held: --held })
-    return void part.then(
-      () => (over(), again(waited, true)()),
-      (error) => (over(), refuse(id, error)),
-    )
+  const again = (withFonts: boolean) => () => inTurn(id, () => answer(id, request, tries, withFonts, open))
+  if (takesTurns(request) && isBehind(id, byAnother(request))) {
+    return void turns.set(id, { open, another: byAnother(request), go: again(waited) })
   }
   const fonts = waited || tries > 0 ? null : waitsForFonts(request)
   // It waits by itself: an agent that reads the document must not hold up who goes on typing.
   if (fonts) {
     waits(id, request)
     // Also when they do not come: what waits behind it goes on.
-    return void fonts.then(again(true, true), again(true, true))
+    return void fonts.then(again(true), again(true))
   }
   try {
     // The fonts the host lends for what the request's commands draw or write (E9b).
@@ -2028,15 +2067,25 @@ async function answer(id: number, request: KitEngineRequest, tries = 0, waited =
     // What it drew or wrote without a file it needed is not answered: it is made again with it.
     if (lacksItsFiles(request, tries) && changesNothing(request)) return void waitThenAnswer(id, request, tries + 1)
     self.postMessage({ id, ok: true, value } satisfies KitEngineResponse, transfer)
-    turnOver(id)
+    answered(id)
   } catch (thrown) {
     // An engine that lost a part while it opened the document stands in the middle of that.
     if (lostPack(thrown) !== null) trapped(thrown)
     refuse(id, thrown)
   }
+  // A part the engine read itself is there for who waits for it.
+  packs?.look()
   if (stopped) return
   // The fonts the host lends for what the document now uses, before the next request (E9b).
   await afterRequest(request)
+}
+
+/** The request was answered: what comes after it goes on. */
+function answered(id: number) {
+  asked.delete(id)
+  line.over(id)
+  turnOver(id)
+  tellWaiting()
 }
 
 /** Whether a request may not be made yet for a file on its way; after so many times it is, with what there is. */
@@ -2057,11 +2106,12 @@ async function waitThenAnswer(id: number, request: KitEngineRequest, tries: numb
   } finally {
     post({ held: --held })
   }
-  queue = queue.then(() => answer(id, request, tries, false, open, true))
+  inTurn(id, () => answer(id, request, tries, false, open))
 }
 
 /** Answers a request with why it was not done. */
 function refuse(id: number, thrown: unknown) {
+  if (!asked.has(id)) return
   // A premise plan's step that failed on its own is sent as that step's error and its step.
   const step = thrown instanceof KitPlanStepError ? { step: thrown.step, command: thrown.command } : {}
   const error = thrown instanceof KitPlanStepError ? thrown.failure : thrown
@@ -2072,5 +2122,5 @@ function refuse(id: number, thrown: unknown) {
   const data = error instanceof KitModelError ? error.data : undefined
   const errors = error instanceof KitParamsError ? error.errors : undefined
   self.postMessage({ id, ok: false, error: error instanceof Error ? error.message : String(error), reason, data, errors, ...step } satisfies KitEngineResponse)
-  turnOver(id)
+  answered(id)
 }

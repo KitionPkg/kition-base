@@ -5,6 +5,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { first, generated, plain, second } from './engine-packs.fixture.mjs'
+import { BUILD_SECTION, withLoader, withSection } from './engine-packs.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const example = JSON.parse(fs.readFileSync(path.join(root, 'examples/grid-kit/kit.json'), 'utf8'))
@@ -758,9 +760,9 @@ describe('check-manifest with an engine in packs (tools/engine-packs.mjs)', () =
   const extras = Object.keys(example.extras ?? {}).map((name) => `${name}() {}`).join(' ')
   const PACK = 'the rest of the engine'
   const file = `edit-${crypto.createHash('sha256').update(PACK).digest('hex').slice(0, 16)}.wasm`
-  const check = ({ files, load = 'async () => {}', compiled = false, start = 'undefined' }) => {
+  const check = ({ files, load = 'async () => {}', compiled = false }) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kit-packs-'))
-    const module = `export class ${example.engine.class} { static contractVersion() { return 1 } ${extras} }\nexport const packs = { names: ['edit'], files: ['${file}'], load: ${load} }\nexport default ${start}`
+    const module = `export class ${example.engine.class} { static contractVersion() { return 1 } ${extras} }\nexport const packs = { names: ['edit'], files: ['${file}'], load: ${load} }`
     for (const [name, content] of Object.entries({ [`engine/${manifest.engine.module}.js`]: module, ...files })) {
       fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true })
       fs.writeFileSync(path.join(dir, name), content)
@@ -786,7 +788,25 @@ describe('check-manifest with an engine in packs (tools/engine-packs.mjs)', () =
     refused({ files: {} }, `FAIL engine/${file}: is not there`)
     refused({ files: { [`engine/${file}`]: 'half of it' } }, `FAIL engine/${file}: has not the content its name says`)
     refused({ files: { [`engine/${file}`]: PACK }, load: "async () => { throw new Error('a function is missing') }" }, `FAIL engine/${file}: does not fit`)
+  })
+
+  it('refuses a compiled engine whose first pack is of another build than its module, whatever the module says to it', () => {
     const core = `engine/${manifest.engine.module}_bg.wasm`
-    refused({ files: { [`engine/${file}`]: PACK, [core]: '' }, compiled: true, start: "async () => { throw new Error('two builds') }" }, `FAIL ${core}: does not fit ${manifest.engine.module}.js: two builds`)
+    const pack = `edit-${crypto.createHash('sha256').update(second).digest('hex').slice(0, 16)}.wasm`
+    const module = `${withLoader(generated, { edit: { file: pack } }, 'table', { runs: {} }, 'build one')}\nexport class ${example.engine.class} { static contractVersion() { return 1 } ${extras} }`
+    const made = (wasm, script = module) => check({ files: { [`engine/${pack}`]: second, [core]: wasm, [`engine/${manifest.engine.module}.js`]: script }, compiled: true })
+    const fits = made(first)
+    expect(fits.stdout).not.toContain('FAIL')
+    expect(fits.status).toBe(0)
+    for (const [wasm, script, builds] of [
+      [withSection(plain, BUILD_SECTION, 'build two'), module, 'build two and build one'],
+      [plain, module, 'null and build one'],
+      // A module made before its packs named their build starts with any engine.
+      [first, module.replace('    __same_build(module);\n', '').replace('    build: __build,\n', ''), 'build one and undefined'],
+    ]) {
+      const { status, stdout } = made(wasm, script)
+      expect(stdout).toContain(`FAIL ${core}: does not fit ${manifest.engine.module}.js: they are of the builds ${builds}`)
+      expect(status).toBe(1)
+    }
   })
 })

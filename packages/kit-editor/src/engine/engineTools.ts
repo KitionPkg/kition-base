@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { WRITING_TOOLS } from './enginePacks'
 import type { KitToolMethod } from './kitEngine'
 import { HAND_TOOL, type KitPointer, type KitTool, type KitToolContext } from './kitTools'
 import type { RasterDecoration } from './rasterViewport'
 import { drawnOnce } from './decorations'
 import { isField } from '../fields'
 import { drawEngineOverlays, overlaysAnimate, overlayStyle as resolveOverlayStyle, type EngineOverlay, type OverlayDrawer, type OverlayStylePatch } from './engineOverlays'
-import { orderCommands, type KitChange } from './useKitDocument'
+import { inputQueued, openDocumentOf, orderCommands, type KitChange } from './useKitDocument'
 
 /**
  * The engine-tools capability (kit editors U8b): kits whose engine
@@ -215,8 +216,10 @@ export function useEngineTools(tool: ToolCall, ready: boolean, change: KitChange
   const busy = useRef(false)
   // `coalesce`: a hover, a drag's move or a state query, which decides nothing (see `deciding`);
   // `keep`: one of them that the next does not replace (a pencil's drag sample).
-  type Queued = { name: KitToolMethod; args: unknown[]; settled: boolean; coalesce: boolean; keep?: boolean; selection?: number } | HeldKey | { work: () => Promise<void> }
+  type Queued = { name: KitToolMethod; args: unknown[]; settled: boolean; coalesce: boolean; keep?: boolean; selection?: number } | HeldKey | { work: () => Promise<void>; input?: boolean; drop?: (why: Error) => void }
   const queue = useRef<Queued[]>([])
+  /** The document each was done in: it is not for another one that was opened since. */
+  const doneIn = useRef(new WeakMap<Queued, object | null>())
   /** The event whose answer is on its way now. */
   const sending = useRef<Queued | null>(null)
   const latestResponse = useRef<EngineToolResponse | null>(null)
@@ -285,11 +288,18 @@ export function useEngineTools(tool: ToolCall, ready: boolean, change: KitChange
       replayAt.current = null
     }
   }, [])
+  /** Tells the document whether something the person typed or decided waits here, or is on its way. */
+  const tellQueued = useCallback(() => {
+    const input = (item: Queued | null) => item !== null && ('key' in item || ('work' in item ? item.input === true : WRITING_TOOLS.has(item.name)))
+    inputQueued(tool, input(sending.current) || queue.current.some(input))
+  }, [tool])
   /** Queues `item`: in the replayed key's place while one is given back, else last. */
   const enqueue = useCallback((item: Queued) => {
+    doneIn.current.set(item, openDocumentOf(tool))
     if (replayAt.current === null) queue.current.push(item)
     else queue.current.splice(replayAt.current++, 0, item)
-  }, [])
+    tellQueued()
+  }, [tellQueued, tool])
 
   const pump = useCallback(async () => {
     if (busy.current) return
@@ -297,6 +307,12 @@ export function useEngineTools(tool: ToolCall, ready: boolean, change: KitChange
     try {
       for (let next = queue.current.shift(); next; next = queue.current.shift()) {
         sending.current = next
+        tellQueued()
+        const document = doneIn.current.get(next) ?? null
+        if (document && document !== openDocumentOf(tool)) {
+          if ('work' in next) next.drop?.(new Error('the document was closed, or opened again'))
+          continue
+        }
         if ('work' in next) {
           await next.work()
           continue
@@ -315,8 +331,9 @@ export function useEngineTools(tool: ToolCall, ready: boolean, change: KitChange
     } finally {
       sending.current = null
       busy.current = false
+      tellQueued()
     }
-  }, [answer, replayKey, tool])
+  }, [answer, replayKey, tellQueued, tool])
 
   /**
    * Whether an answer on its way can change which keys the tool takes: a press, a release, a
@@ -331,10 +348,13 @@ export function useEngineTools(tool: ToolCall, ready: boolean, change: KitChange
 
   const send = useCallback((name: KitToolMethod, args: unknown[], settled: boolean, coalesce = false, selection?: number, keep = false) => {
     const tail = queue.current[queue.current.length - 1]
-    if (coalesce && !keep && replayAt.current === null && tail && 'name' in tail && tail.coalesce && !tail.keep && tail.name === name) queue.current[queue.current.length - 1] = { name, args, settled, coalesce, selection }
-    else enqueue({ name, args, settled, coalesce, selection, ...(keep ? { keep } : {}) })
+    if (coalesce && !keep && replayAt.current === null && tail && 'name' in tail && tail.coalesce && !tail.keep && tail.name === name) {
+      const item: Queued = { name, args, settled, coalesce, selection }
+      doneIn.current.set(item, openDocumentOf(tool))
+      queue.current[queue.current.length - 1] = item
+    } else enqueue({ name, args, settled, coalesce, selection, ...(keep ? { keep } : {}) })
     void pump()
-  }, [enqueue, pump])
+  }, [enqueue, pump, tool])
 
   /**
    * Runs a command after the events still waiting; at once when none are. A `hold` (a decision
@@ -343,7 +363,7 @@ export function useEngineTools(tool: ToolCall, ready: boolean, change: KitChange
   const ordered = useCallback(<T,>(work: () => Promise<T>, hold = false): Promise<T> => {
     if (!hold && !busy.current && !queue.current.length) return work()
     return new Promise<T>((resolve, reject) => {
-      enqueue({ work: () => work().then(resolve, reject) })
+      enqueue({ work: () => work().then(resolve, reject), input: hold, drop: reject })
       void pump()
     })
   }, [enqueue, pump])
@@ -482,7 +502,7 @@ export function useEngineTools(tool: ToolCall, ready: boolean, change: KitChange
     // event the engine is answering (Delete right after a marquee would find nothing to delete).
     const held = event.key.length === 1 || HELD_KEYS.has(event.key)
     if (!command && !event.altKey && held && !replaying.current && (busy.current || queue.current.length)) {
-      queue.current.push({ key: event.key, shift: event.shiftKey, target: event.target ?? null })
+      enqueue({ key: event.key, shift: event.shiftKey, target: event.target ?? null })
       void pump()
       return true
     }
@@ -512,12 +532,12 @@ export function useEngineTools(tool: ToolCall, ready: boolean, change: KitChange
     // a hover or a state query only (Focus resizing the canvas) it is the frame's at once. Tab
     // keeps moving focus; a control's own keys stay its own.
     if (!command && !event.altKey && !replaying.current && deciding() && EDITING_KEYS.has(event.key) && event.key !== 'Tab' && onSurface(event.target)) {
-      queue.current.push({ key: event.key, shift: event.shiftKey, target: event.target ?? null })
+      enqueue({ key: event.key, shift: event.shiftKey, target: event.target ?? null })
       void pump()
       return true
     }
     return false
-  }, [deciding, hostTool, pump, send])
+  }, [deciding, enqueue, hostTool, pump, send])
 
   /** The tool a single-key shortcut picks: the next one of that shortcut when one is active. */
   const toolForKey = useCallback((key: string, shift: boolean) => {

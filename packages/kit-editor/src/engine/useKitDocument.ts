@@ -180,8 +180,16 @@ export function repaintTaken(repaints: KitRepaints, tick: number) {
  */
 export type CommandOrder = <T>(work: () => Promise<T>, hold?: boolean) => Promise<T>
 
-/** Each document's slot for its tools' `CommandOrder`, by the document's `tool` call. */
-const COMMAND_ORDER = new WeakMap<object, { current: CommandOrder | null }>()
+/** Each document's slot for its tools' `CommandOrder`, by the document's `tool` call; `queued` hears whether the person's input waits in it, and `open` answers the document that is open now. */
+const COMMAND_ORDER = new WeakMap<object, { current: CommandOrder | null; queued: (input: boolean) => void; open: () => object | null }>()
+
+/** The document behind `tool` now: what a person did in another one, opened before it, is not for this one. */
+export const openDocumentOf = (tool: object): object | null => COMMAND_ORDER.get(tool)?.open() ?? null
+
+/** The engine tools driven by `tool` have keys or decisions of the person that the engine was not given yet, or none any more. */
+export function inputQueued(tool: object, input: boolean) {
+  COMMAND_ORDER.get(tool)?.queued(input)
+}
 
 /**
  * Lets the engine tools driven by `tool` (a document's `tool` call) order that document's
@@ -724,8 +732,52 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
     setDataProblem(null)
   }, [path, pendData])
 
+  /**
+   * The person's keys that wait on the page while the engine waits for a part of itself or for files
+   * (`inputQueued`): the engine knows nothing of them, and closing the document would lose them. They are
+   * held as any work that is not in the document yet; a save needs to bring in nothing, it takes its place
+   * behind them.
+   */
+  const input = useRef<{ queued: boolean; over: (() => void) | null }>({ queued: false, over: null })
+  const holdInput = useCallback(() => {
+    // Of a document one only looks at, a key changes nothing.
+    const waits = !readOnly && input.current.queued && (docRef.current?.held?.waiting ?? 0) > 0
+    if (waits === (input.current.over !== null)) return
+    if (waits) input.current.over = hold(async () => undefined)
+    else {
+      input.current.over?.()
+      input.current.over = null
+    }
+  }, [hold, readOnly])
+  useEffect(() => {
+    holdInput()
+    return doc?.onResources?.(holdInput)
+  }, [doc, holdInput])
+
+  /** A commenter's comment that waits for its part of the engine, or for files: held until the host has it (`commentsWritten`), or it was refused. */
+  const comment = useRef<{ over: () => void; made: boolean } | null>(null)
   // A change that waits for its fonts or files is unsaved work before the engine has it, and none once it is refused.
-  useEffect(() => doc?.onUnsaved?.(() => refresh(NOTHING)), [doc, refresh])
+  useEffect(() => {
+    const stop = doc?.onUnsaved?.(() => {
+      refresh(NOTHING)
+      const waits = doc.commentWaits === true
+      if (waits && (!comment.current || comment.current.made)) comment.current = { over: hold(async () => undefined), made: false }
+      const one = comment.current
+      if (waits || !one || one.made) return
+      one.made = true
+      const version = doc.info.kdmState ? Array.from(doc.info.kdmState).join(',') : null
+      const written = kept.current.doc === doc && kept.current.version === version
+      void (written ? Promise.resolve() : commentsWritten.current()).finally(() => {
+        one.over()
+        if (comment.current === one) comment.current = null
+      })
+    })
+    return () => {
+      stop?.()
+      comment.current?.over()
+      comment.current = null
+    }
+  }, [doc, hold, refresh])
 
   /** The person's answer to `passwordAsked`: the file is opened with it, or the question comes back (`incorrect`). */
   const givePassword = useCallback((value: string) => {
@@ -810,8 +862,15 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
     }
   }, [active, checkFile])
 
-  /** The engine tools' order for this document's commands (`orderCommands`). */
-  const order = useRef<CommandOrder | null>(null)
+  /** The engine tools' order for this document's commands (`orderCommands`), and what waits in it. */
+  const [order] = useState(() => ({
+    current: null as CommandOrder | null,
+    queued(typed: boolean) {
+      input.current.queued = typed
+      holdInput()
+    },
+    open: () => docRef.current,
+  }))
   /** Without engine tools: what is sent while an `inOrder` work is out waits behind it, in order. */
   const holding = useRef<Promise<unknown> | null>(null)
   const ordered = useCallback(<R,>(work: () => Promise<R>, hold = false): Promise<R> => {
@@ -1079,10 +1138,10 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
     // A commenter's comment that waits for its part of the engine: what is asked after it is answered once it is made.
     const commented = docRef.current?.commentWaits === true
     if (commented) await docRef.current!.kdmStateVersion()
-    if (commented && !keepsComments) return true
-    if (keepsComments && (commented || unkeptNow.current)) {
-      await commentsWritten.current()
-      return !unkeptNow.current
+    const waited = commented || comment.current !== null
+    if (waited || (keepsComments && unkeptNow.current)) {
+      const written = await commentsWritten.current()
+      return waited ? written : !unkeptNow.current
     }
     if (!auto) await Promise.all([...holds.current].map((finish) => finish().catch((error: unknown) => console.warn('[kit] what was held is not in the document', error))))
     await saveWith(undefined, always)
@@ -1109,7 +1168,7 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
   // told to the person (`dataProblem`).
   const kdmStateNow = info?.kdmState ? Array.from(info.kdmState).join(',') : null
   if (kept.current.doc !== doc) kept.current = { doc, version: kdmStateNow }
-  const writing = useRef<{ running: Promise<void> | null; again: boolean }>({ running: null, again: false })
+  const writing = useRef<{ running: Promise<void> | null; again: boolean; written: boolean }>({ running: null, again: false, written: false })
   const keepComments = useCallback(() => {
     const open = docRef.current
     if (!open || !host.kdmStateWrite || live.current || permission.current !== 'consumed' || open.info.encrypted) return
@@ -1118,6 +1177,7 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
       held.again = true
       return
     }
+    held.written = false
     held.running = (async () => {
       try {
         const kdmState = await ordered(() => open.kdmStateSnapshot()).catch((error: unknown) => {
@@ -1138,6 +1198,7 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
         await host.kdmStateWrite!(path, { ...(partRead.current ? kdmState : withoutUnreadPart(kdmState)), fileStamp: stamp })
         if (kept.current.doc === open) kept.current = { doc: open, version }
         if (docRef.current === open) pendData(false)
+        held.written = true
       } catch (error) {
         console.warn("[kit] could not keep the commenter's comments with the document", error)
         if (docRef.current === open) {
@@ -1153,11 +1214,15 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
       }
     })()
   }, [dataConflict, host, notKept, notRead, ordered, path, pendData])
-  /** Writes the commenter's comments now, after a write under way. */
-  const commentsWritten = useRef<() => Promise<void>>(async () => undefined)
+  /** Writes the commenter's comments now, after a write under way; answers whether the host has them. */
+  const commentsWritten = useRef<() => Promise<boolean>>(async () => false)
   commentsWritten.current = async () => {
+    if (live.current) return true
+    if (!keepsComments) return false
+    if (!writing.current.running) writing.current.written = false
     keepComments()
     while (writing.current.running) await writing.current.running
+    return writing.current.written
   }
   // The page goes away: comments a write did not keep are tried once more, as far as there is time.
   useEffect(() => {

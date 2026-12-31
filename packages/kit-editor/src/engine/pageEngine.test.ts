@@ -93,4 +93,26 @@ describe('the engine a page compiles for its workers', () => {
     expect(started[0]).toBe(module)
     expect(String(started[1])).toBe('https://kits.example/x_bg.wasm')
   })
+
+  it('reads the engine past the cache when the one it has is of an earlier build, and no other failure again', async () => {
+    const asked = served(() => new Response(WASM))
+    const caches: unknown[] = []
+    const fetched = globalThis.fetch
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => (caches.push(init?.cache), fetched(url)))
+    const started: unknown[] = []
+    const kit = (kitId: string, module: string) => ({ kitId, base: 'https://kits.example/', module, documentClass: 'D' }) as KitModuleManifest
+    const refusing = (error: Error) => ({ default: async (init: { module_or_path: unknown }) => {
+      started.push(init.module_or_path)
+      if (started.length === 1) throw error
+    } })
+    vi.doMock('https://kits.example/old.js', () => refusing(Object.assign(new Error('two builds'), { builds: true })))
+    vi.doMock('https://kits.example/broken.js', () => refusing(new Error('no memory')))
+    const old = await WebAssembly.compile(WASM)
+    await loadKitModule(kit('kit.old', 'old'), Promise.resolve(old))
+    expect(started).toEqual([old, expect.any(Response)])
+    expect([asked, caches]).toEqual([[expect.objectContaining({ href: 'https://kits.example/old_bg.wasm' })], ['reload']])
+    started.length = 0
+    await expect(loadKitModule(kit('kit.broken', 'broken'), Promise.resolve(old))).rejects.toThrow('no memory')
+    expect(asked).toHaveLength(1)
+  })
 })

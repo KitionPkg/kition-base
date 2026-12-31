@@ -30,6 +30,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { BUILD_SECTION } from './engine-packs.mjs'
 import { checkKitNaming } from './kit-naming.mjs'
 import { LOCK_FILE, groupsOf, nameOf } from './resources.mjs'
 
@@ -498,6 +499,12 @@ if (brand && HEX.test(brand.light ?? '') && HEX.test(brand.dark ?? '')) {
   }
 }
 
+/** The build a compiled engine says it is of (tools/engine-packs.mjs); null for one that says none. */
+async function buildOf(wasm) {
+  const [section] = WebAssembly.Module.customSections(await WebAssembly.compile(wasm), BUILD_SECTION)
+  return section ? Buffer.from(section).toString() : null
+}
+
 if (moduleDir && manifest.engine) {
   const sdk = await import(pathToFileURL(path.join(moduleDir, `${manifest.engine.module}.js`)).href)
   if (manifest.engine.runtime === 'ts-worker') {
@@ -505,10 +512,14 @@ if (moduleDir && manifest.engine) {
     const base = pathToFileURL(moduleDir + path.sep).href
     if (typeof sdk.default === 'function') await sdk.default({ base, read: async (name) => new Uint8Array(fs.readFileSync(path.join(moduleDir, name))) })
   } else {
-    const started = sdk.default({ module_or_path: fs.readFileSync(path.join(moduleDir, `${manifest.engine.module}_bg.wasm`)) })
-    // One in packs refuses a first pack of another build.
-    if (sdk.packs) await started.catch((error) => fail(`engine/${manifest.engine.module}_bg.wasm`, `does not fit ${manifest.engine.module}.js: ${error.message}`))
-    else await started
+    const wasm = fs.readFileSync(path.join(moduleDir, `${manifest.engine.module}_bg.wasm`))
+    if (sdk.packs) {
+      // One in packs says in both files which build it is of, also where its module would start with another.
+      const file = `engine/${manifest.engine.module}_bg.wasm`
+      const build = await buildOf(wasm).catch(() => null)
+      if (typeof sdk.packs.build !== 'string' || build !== sdk.packs.build) fail(file, `does not fit ${manifest.engine.module}.js: they are of the builds ${build} and ${sdk.packs.build}`)
+      await sdk.default({ module_or_path: wasm }).catch((error) => fail(file, `does not start with ${manifest.engine.module}.js: ${error.message}`))
+    } else await sdk.default({ module_or_path: wasm })
   }
   // An engine in packs (tools/engine-packs.mjs) comes with all of them, as they were cut from this one.
   for (const [index, name] of (sdk.packs?.names ?? []).entries()) {

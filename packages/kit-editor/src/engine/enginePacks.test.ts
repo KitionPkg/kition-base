@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { PackGate, packGate, type EnginePacks } from './enginePacks'
+import { PackGate, packGate, type EnginePacks, type HasMember } from './enginePacks'
 import type { KitEngineRequest } from './kitEngine'
 import { KitEngineRefusal } from './refusal'
 
@@ -14,6 +14,7 @@ function fakePacks() {
     runs: { core: ['edit.copy', 'contextMenu', 'invalidValues', 'version', 'receiveLive', 'editorState'], edit: ['typeKeys', 'format.bold', 'save', 'snapshot', 'blobs', 'restoreEditorState'] },
     ready: (name) => ready.has(name),
     load(name, signal) {
+      if (ready.has(name)) return Promise.resolve()
       asked.push(name)
       return new Promise((resolve, reject) => {
         waiting.set(name, { resolve, reject })
@@ -37,6 +38,11 @@ function fakePacks() {
 const execute = (command: string): KitEngineRequest => ({ method: 'execute', command, params: {} }) as KitEngineRequest
 const invoke = (name: string): KitEngineRequest => ({ method: 'invoke', name, args: [] })
 const draw: KitEngineRequest = { method: 'render', x: 0, y: 0, scale: 1, width: 1, height: 1 }
+/** The wait of a request for what it needs; null when it can run now. */
+function waitOf(gate: PackGate, request: KitEngineRequest, readOnly: boolean, keep: boolean, has: HasMember = () => true, signal?: AbortSignal) {
+  const names = gate.needs(request, readOnly, has)
+  return names.length ? gate.read(names, keep, signal) : null
+}
 const settle = () => vi.advanceTimersByTimeAsync(0)
 
 beforeEach(() => void vi.useFakeTimers())
@@ -49,18 +55,18 @@ describe('PackGate', () => {
 
   it('draws at once and reads nothing for it', () => {
     const { packs, asked } = fakePacks()
-    expect(new PackGate(packs).wait(draw, false, false)).toBe(null)
+    expect(waitOf(new PackGate(packs), draw, false, false)).toBe(null)
     expect(asked).toEqual([])
   })
 
   it('answers who only looks at the document with the first pack, and reads a later one only for what needs it', async () => {
     const { packs, asked, come } = fakePacks()
     const gate = new PackGate(packs)
-    expect(gate.wait(execute('edit.copy'), true, false)).toBe(null)
-    expect(gate.wait(invoke('contextMenu'), true, false)).toBe(null)
+    expect(waitOf(gate, execute('edit.copy'), true, false)).toBe(null)
+    expect(waitOf(gate, invoke('contextMenu'), true, false)).toBe(null)
     await settle()
     expect(asked).toEqual([])
-    const exported = gate.wait(execute('file.export'), true, false)
+    const exported = waitOf(gate, execute('file.export'), true, false)
     expect(exported).not.toBe(null)
     await settle()
     expect(asked).toEqual(['edit'])
@@ -69,27 +75,27 @@ describe('PackGate', () => {
     expect(asked).toEqual(['edit', 'rare'])
     come('rare')
     await exported
-    expect(gate.wait(execute('file.export'), true, false)).toBe(null)
+    expect(waitOf(gate, execute('file.export'), true, false)).toBe(null)
   })
 
   it('has everyday editing wait for its pack alone', async () => {
     const { packs, asked, come } = fakePacks()
     const gate = new PackGate(packs)
-    const typed = gate.wait(invoke('typeKeys'), false, true)
+    const typed = waitOf(gate, invoke('typeKeys'), false, true)
     // Who edits has the first pack's own work wait too: nothing may stop the worker to read a pack at once.
-    expect(gate.wait(execute('edit.copy'), false, false)).not.toBe(null)
+    expect(waitOf(gate, execute('edit.copy'), false, false)).not.toBe(null)
     await settle()
     come('edit')
     await typed
     await settle()
     expect(asked).toEqual(['edit'])
-    expect(gate.wait(invoke('typeKeys'), false, true)).toBe(null)
+    expect(waitOf(gate, invoke('typeKeys'), false, true)).toBe(null)
   })
 
   it('knows what a request asks of the engine', () => {
     const { packs } = fakePacks()
     const gate = new PackGate(packs)
-    const now = (request: KitEngineRequest) => gate.wait(request, true, false) === null
+    const now = (request: KitEngineRequest) => waitOf(gate, request, true, false) === null
     expect(now({ method: 'invalidValues' })).toBe(true)
     expect(now({ method: 'modelVersion' })).toBe(true)
     // One member of what it does is in a later pack.
@@ -99,11 +105,70 @@ describe('PackGate', () => {
     expect(gate.looks('typeKeys')).toBe(false)
   })
 
+  it('has what no recorded work ran wait for every pack, also beside something it knows', async () => {
+    const { packs } = fakePacks()
+    const gate = new PackGate(packs)
+    const has: HasMember = (name) => name !== 'agentCommands'
+    expect(gate.needs({ method: 'check', agent: true }, true, has), 'the agent has its own check').toEqual(['edit', 'rare'])
+    expect(gate.needs({ method: 'check' }, true, has)).toEqual(['edit', 'rare'])
+    expect(gate.needs({ method: 'invalidValues' }, true, () => false), 'an engine without it is not asked').toEqual([])
+    expect(gate.needs({ method: 'kdmStateDocId' }, false, has)).toEqual([])
+    expect(gate.needs({ method: 'saveWithKdmState' }, false, has)).toEqual(['edit'])
+  })
+
+  it('ends the wait of a document that is closed', async () => {
+    const { packs, come } = fakePacks()
+    const gate = new PackGate(packs)
+    const closing = new AbortController()
+    const typed = outcome(waitOf(gate, invoke('typeKeys'), false, true, undefined, closing.signal))
+    const other = outcome(waitOf(gate, invoke('typeKeys'), false, true))
+    await settle()
+    closing.abort()
+    await settle()
+    expect((typed.what as Error).message).toBe('the document was closed')
+    expect(outcome(gate.read(['edit'], true, closing.signal)).what).toBe('waits')
+    come('edit')
+    await settle()
+    expect(other.what).toBe('done')
+  })
+
+  it('stops reading in the background what the server has no more, until the connection is back', async () => {
+    const { packs, asked, come, fail } = fakePacks()
+    const gate = new PackGate(packs)
+    gate.readAll()
+    await settle()
+    await failing(() => fail('edit', true), asked, 5)
+    expect(asked, 'the next one is tried').toEqual([...Array<string>(5).fill('edit'), 'rare'])
+    come('rare')
+    await settle()
+    gate.readAll()
+    await vi.advanceTimersByTimeAsync(600_000)
+    expect(asked, 'nothing is read for good').toHaveLength(6)
+    gate.retry()
+    gate.readAll()
+    await settle()
+    expect(asked).toHaveLength(7)
+  })
+
+  it('tells who waits of a pack that came another way', async () => {
+    const { packs, asked, fail, come } = fakePacks()
+    const gate = new PackGate(packs)
+    const typed = outcome(waitOf(gate, invoke('typeKeys'), false, true))
+    await settle()
+    fail('edit')
+    await settle()
+    come('edit')
+    gate.look()
+    await settle()
+    expect(typed.what).toBe('done')
+    expect(asked).toEqual(['edit'])
+  })
+
   it('reads a pack again that could not be had, later each time, and at once when the connection is back', async () => {
     const { packs, asked, come, fail } = fakePacks()
     const gate = new PackGate(packs)
     let done = false
-    void gate.wait(invoke('typeKeys'), false, true)!.then(() => (done = true))
+    void waitOf(gate, invoke('typeKeys'), false, true)!.then(() => (done = true))
     await settle()
     fail('edit')
     await vi.advanceTimersByTimeAsync(999)
@@ -127,7 +192,7 @@ describe('PackGate', () => {
     const gate = new PackGate(packs)
     gate.readAll()
     gate.readAll()
-    void gate.wait(invoke('typeKeys'), false, true)
+    void waitOf(gate, invoke('typeKeys'), false, true)
     await settle()
     come('edit')
     await settle()
@@ -154,8 +219,8 @@ describe('PackGate', () => {
   it('refuses what can be asked again once its pack failed often enough, and keeps what would be lost', async () => {
     const { packs, asked, come, fail } = fakePacks()
     const gate = new PackGate(packs)
-    const asking = outcome(gate.wait(execute('edit.copy'), false, false))
-    const typed = outcome(gate.wait(invoke('typeKeys'), false, true))
+    const asking = outcome(waitOf(gate, execute('edit.copy'), false, false))
+    const typed = outcome(waitOf(gate, invoke('typeKeys'), false, true))
     await settle()
     await failing(() => fail('edit'), asked, 4)
     expect([asking.what, typed.what]).toEqual(['waits', 'waits'])
@@ -163,7 +228,7 @@ describe('PackGate', () => {
     expect(asking.what).toBeInstanceOf(KitEngineRefusal)
     expect(typed.what).toBe('waits')
     // The next is refused by one more try, made at once.
-    const next = outcome(gate.wait(execute('edit.copy'), false, false))
+    const next = outcome(waitOf(gate, execute('edit.copy'), false, false))
     await settle()
     fail('edit')
     await settle()
@@ -177,7 +242,7 @@ describe('PackGate', () => {
   it('refuses what needs a later pack that cannot be had, also of a person, so the rest goes on', async () => {
     const { packs, asked, come, fail } = fakePacks()
     const gate = new PackGate(packs)
-    const chart = outcome(gate.wait(execute('chart.insert'), false, true))
+    const chart = outcome(waitOf(gate, execute('chart.insert'), false, true))
     await settle()
     come('edit')
     await settle()
@@ -191,13 +256,13 @@ describe('PackGate', () => {
   it('refuses everything when the server has the pack no more, and reads it when asked again', async () => {
     const { packs, asked, come, fail } = fakePacks()
     const gate = new PackGate(packs)
-    const typed = outcome(gate.wait(invoke('typeKeys'), false, true))
+    const typed = outcome(waitOf(gate, invoke('typeKeys'), false, true))
     await settle()
     await failing(() => fail('edit', true), asked, 5)
     expect(typed.what).toBeInstanceOf(KitEngineRefusal)
     expect((typed.what as Error).message).toContain('load the page again')
     expect(asked, 'nobody waits for it now').toHaveLength(5)
-    const again = outcome(gate.wait(invoke('typeKeys'), false, true))
+    const again = outcome(waitOf(gate, invoke('typeKeys'), false, true))
     await settle()
     come('edit')
     await settle()
@@ -206,7 +271,7 @@ describe('PackGate', () => {
 
   it('ends a read that stands still, and gives the next one longer', async () => {
     const { packs, asked, signals, come } = fakePacks()
-    const typed = outcome(new PackGate(packs).wait(invoke('typeKeys'), false, true))
+    const typed = outcome(waitOf(new PackGate(packs), invoke('typeKeys'), false, true))
     await vi.advanceTimersByTimeAsync(59_999)
     expect(signals[0]!.aborted).toBe(false)
     await vi.advanceTimersByTimeAsync(1)

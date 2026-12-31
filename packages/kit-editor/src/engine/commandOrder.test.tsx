@@ -226,4 +226,69 @@ describe('commands after engine tool events', () => {
     })
     expect(engine.posted.slice(0, 4)).toEqual(['toolKey ArrowRight', 'toolKey ArrowRight', 'toolKey ArrowRight', 'save'])
   })
+
+  it('holds what is typed while the engine waits for a part of itself, and a click alone holds nothing', async () => {
+    const { engine, current } = await mount()
+    const waits = Object.assign(engine, { held: { waiting: 0, refused: 0 }, listeners: new Set<() => void>(), onResources: (listener: () => void) => (waits.listeners.add(listener), () => void waits.listeners.delete(listener)) })
+    // The document is opened again, now by an engine that can wait.
+    await act(async () => current.session.reopen())
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 50)))
+    const tell = (waiting: number) => act(async () => {
+      waits.held = { ...waits.held, waiting }
+      for (const listener of [...waits.listeners]) listener()
+    })
+    let come!: () => void
+    engine.tool.mockImplementationOnce((name: string) => {
+      engine.posted.push(name)
+      return new Promise((resolve) => (come = () => resolve({ value: TEXT, changed: false })))
+    })
+    engine.posted.length = 0
+    await act(async () => current.tools.canvasTool.doubleClick?.({ x: 1, y: 1, pressure: 1 } as never, { viewport: { view: { zoom: 1 } } } as never))
+    await tell(1)
+    expect(current.session.held, 'nothing is typed yet').toBe(false)
+    // A letter pressed behind the click is kept until the click is answered: the click decides where it goes.
+    const letter = { key: 'Q', shiftKey: true, altKey: false, metaKey: false, ctrlKey: false }
+    await act(async () => void expect(current.tools.keyDown(letter)).toBe(true))
+    expect(current.session.held, 'a letter waits').toBe(true)
+    await act(async () => void current.tools.keyDown(shiftRight))
+    await act(async () => void current.session.inOrder(async () => void engine.posted.push('typed')))
+    expect(engine.posted, 'they wait on the page, where the engine knows nothing of them').toEqual(['pointer'])
+    expect(current.session.held).toBe(true)
+    let saved!: Promise<unknown>
+    act(() => void (saved = current.session.save()))
+    await tell(0)
+    await act(async () => {
+      come()
+      await saved
+    })
+    expect(engine.posted.slice(0, 5)).toEqual(['pointer', 'toolText', 'toolKey ArrowRight', 'typed', 'save'])
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 30)))
+    expect(current.session.held).toBe(false)
+  })
+
+  it('does not give what a person did in one document to the one opened after it', async () => {
+    const { engine, current } = await mount()
+    let closed!: () => void
+    engine.tool.mockImplementationOnce((name: string) => {
+      engine.posted.push(name)
+      return new Promise((_, reject) => (closed = () => reject(new Error('the document was closed'))))
+    })
+    engine.dispose.mockImplementationOnce(() => closed())
+    engine.posted.length = 0
+    await act(async () => current.tools.canvasTool.doubleClick?.({ x: 1, y: 1, pressure: 1 } as never, { viewport: { view: { zoom: 1 } } } as never))
+    await act(async () => void current.tools.keyDown({ key: 'Q', shiftKey: true, altKey: false, metaKey: false, ctrlKey: false }))
+    await act(async () => void current.tools.typeText('uick'))
+    let ran!: Promise<unknown>
+    act(() => void (ran = current.session.run('format.bold')))
+    const refused = expect(ran).rejects.toThrow('closed, or opened again')
+    // The person loads the file again.
+    const next = slowEngine(5)
+    await act(async () => current.session.reopen())
+    await refused
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(engine.posted).toEqual(['pointer'])
+    expect(next.posted.filter((what) => /toolText|format/.test(what))).toEqual([])
+    await act(async () => void current.tools.typeText('new'))
+    expect(next.posted.at(-1), 'the new one takes what is typed in it').toBe('toolText')
+  })
 })

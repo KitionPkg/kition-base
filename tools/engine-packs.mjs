@@ -87,7 +87,10 @@ export function readModule(bytes) {
       within(at + 1)
       const byte = bytes[at++]
       value += (byte & 127) * 2 ** shift
-      if (byte < 128) return value
+      if (byte < 128) {
+        if (value > 0xffffffff) throw new Error(`the module is damaged at byte ${at}: a number of more than 32 bits`)
+        return value
+      }
     }
     throw new Error(`the module is damaged at byte ${at}: a number of more than five bytes`)
   }
@@ -153,7 +156,9 @@ export function readModule(bytes) {
         const part = bytes[at++]
         const partLength = u32()
         const partEnd = within(at + partLength)
+        until = partEnd
         if (part === 1) for (let count = u32(); count > 0; count--) module.names.set(u32(), text())
+        until = end
         at = partEnd
       }
     }
@@ -176,10 +181,11 @@ const lastingName = (name) =>
 export const digestOf = (name) => createHash('sha256').update(lastingName(name)).digest('hex').slice(0, 10)
 
 export function readList(file) {
-  const { runs, whole = {}, functions } = JSON.parse(fs.readFileSync(file, 'utf8'))
+  const { runs, reads = [], whole = {}, functions } = JSON.parse(fs.readFileSync(file, 'utf8'))
   const wrong = (why) => new Error(`${file} is no list of packs: ${why}; make it with \`record\``)
   const words = (list) => Array.isArray(list) && list.every((word) => typeof word === 'string' && word.length)
   const sets = {}
+  if (!words(reads)) throw wrong('reads is not a list of names')
   for (const pack of ['core', 'edit']) {
     if (!words(runs?.[pack])) throw wrong(`runs.${pack} is not a list of names`)
     if (whole[pack] !== undefined && !words(whole[pack])) throw wrong(`whole.${pack} is not a list of names`)
@@ -189,7 +195,7 @@ export function readList(file) {
     if (odd !== undefined) throw wrong(`${JSON.stringify(odd)} in functions.${pack} is no digest`)
     sets[pack] = new Set(digests)
   }
-  return { runs, whole, functions: sets }
+  return { runs, reads, whole, functions: sets }
 }
 
 /**
@@ -218,7 +224,7 @@ export function assign(module, { functions, whole = {} }) {
 export const BUILD_SECTION = 'kition.engine-build'
 
 /** The part of the generated module that reads the packs. */
-const loader = (packs, table, runs, build) => `
+const loader = (packs, table, runs, reads, build) => `
 // The packs of this engine (Kition Base, tools/engine-packs.mjs). This module starts with the one that opens and draws a
 // document; the others hold the rest of its functions, and share its memory and its table of functions.
 const __packs = ${JSON.stringify(packs)};
@@ -246,6 +252,8 @@ function __read_now(name) {
     const request = new XMLHttpRequest();
     request.open('GET', __at(name), false);
     request.responseType = 'arraybuffer';
+    // Everything in the worker waits for this one.
+    request.timeout = 120000;
     request.send();
     if (request.status !== 200 && !(request.status === 0 && request.response?.byteLength)) throw new Error('HTTP ' + request.status);
     return request.response;
@@ -257,7 +265,7 @@ function __now(name) {
             __join(name, new WebAssembly.Module(__read_now(name)));
         } catch (error) {
             // The call ends in the middle of its work, as one that traps does.
-            if (tries === 3) throw Object.assign(new WebAssembly.RuntimeError('the engine\\'s part ' + name + ' could not be read (' + (error?.message ?? error) + ')'), { pack: name });
+            if (tries === 3 || error?.name === 'TimeoutError') throw Object.assign(new WebAssembly.RuntimeError('the engine\\'s part ' + name + ' could not be read (' + (error?.message ?? error) + ')'), { pack: name });
         }
     }
 }
@@ -272,14 +280,16 @@ function __with_packs(imports) {
     }
     return imports;
 }
+/** Compiled as it comes where the server gives it its type; a browser takes no other, not one with parameters. */
+const __streams = (response) => typeof WebAssembly.compileStreaming === 'function' && response.headers.get('Content-Type')?.trim().toLowerCase() === 'application/wasm';
 async function __compiled(url, signal, again) {
     const response = await fetch(url, { signal, cache: again ? 'reload' : 'default' });
     if (!response.ok) throw (response.status === 404 || response.status === 410 ? __gone : (error) => error)(new Error('HTTP ' + response.status + ' for ' + url));
-    const typed = response.headers.get('Content-Type')?.startsWith('application/wasm');
-    return typed ? WebAssembly.compileStreaming(response) : WebAssembly.compile(await response.arrayBuffer());
+    return __streams(response) ? WebAssembly.compileStreaming(response) : WebAssembly.compile(await response.arrayBuffer());
 }
 async function __fetched(name, signal) {
     const pack = __packs[name];
+    signal?.throwIfAborted();
     const reading = new AbortController();
     pack.stop = () => reading.abort();
     signal?.addEventListener('abort', pack.stop);
@@ -303,10 +313,12 @@ export const packs = {
     names: Object.keys(__packs),
     files: Object.values(__packs).map((pack) => pack.file),
     runs: ${JSON.stringify(runs)},
+    reads: ${JSON.stringify(reads)},
     ready: (name) => __packs[name].ready === true,
     /**
-     * Reads one while the engine goes on, until \`signal\` ends it; asked again after it failed, it tries again. What it
-     * rejects with is \`gone\` where the server has something else in its place, or nothing.
+     * Reads one while the engine goes on, until \`signal\` ends it; asked again after it failed, it tries again. Asked by
+     * others meanwhile, it is the same read, which the first one's signal ends for all. What it rejects with is \`gone\`
+     * where the server has something else in its place, or nothing.
      */
     load(name, signal) {
         const pack = __packs[name];
@@ -317,19 +329,13 @@ export const packs = {
     },
 };
 /** Refuses a first pack of another build: the others would put their functions in the places of different ones. */
-function __same_build() {
-    const [section] = WebAssembly.Module.customSections(wasmModule, ${JSON.stringify(BUILD_SECTION)});
+function __same_build(module) {
+    const [section] = WebAssembly.Module.customSections(module, ${JSON.stringify(BUILD_SECTION)});
     const build = section ? String.fromCharCode(...new Uint8Array(section)) : 'none';
-    if (build !== __build) throw new Error('the engine and its module are of two builds (' + build + ', ' + __build + '): load the page again');
-}
-function __start_sync(input) {
-    const started = initSync(input);
-    __same_build();
-    return started;
+    if (build !== __build) throw Object.assign(new Error('the engine and its module are of two builds (' + build + ', ' + __build + '): load the page again'), { builds: true });
 }
 async function __start(input) {
     const started = await __wbg_init(input);
-    __same_build();
     // A page's own thread may not stop to read a pack, so there the engine starts with all of them.
     if (typeof document === 'object') await Promise.all(packs.names.map((name) => packs.load(name)));
     return started;
@@ -346,7 +352,7 @@ const engines = (globalThis.kitionEngines ??= new Map());
 if (typeof WebAssembly.compileStreaming === 'function' && !engines.has(href)) {
     const module = fetch(href).then(async (response) => {
         if (!response.ok) throw new Error('HTTP ' + response.status + ' for ' + href);
-        return response.headers.get('Content-Type')?.startsWith('application/wasm') ? WebAssembly.compileStreaming(response) : WebAssembly.compile(await response.arrayBuffer());
+        return response.headers.get('Content-Type')?.trim().toLowerCase() === 'application/wasm' ? WebAssembly.compileStreaming(response) : WebAssembly.compile(await response.arrayBuffer());
     });
     engines.set(href, module);
     module.catch(() => engines.delete(href));
@@ -354,14 +360,16 @@ if (typeof WebAssembly.compileStreaming === 'function' && !engines.has(href)) {
 `
 
 /** The generated module with the loader in it. */
-export function withLoader(script, packs, table, runs, build) {
+export function withLoader(script, packs, table, { runs, reads = [] }, build) {
   const swap = (text, from, to, times) => {
     const parts = text.split(from)
     if (parts.length !== times + 1) throw new Error(`the generated module has ${parts.length - 1} of ${JSON.stringify(from)}, not ${times}: wasm-bindgen writes it differently now`)
     return parts.join(to)
   }
   let out = swap(script, 'const imports = __wbg_get_imports();', 'const imports = __with_packs(__wbg_get_imports());', 2)
-  out = swap(out, 'export { initSync, __wbg_init as default };', `${loader(packs, table, runs, build)}\nexport { __start_sync as initSync, __start as default };`, 1)
+  // Before any of it is kept: an engine of another build leaves the module as it was, for the right one.
+  out = swap(out, 'function __wbg_finalize_init(instance, module) {', 'function __wbg_finalize_init(instance, module) {\n    __same_build(module);', 1)
+  out = swap(out, 'export { initSync, __wbg_init as default };', `${loader(packs, table, runs, reads, build)}\nexport { initSync, __start as default };`, 1)
   return out
 }
 
@@ -376,7 +384,7 @@ export function withSection(bytes, name, text) {
 export async function split({ dir, module: name, list }) {
   const wasmFile = path.join(dir, `${name}_bg.wasm`)
   const scriptFile = path.join(dir, `${name}.js`)
-  const { runs, whole, functions } = readList(list)
+  const { runs, reads, whole, functions } = readList(list)
   const module = readModule(fs.readFileSync(wasmFile))
   if (!module.names.size) throw new Error(`${wasmFile} has no function names: build it with wasm-opt -g`)
   const { packs, known } = assign(module, { functions, whole })
@@ -401,7 +409,7 @@ export async function split({ dir, module: name, list }) {
       fs.writeFileSync(path.join(dir, file), bytes)
       files[pack] = { file }
     }
-    fs.writeFileSync(scriptFile, withLoader(fs.readFileSync(scriptFile, 'utf8'), files, tables[0][0], runs, build))
+    fs.writeFileSync(scriptFile, withLoader(fs.readFileSync(scriptFile, 'utf8'), files, tables[0][0], { runs, reads }, build))
     fs.writeFileSync(path.join(dir, 'early.js'), early(path.basename(wasmFile)))
     fs.writeFileSync(wasmFile, core)
     const sizes = { core: core.length, ...Object.fromEntries(PACKS.map((pack) => [pack, fs.statSync(path.join(dir, files[pack].file)).size])) }
@@ -416,6 +424,7 @@ export async function record({ dir, module: name, list, work: script, files }) {
   const tool = await wasmSplit()
   const module = readModule(fs.readFileSync(path.join(dir, `${name}_bg.wasm`)))
   if (!module.names.size) throw new Error(`${dir}'s engine has no function names: build it with wasm-opt -g`)
+  const { whole = {}, reads = [], must = {} } = await import(pathToFileURL(path.resolve(script)).href)
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-packs-'))
   try {
     fs.writeFileSync(path.join(work, 'whole.wasm'), module.nameless)
@@ -425,9 +434,11 @@ export async function record({ dir, module: name, list, work: script, files }) {
     const functions = {}
     const runs = {}
     const skipped = []
+    const refused = []
     const seen = new Set()
     for (const pack of ['core', 'edit']) {
       const names = new Set()
+      const failed = new Map()
       // Each document in an engine of its own, a few at once; one the engine refuses says nothing, and is told.
       const waiting = [...files.entries()]
       const one = async () => {
@@ -437,11 +448,15 @@ export async function record({ dir, module: name, list, work: script, files }) {
           const { stdout } = await promisify(execFile)(process.execPath, args, { encoding: 'utf8', maxBuffer: 1 << 26 })
           const said = JSON.parse(stdout.trim().split('\n').at(-1))
           for (const run of said.names) names.add(run)
+          for (const [run, why] of Object.entries(said.failed ?? {})) failed.set(run, why)
           if (said.refused !== undefined) skipped.push({ pack, file, why: said.refused })
         }
       }
       await Promise.all(Array.from({ length: Math.max(1, Math.floor(os.availableParallelism() / 2)) }, one))
       if (skipped.filter((skip) => skip.pack === pack).length === files.length) throw new Error(`the work \`${pack}\` failed on every document: ${skipped.at(-1).why}`)
+      const lost = (must[pack] ?? []).filter((run) => !names.has(run))
+      if (lost.length) throw new Error(`the work \`${pack}\` did ${lost.map((run) => `${run} (${failed.get(run) ?? 'not asked for'})`).join(', ')} on no document`)
+      for (const [run, why] of failed) if (!names.has(run)) refused.push({ pack, run, why })
       const profiles = files.map((_, index) => path.join(work, `${pack}-${index}`)).filter((profile) => fs.existsSync(profile))
       const merged = path.join(work, `${pack}.all`)
       execFileSync(tool, ['--merge-profiles', ...profiles, '-o', merged])
@@ -457,10 +472,9 @@ export async function record({ dir, module: name, list, work: script, files }) {
       runs[pack] = [...names].sort()
     }
     const lines = (digests) => Array.from({ length: Math.ceil(digests.length / 12) }, (_, line) => digests.slice(line * 12, line * 12 + 12).join(' '))
-    const { whole = {} } = await import(pathToFileURL(path.resolve(script)).href)
     const note = 'Which functions of the engine go into the packs `core` and `edit`, as digests of their names and by whole modules; the rest goes into `rare`. Made by kition-base tools/engine-packs.mjs record; do not edit.'
-    fs.writeFileSync(list, `${JSON.stringify({ note, runs, whole, functions: Object.fromEntries(Object.entries(functions).map(([pack, digests]) => [pack, lines(digests)])) }, null, 1)}\n`)
-    return { functions: Object.fromEntries(Object.entries(functions).map(([pack, digests]) => [pack, digests.length])), skipped }
+    fs.writeFileSync(list, `${JSON.stringify({ note, runs, reads, whole, functions: Object.fromEntries(Object.entries(functions).map(([pack, digests]) => [pack, lines(digests)])) }, null, 1)}\n`)
+    return { functions: Object.fromEntries(Object.entries(functions).map(([pack, digests]) => [pack, digests.length])), skipped, refused }
   } finally {
     fs.rmSync(work, { recursive: true })
   }
@@ -477,8 +491,13 @@ async function run([module, script, pack, file, profile]) {
   const another = async () => (await started('?another')).sdk
   const work = await import(pathToFileURL(script).href)
   const names = new Set()
+  const failed = {}
+  const ran = (name, error) => {
+    if (error === undefined) names.add(name)
+    else failed[name] = error instanceof Error ? error.message : String(error)
+  }
   try {
-    await work[pack](sdk, path.basename(file), new Uint8Array(fs.readFileSync(file)), (name) => names.add(name), another)
+    await work[pack](sdk, path.basename(file), new Uint8Array(fs.readFileSync(file)), ran, another)
   } catch (error) {
     if (error instanceof WebAssembly.RuntimeError) throw error
     return console.log(JSON.stringify({ names: [], refused: error instanceof Error ? error.message : String(error) }))
@@ -486,7 +505,7 @@ async function run([module, script, pack, file, profile]) {
   const room = 1 << 20
   const at = wasm.__wbindgen_malloc(room, 8)
   fs.writeFileSync(profile, Buffer.from(wasm.memory.buffer, at, wasm.__write_profile(at, room)))
-  console.log(JSON.stringify({ names: [...names] }))
+  console.log(JSON.stringify({ names: [...names], failed }))
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -504,9 +523,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       process.exit(2)
     }
     if (command === 'record') {
-      const { functions, skipped } = await record(asked)
+      const { functions, skipped, refused } = await record(asked)
       console.log(`engine-packs: ${JSON.stringify(functions)} functions listed in ${asked.list}`)
       for (const { pack, file, why } of skipped) console.warn(`engine-packs: ${pack} without ${file}: ${why}`)
+      for (const { pack, run, why } of refused) console.warn(`engine-packs: ${pack} without ${run}, refused on every document: ${why}`)
     } else {
       const { known, functions, sizes } = await split(asked)
       const mb = (bytes) => `${(bytes / 1e6).toFixed(1)} MB`

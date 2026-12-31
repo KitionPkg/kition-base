@@ -491,7 +491,7 @@ describe('useKitSession', () => {
 
     it("has the host's document/save wait for a comment that waits for its part of the engine", async () => {
       const { hostPeer, session, rerender } = await mount(undefined, false, true, {}, { canComment: true, commentCommands: ['layer.new'] })
-      fake.session = { ...session, doc: Object.assign(Object.create(session.doc as object) as object, { info: { ...session.doc!.info, dirty: true }, commentWaits: true }) as never }
+      fake.session = { ...session, held: true }
       await rerender()
       expect(await hostPeer.request('document/state', {})).toMatchObject({ dirty: true })
       ;(session.save as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce(true)

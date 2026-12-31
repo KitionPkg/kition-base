@@ -1,4 +1,4 @@
-import type { KitEngineRequest } from './kitEngine'
+import type { KitEngineRequest, KitToolMethod } from './kitEngine'
 import { KitEngineRefusal, RESOURCES_REASON } from './refusal'
 
 /**
@@ -14,6 +14,8 @@ export type EnginePacks = {
    * of the engine's member. What is in none of them may need every pack.
    */
   readonly runs: Readonly<Record<string, readonly string[]>>
+  /** The members an editor calls that only read the document: what comes after one does not wait for it. */
+  readonly reads?: readonly string[]
   ready(name: string): boolean
   /**
    * Reads one pack while the engine goes on, until `signal` ends it; tries again when asked again. The
@@ -30,46 +32,80 @@ const AT_ONCE: ReadonlySet<Method> = new Set<Method>(['open', 'create', 'render'
 /** Whether a request waits for no part of the engine, and for nothing that does. */
 export const runsAtOnce = (request: KitEngineRequest) => AT_ONCE.has(request.method)
 
-/** The engine's members behind a request that is not named after one. */
-const MEMBERS: { readonly [method in Method]?: readonly string[] } = {
-  takeBack: ['takeBackStep'],
-  agentInspect: ['agentInspect'],
-  agentCommands: ['agentCommands'],
-  disabledCommands: ['disabledCommands'],
-  check: ['check', 'invalidValues'],
-  invalidValues: ['invalidValues'],
-  takeOutput: ['takeOutput'],
-  save: ['save'],
-  saveWithKdmState: ['save', 'snapshot', 'blobs', 'version'],
-  markSaved: ['markSaved'],
-  saveDropped: ['saveDropped'],
-  kdmStateSnapshot: ['snapshot', 'blobs', 'version'],
-  kdmStateVersion: ['version'],
-  kdmStateDocId: ['version'],
-  kdmStateExport: ['exportChanges', 'blobsSince'],
-  kdmStateImport: ['importChanges'],
-  kdmStateMerge: ['mergeChanges'],
-  kdmStateCompare: ['compareChanges'],
-  kdmStateRestore: ['restoreState'],
-  touchedObjects: ['touchedObjects'],
-  liveStart: ['startLive', 'version'],
-  liveExport: ['exportLiveBatch', 'exportLive', 'blobsSince'],
-  liveReceive: ['receiveLive', 'editorState', 'restoreEditorState'],
-  liveAccept: ['acceptLive'],
-  modelVersion: ['version'],
-  modelChanges: ['changesSince', 'version'],
-  modelDescribe: ['modelDescribe'],
-  modelBatch: ['modelBatch'],
-  premiseRead: ['premiseRead'],
+/** What a person writes with in the engine's own tools; the others choose, point or say something. */
+export const WRITING_TOOLS: ReadonlySet<KitToolMethod> = new Set<KitToolMethod>(['toolText', 'toolKey', 'toolPreedit'])
+
+/** Whether the open document has a member of this name. */
+export type HasMember = (name: string) => boolean
+
+/** The members of the engine a request calls, a command by its id; null where that cannot be told. */
+function membersOf(request: KitEngineRequest, readOnly: boolean, has: HasMember): readonly string[] | null {
+  /** Those of them the engine has. */
+  const there = (...names: string[]) => names.filter(has)
+  /** The first of them the engine has; the last one is asked for in any case. */
+  const one = (...names: string[]) => [names.find(has) ?? names.at(-1)!]
+  switch (request.method) {
+    // An agent's step runs in a state of its own, which the everyday work has none of.
+    case 'execute':
+      return request.agent === undefined ? [request.command] : null
+    case 'invoke':
+    case 'tool':
+      return [request.name]
+    case 'takeBack':
+      return ['takeBackStep']
+    case 'agentInspect':
+      return one('agentInspect', 'inspect')
+    case 'agentCommands':
+      return one('agentCommands', 'commands')
+    case 'disabledCommands':
+      return one('disabledCommands', 'commands')
+    case 'check':
+      return [...(request.agent === true ? one('agentCheck', 'check') : ['check']), ...there('invalidValues')]
+    case 'invalidValues':
+      return there('invalidValues')
+    case 'save':
+      return ['save']
+    case 'saveWithKdmState':
+      return ['save', ...there('snapshot', 'blobs', 'version')]
+    case 'markSaved':
+      return ['markSaved']
+    case 'saveDropped':
+      return there('saveDropped')
+    case 'kdmStateSnapshot':
+      return there('snapshot', 'blobs', 'version')
+    case 'kdmStateVersion':
+    case 'modelVersion':
+      return ['version']
+    case 'kdmStateDocId':
+      return []
+    case 'kdmStateExport':
+      return ['exportChanges', ...one('blobsSince', 'blobs')]
+    case 'kdmStateImport':
+      return [...added(request.blobs), 'importChanges']
+    case 'kdmStateMerge':
+      return [...added(request.blobs), 'mergeChanges']
+    case 'kdmStateCompare':
+      return ['compareChanges']
+    case 'kdmStateRestore':
+      return [...added(request.blobs), 'restoreState']
+    case 'liveStart':
+      return ['startLive', ...there('version')]
+    // Who only looks at the document has no change to send, and no picture that goes with one.
+    case 'liveExport':
+      return [...one('exportLiveBatch', 'exportLive'), ...(readOnly ? [] : one('blobsSince', 'blobs'))]
+    case 'liveReceive':
+      return [...added(request.blobs), 'receiveLive', ...there('editorState', 'restoreEditorState', 'version'), ...(request.axisMoves?.length ? there('remoteAxisMoves') : [])]
+    case 'liveAccept':
+      return ['acceptLive']
+    case 'modelChanges':
+      return ['changesSince', 'version']
+    default:
+      return null
+  }
 }
 
-/** The names `runs` knows a request by; none for one it cannot know. */
-function namesOf(request: KitEngineRequest): readonly string[] {
-  // An agent's step runs in a state of its own, which the everyday work has none of.
-  if (request.method === 'execute') return request.agent === undefined ? [request.command] : []
-  if (request.method === 'invoke' || request.method === 'tool') return [request.name]
-  return MEMBERS[request.method] ?? []
-}
+/** The member the blobs that come with a request go in by; none without any. */
+const added = (blobs: ArrayBuffer) => (blobs.byteLength ? ['addBlobs'] : [])
 
 /** How long a pack that could not be read waits until it is read again (milliseconds): twice as long each time, to half a minute. */
 const RETRY_MS = 1000
@@ -93,27 +129,58 @@ type Reading = { failed: number; waiters: Set<Waiter>; now: (() => void) | null 
  */
 export class PackGate {
   private readonly runs: ReadonlyMap<string, ReadonlySet<string>>
+  private readonly pure: ReadonlySet<string>
   private readonly reading = new Map<string, Reading>()
-  /** They are read in the background. */
+  /** They are read in the background; or the server has one of them no more, until the connection is back. */
   private all = false
 
   constructor(private readonly packs: EnginePacks) {
     this.runs = new Map(Object.entries(packs.runs).map(([pack, names]) => [pack, new Set(names)]))
+    this.pure = new Set(packs.reads)
   }
 
   /**
-   * The wait of `request` for what it needs; null when it can run now. Who only looks at the document
-   * (`readOnly`) reads no more than what is done needs: the first pack answers what it was seen to
-   * answer. `keep`: it would be lost when it is refused, or what comes after it done in another place.
+   * The packs `request` needs that are not there yet, in the order they are read. Who only looks at the
+   * document (`readOnly`) needs no more than what is done does: the first pack answers what it was seen to
+   * answer. What no work of the list did may need them all.
    */
-  wait(request: KitEngineRequest, readOnly: boolean, keep: boolean): Promise<void> | null {
-    const packs = runsAtOnce(request) ? [] : this.needed(request, readOnly).filter((name) => !this.packs.ready(name))
-    return packs.length ? this.read(packs, keep) : null
+  needs(request: KitEngineRequest, readOnly: boolean, has: HasMember): readonly string[] {
+    const { names } = this.packs
+    if (runsAtOnce(request) || names.every((name) => this.packs.ready(name))) return []
+    const members = membersOf(request, readOnly, has)
+    if (members?.length === 0) return []
+    const order = ['core', ...names]
+    const places = (members ?? []).map((name) => order.findIndex((pack) => this.runs.get(pack)?.has(name)))
+    // For who edits, the first pack's own work needs the next one too: a document that changes is laid out and followed in other ways.
+    const needed = members === null || places.includes(-1) ? names : names.slice(0, Math.max(...places, readOnly ? 0 : 1))
+    return needed.filter((name) => !this.packs.ready(name))
   }
 
-  /** Whether who only looks at a document asks the engine for this. */
+  /** Reads `names`; `keep`: what waits for them would be lost if it were refused. `signal` ends the wait: the document was closed. */
+  async read(names: readonly string[], keep: boolean, signal?: AbortSignal): Promise<void> {
+    for (const name of names) {
+      await new Promise<void>((resolve, reject) => {
+        const left = () => {
+          this.reading.get(name)?.waiters.delete(waiter)
+          reject(new Error('the document was closed'))
+        }
+        const end = () => signal?.removeEventListener('abort', left)
+        const waiter: Waiter = { givesUp: (gone) => gone || !keep || name !== this.packs.names[0], came: () => (end(), resolve()), refused: (error) => (end(), reject(error)) }
+        if (signal?.aborted) return left()
+        signal?.addEventListener('abort', left)
+        this.bring(name, waiter)
+      })
+    }
+  }
+
+  /** Whether the engine's member `name` changes nothing of the document, as far as is known. */
   looks(name: string): boolean {
-    return this.runs.get('core')?.has(name) === true
+    return this.reads(name) || this.runs.get('core')?.has(name) === true
+  }
+
+  /** Whether the engine's member `name` only reads the document. */
+  reads(name: string): boolean {
+    return this.pure.has(name)
   }
 
   /** Reads every pack in the background, one after the other. */
@@ -121,27 +188,21 @@ export class PackGate {
     if (this.all || this.packs.names.every((name) => this.packs.ready(name))) return
     this.all = true
     void (async () => {
-      for (const name of this.packs.names) await new Promise<void>((came) => this.bring(name, { givesUp: () => false, came, refused: () => came() }))
-      this.all = false
+      let gone = false
+      for (const name of this.packs.names) await new Promise<void>((came) => this.bring(name, { givesUp: (missing) => missing, came, refused: () => ((gone = true), came()) }))
+      this.all = gone
     })()
   }
 
   /** Reads what could not be had again now: the connection is back. */
   retry() {
-    for (const { now } of this.reading.values()) now?.()
+    if (!this.reading.size) this.all = false
+    for (const { now } of [...this.reading.values()]) now?.()
   }
 
-  private needed(request: KitEngineRequest, readOnly: boolean): readonly string[] {
-    const { names } = this.packs
-    const order = ['core', ...names]
-    const places = namesOf(request).map((name) => order.findIndex((pack) => this.runs.get(pack)?.has(name))).filter((place) => place >= 0)
-    if (!places.length) return names
-    // For who edits, the first pack's own work needs the next one too: a document that changes is laid out and followed in other ways.
-    return names.slice(0, Math.max(...places, readOnly ? 0 : 1))
-  }
-
-  private async read(names: readonly string[], keep: boolean) {
-    for (const name of names) await new Promise<void>((came, refused) => this.bring(name, { givesUp: (gone) => gone || !keep || name !== this.packs.names[0], came, refused }))
+  /** Tells who waits of a pack that came another way: the engine read it itself, at once. */
+  look() {
+    for (const [name, { now }] of [...this.reading]) if (this.packs.ready(name)) now?.()
   }
 
   private bring(name: string, waiter: Waiter) {

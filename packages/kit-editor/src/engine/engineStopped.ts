@@ -25,11 +25,13 @@ export const lostPack = (error: unknown): string | null => (error instanceof Web
 
 /**
  * `target`, an engine's document, whose calls tell `trapped` when one traps, also where the caller
- * takes the error for a plain refusal.
+ * takes the error for a plain refusal. Once its engine `stopped`, no call reaches it any more: what was
+ * under way when it trapped may hold the document still.
  */
-export function watched<T extends object>(target: T, trapped: (error: unknown) => void): T {
+export function watched<T extends object>(target: T, trapped: (error: unknown) => void, stopped: () => boolean = () => false): T {
   const calls = new Map<PropertyKey, { method: unknown; call: (...args: unknown[]) => unknown }>()
   const watch = <R>(work: () => R): R => {
+    if (stopped()) throw new KitEngineStopped('it is asked nothing more')
     try {
       return work()
     } catch (error) {
@@ -52,6 +54,6 @@ export function watched<T extends object>(target: T, trapped: (error: unknown) =
       calls.set(key, { method, call })
       return call
     },
-    set: (_, key, value) => Reflect.set(target, key, value, target),
+    set: (_, key, value) => watch(() => Reflect.set(target, key, value, target)),
   })
 }

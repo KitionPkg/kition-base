@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { KitEngineRequest, KitEngineResponse } from './kitEngine'
 import type { KitModuleManifest } from './kitModule'
 
-type State = { asked: string[]; early: string[]; did: string[]; opening: (() => void) | null; start: () => void; come: (name: string) => void; lose: (name: string, gone?: boolean) => void }
+type State = { asked: string[]; early: string[]; did: string[]; opening: (() => void) | null; first: Record<string, () => void>; readNow: (name: string) => void; start: () => void; come: (name: string) => void; lose: (name: string, gone?: boolean) => void }
 
 /** The worker with an engine in packs: what it reads when, and what waits for it. */
 describe('a worker with an engine in packs', () => {
@@ -134,7 +134,7 @@ describe('a worker with an engine in packs', () => {
     state.come('rare')
     expect(result(await answered(last))).toBe('"Abcd#ef"')
     expect(saved(await answered(second))).toBe('Abcd#e')
-    expect(state.did).toEqual(['startLive', 'text.insert', 'typeKeys', 'text.insert', 'save', 'exportLive', 'chart.insert', 'typeKeys', 'save', 'text.insert'])
+    expect(state.did).toEqual(['startLive', 'text.insert', 'typeKeys', 'text.insert', 'save', 'exportLive', 'blobsSince', 'chart.insert', 'typeKeys', 'save', 'text.insert'])
     expect(state.early).toEqual([])
     expect(held()).toBe(0)
   })
@@ -172,7 +172,15 @@ describe('a worker with an engine in packs', () => {
     expect(unsaved()).toEqual([true, true])
   })
 
+  /** A KDM state whose changes are all comments, as the worker's comment backstop reads them. */
+  const onlyComments = () =>
+    vi.doMock('@kition/kdm', () => ({
+      ChangeAudit: { load: () => ({ version: () => ({ encode: () => new Uint8Array(17) }), follow: () => undefined, touched: () => new Set(['CommentThread']) }) },
+      touchesOnlyComments: () => true,
+    }))
+
   it('says of a commenter that a comment waits, and is not kept yet', async () => {
+    onlyComments()
     const state = await opened(true, { canComment: true, manifest: { ...manifest, commentCommands: ['comment.add'] } as KitModuleManifest })
     await ask(draw)
     const refused = send(execute('text.insert', { text: 'b' }))
@@ -182,7 +190,7 @@ describe('a worker with an engine in packs', () => {
     await vi.waitFor(() => expect(unsaved()).toEqual([true]))
     state.come('edit')
     expect((await answered(refused)).ok).toBe(false)
-    await answered(comment)
+    expect(result(await answered(comment)), 'it is made').toBe('"A*"')
     expect(unsaved()).toEqual([true, false])
     expect(state.asked, 'the last pack stays where it is').toEqual(['edit'])
   })
@@ -203,6 +211,154 @@ describe('a worker with an engine in packs', () => {
     expect((await answered(typed)).ok).toBe(true)
     expect(state.did).toEqual(['typeKeys'])
     expect(held()).toBe(0)
+  })
+
+  it("keeps a commenter's comment for as long as its pack cannot be had, and refuses what they can ask again", async () => {
+    onlyComments()
+    const state = await opened(true, { canComment: true, manifest: { ...manifest, commentCommands: ['comment.add'] } as KitModuleManifest })
+    await ask(draw)
+    const comment = send(execute('comment.add', { text: '*' }))
+    const version = send({ method: 'kdmStateSnapshot' })
+    for (let time = 1; time <= 6; time++) {
+      await vi.waitFor(() => expect(state.asked).toHaveLength(time))
+      state.lose('edit')
+      await quiet()
+      self.dispatchEvent(new Event('online'))
+    }
+    expect(comment()).toBeUndefined()
+    await vi.waitFor(() => expect(state.asked).toHaveLength(7))
+    state.come('edit')
+    expect(result(await answered(comment))).toBe('"A*"')
+    await answered(version)
+  })
+
+  it('answers each request once, and goes on, when the engine fails while something waits', async () => {
+    const state = await opened(false)
+    await ask(draw)
+    const throws = (name: string) => () => {
+      delete state.first[name]
+      throw new Error(`no ${name}`)
+    }
+    state.first.commands = throws('commands')
+    const catalog = send(execute('text.insert', { text: 'b' }))
+    expect(result(await answered(catalog))).toBe('no commands')
+    const typed = send(execute('text.insert', { text: 'c' }))
+    await vi.waitFor(() => expect(state.asked).toEqual(['edit']))
+    state.come('edit')
+    // The document cannot say whether it is saved, once the text is in.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const chart = send(execute('chart.insert', { text: '#' }))
+    const save = send({ method: 'save' })
+    await answered(typed)
+    state.first['chart.insert'] = () => void (state.first.dirty = () => {
+      throw new Error('no dirty')
+    })
+    await vi.waitFor(() => expect(state.asked).toEqual(['edit', 'rare']))
+    state.come('rare')
+    await answered(chart)
+    expect(saved(await answered(save))).toMatch(/^Ac#$|no dirty/)
+    delete state.first.dirty
+    expect(result(await ask(execute('text.insert', { text: 'd' })))).toBe('"Ac#d"')
+    const ids = posted.flatMap((message) => ('id' in message ? [message.id] : []))
+    expect(new Set(ids).size, 'one answer to each').toBe(ids.length)
+    warn.mockRestore()
+  })
+
+  it('asks a document whose engine stopped nothing more, also from what was under way', async () => {
+    const state = await opened(false)
+    await ask(draw)
+    state.come('edit')
+    await vi.waitFor(() => expect(state.asked).toEqual(['edit', 'rare']))
+    state.come('rare')
+    state.first['text.insert'] = () => {
+      throw new WebAssembly.RuntimeError('unreachable')
+    }
+    await ask({ method: 'execute', command: 'text.insert', params: { text: '!' }, agent: { state: null, set: null }, origin: { kind: 'agent', id: 'a' } } as unknown as KitEngineRequest)
+    expect(state.did, "not even the person's state is put back").toEqual(['text.insert'])
+    expect(posted).toContainEqual({ stopped: 'unreachable' })
+  })
+
+  it('has typing go on past what only reads the document', async () => {
+    const state = await opened(false)
+    await ask(draw)
+    state.come('edit')
+    await vi.waitFor(() => expect(state.asked).toEqual(['edit', 'rare']))
+    const check = send({ method: 'check', agent: true } as KitEngineRequest)
+    expect(result(await ask(type('b')))).toBeUndefined()
+    expect(state.did).toEqual(['typeKeys'])
+    expect(check(), 'an agent has its own check, which no recorded work ran').toBeUndefined()
+    state.come('rare')
+    expect((await answered(check)).ok).toBe(true)
+    expect(state.early).toEqual([])
+  })
+
+  it('has a question that changes nothing leave the document as saved as it was, and typing not wait for it', async () => {
+    const state = await opened(false)
+    await ask(draw)
+    const scopes = send({ method: 'invoke', name: 'scopes', args: [] })
+    await vi.waitFor(() => expect(held()).toBe(1))
+    expect(unsaved()).toEqual([])
+    state.come('edit')
+    expect((await answered(scopes)).ok).toBe(true)
+  })
+
+  it("follows others' work for who only looks, with the first pack alone", async () => {
+    const state = await opened(true)
+    await ask(draw)
+    const none = new ArrayBuffer(0)
+    // `liveStart` is not in what the first pack did here; the others are.
+    expect((await ask({ method: 'liveExport' })).ok).toBe(true)
+    expect((await ask({ method: 'liveReceive', seq: 1, changes: none, blobs: none } as KitEngineRequest)).ok).toBe(true)
+    await quiet()
+    expect(state.asked).toEqual([])
+    // A picture that comes with them goes in by a member that is not in it.
+    send({ method: 'liveReceive', seq: 2, changes: none, blobs: new ArrayBuffer(1) } as KitEngineRequest)
+    await vi.waitFor(() => expect(state.asked).toEqual(['edit']))
+  })
+
+  it('refuses what waits when another document takes the place of its own, and holds nothing of that one', async () => {
+    const state = await opened(false)
+    await ask(draw)
+    const typed = [send(type('b')), send(type('c')), send({ method: 'save' })]
+    await vi.waitFor(() => expect(state.asked).toEqual(['edit']))
+    expect((await ask(opening({ name: 'b.notes', bytes: new TextEncoder().encode('Other').buffer as ArrayBuffer }))).ok).toBe(true)
+    for (const answer of typed) expect(await answered(answer)).toMatchObject({ ok: false, error: 'the document was closed' })
+    expect(held()).toBe(0)
+    const next = send(type('d'))
+    await vi.waitFor(() => expect(unsaved(), 'the page hears of the new one too').toEqual([true, true]))
+    state.come('edit')
+    await answered(next)
+    expect(saved(await ask({ method: 'save' }))).toBe('Otherd')
+  })
+
+  it('goes on at once with a pack the engine read itself', async () => {
+    const state = await opened(false)
+    await ask(draw)
+    const typed = send(type('b'))
+    await vi.waitFor(() => expect(held()).toBe(1))
+    state.lose('edit')
+    await quiet()
+    state.readNow('edit')
+    const started = Date.now()
+    await ask(draw)
+    await answered(typed)
+    expect(Date.now() - started, 'not at the end of the pause').toBeLessThan(700)
+  })
+
+  it('saves and sends to others exactly what was there when that was asked', async () => {
+    const state = await opened(false)
+    await ask(draw)
+    send(type('b'))
+    const save = send({ method: 'saveWithKdmState' })
+    send(type('c'))
+    const live = send({ method: 'liveExport' })
+    const last = send(type('d'))
+    await vi.waitFor(() => expect(state.asked).toEqual(['edit']))
+    state.come('edit')
+    await answered(last)
+    expect(saved(await answered(save))).toBe('Ab')
+    expect(state.did.filter((what) => !['snapshot', 'blobs', 'blobsSince'].includes(what)).slice(0, 5)).toEqual(['typeKeys', 'save', 'typeKeys', 'exportLive', 'typeKeys'])
+    expect((await answered(live)).ok).toBe(true)
   })
 
   it('asks nothing more of an engine that stopped, whatever waits', async () => {

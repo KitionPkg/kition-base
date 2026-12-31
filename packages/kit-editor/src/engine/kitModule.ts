@@ -331,7 +331,7 @@ export type KitSavedKdmState = KitModuleKdmState & { version: ArrayBuffer }
 type KitModuleExports = {
   /** The rest of an engine that comes in packs (`enginePacks.ts`); absent for one in one piece. */
   packs?: EnginePacks
-  default: (input?: { module_or_path?: string | URL | WebAssembly.Module }) => Promise<unknown>
+  default: (input?: { module_or_path?: string | URL | WebAssembly.Module | Response }) => Promise<unknown>
   /**
    * Optional: the document a person's New makes, beside the document class's `create` and with its
    * arguments (Table: the starter table with empty records to type into).
@@ -378,7 +378,8 @@ export const compilesInPage = (manifest: KitModuleManifest) => manifest.runtime 
 async function compileFrom(href: string) {
   const response = await fetch(href)
   if (!response.ok) throw new Error(`HTTP ${response.status} for ${href}`)
-  return response.headers.get('Content-Type')?.startsWith('application/wasm') ? WebAssembly.compileStreaming(response) : WebAssembly.compile(await response.arrayBuffer())
+  // A browser compiles as it comes only what has this type, without parameters.
+  return response.headers.get('Content-Type')?.trim().toLowerCase() === 'application/wasm' ? WebAssembly.compileStreaming(response) : WebAssembly.compile(await response.arrayBuffer())
 }
 
 /**
@@ -409,7 +410,14 @@ export function loadKitModule(manifest: KitModuleManifest, engine?: Promise<WebA
         const init = (loaded as Record<string, unknown>).default
         if (typeof init === 'function') await (init as (init: { base: string }) => Promise<unknown>)({ base: sdkURL(manifest, './').href })
       } else {
-        await loaded.default({ module_or_path: (await engine) ?? sdkURL(manifest, `${manifest.module}_bg.wasm`) })
+        const file = sdkURL(manifest, `${manifest.module}_bg.wasm`)
+        try {
+          await loaded.default({ module_or_path: (await engine) ?? file })
+        } catch (error) {
+          // One of an earlier build, kept by the browser or by the page (Kition Base `tools/engine-packs.mjs`).
+          if ((error as { builds?: boolean } | null)?.builds !== true) throw error
+          await loaded.default({ module_or_path: await fetch(file, { cache: 'reload' }) })
+        }
       }
       return loaded
     })()
