@@ -1590,6 +1590,7 @@ export async function handle(request: KitEngineRequest): Promise<{ value: unknow
       const answer = guarded(open, `the engine tools' ${request.name}`, () => (method as (...args: unknown[]) => string).apply(open, request.args))
       // `toolPreedit` answers nothing when the kit shows no composition.
       const value = request.name === 'tool' ? answer : (answer as string | null | undefined) == null ? null : JSON.parse(answer)
+      if (owed.length && Array.isArray(value?.requests)) value.requests.unshift(...owed.splice(0))
       if (!request.settled && open.revision === before) return { value: { value, info: null } }
       const quiet = request.quiet === true && midGesture(value, request.settled)
       return { value: { value, info: sent(quiet ? gestureInfo(open) : info(open, request.settled)) } }
@@ -1875,6 +1876,8 @@ function leave() {
   closing = new AbortController()
   line.clear()
   toldWaiting = false
+  astray = null
+  owed = []
 }
 
 /**
@@ -1934,12 +1937,59 @@ function mayChange(request: KitEngineRequest): boolean {
   }
 }
 
+/**
+ * Why the person's last press, or key or command that moves the caret, was refused. The caret is still where it
+ * was, and all that was selected too: what they write next was meant for another place, and would take its place.
+ */
+let astray: { why: unknown } | null = null
+
+/** The keys that move the caret, as the page names them. */
+const MOVING_KEYS = /^(Arrow|Home$|End$|Page)/
+/** The commands that say where a person writes next. */
+const PLACES = /^(caret|select)\.|^edit\.(select|deselect)All$/
+
+/** What a person's request does to where they write next: puts it in a `new` place, or has what is selected go `further`; null for any other. */
+function placed(request: KitEngineRequest): 'new' | 'further' | null {
+  if (request.method === 'execute') return PLACES.test(request.command) ? (request.params?.extend === true ? 'further' : 'new') : null
+  if (request.method !== 'tool') return null
+  if (request.name === 'toolKey' && !MOVING_KEYS.test(String(request.args[0]))) return null
+  if (request.name !== 'pointer' && request.name !== 'toolKey') return null
+  try {
+    const { action, mods } = request.name === 'pointer' ? JSON.parse(String(request.args[0])) : { action: 'down', mods: JSON.parse(String(request.args[1])) }
+    return action !== 'down' && action !== 'doubleClick' ? null : mods?.shift ? 'further' : 'new'
+  } catch {
+    return null
+  }
+}
+
+/** Whether a person's request writes where the caret is, or over what is selected. */
+function writesThere(request: KitEngineRequest): boolean {
+  if (request.method === 'execute') return !request.command.startsWith('comment.') && mayChange(request)
+  if (request.method === 'tool' && request.name === 'toolKey') return request.args[0] !== 'Escape'
+  return (request.method === 'tool' || request.method === 'invoke') && mayChange(request)
+}
+
+/** Refuses what a person writes behind a press that was refused, until they say anew where; or until the whole engine is there, and they can. */
+function follows(request: KitEngineRequest) {
+  if (!astray || readOnly || byAnother(request)) return
+  const place = placed(request)
+  if (place === 'new' || packs?.whole) astray = null
+  else if (place === 'further' || writesThere(request)) throw astray.why
+}
+
 /** Takes a request of the page: it is answered now, or stands in the line. */
 function take(id: number, request: KitEngineRequest) {
   // The page answered what waits itself when it heard that the engine stopped.
   if (stopped) return
   if (!packs || runsAtOnce(request)) return answer(id, request)
-  if (!line.isBefore(byAnother(request)) && !needs(request).length) return answer(id, request)
+  if (!line.isBefore(byAnother(request)) && !needs(request).length) {
+    try {
+      follows(request)
+    } catch (error) {
+      return refuse(id, error)
+    }
+    return answer(id, request)
+  }
   void standInLine(id, request).catch((error: unknown) => refuse(id, error))
 }
 
@@ -1949,12 +1999,16 @@ function needs(request: KitEngineRequest): readonly string[] {
   return packs?.needs(request, readOnly, (name) => typeof open?.[name] === 'function', cursorAt) ?? []
 }
 
+/** What the engine asked of the page (a dialog, a status) in an answer that did not go to the page. */
+let owed: unknown[] = []
+
 /** The engine's cursor where an event of the pointer is: that of a pointer that only comes there, for a finger does not before it presses. */
 const cursorAt: CursorAt = (event) => {
   const open = doc as unknown as { pointer?: (event: string) => string } | null
   if (typeof open?.pointer !== 'function') return null
   try {
-    const { cursor } = JSON.parse(open.pointer(JSON.stringify({ ...event, action: 'move', clicks: undefined }))) as { cursor?: unknown }
+    const { cursor, requests } = JSON.parse(open.pointer(JSON.stringify({ ...event, action: 'move', clicks: undefined }))) as { cursor?: unknown; requests?: unknown[] }
+    owed.push(...(requests ?? []))
     return typeof cursor === 'string' ? cursor : null
   } catch {
     return null
@@ -1981,6 +2035,7 @@ async function standInLine(id: number, request: KitEngineRequest) {
       const keep = !another && (holds || askedFirst(request)) && !GIVEN_OUT.has(request.method) && (!readOnly || change)
       for (; names.length; names = needs(request)) await packs!.read(names, keep, signal)
     } catch (error) {
+      if (doc === open && !another && placed(request)) astray = { why: error }
       // Only the agent's reply is named in tool ids; a reply never fails for want of them.
       if (request.method !== 'modelReply' || doc !== open || stopped) throw error
       self.postMessage({ id, ok: true, value: request.value } satisfies KitEngineResponse)
@@ -1989,6 +2044,7 @@ async function standInLine(id: number, request: KitEngineRequest) {
       post({ held: --held })
     }
   }
+  follows(request)
   inTurn(id, () => answer(id, request, 0, false, open))
 }
 

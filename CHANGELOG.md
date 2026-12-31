@@ -9,16 +9,18 @@ by revision; the commit a version was built from has the tag `v<version>`.
   everyday editing, `rare` the rest. `record` makes the kit's list of what goes where by running its work on
   documents, with what that may reach next; `split` cuts by it at every build. `@kition/base/editor` shows a document
   with the first, reads the others in the background for who may edit it, and does what was asked meanwhile, saving
-  included, in order, once its pack is there. A read-only document reads another pack only for what needs one. The
-  engine's module starts only with a `core` of its own build, and `check-manifest.mjs` refuses a package that lacks a
-  pack or has one of another build. A kit whose engine is one file works as before.
+  included, in order, once its pack is there. What needs a pack that cannot be had is refused, and so is what a person
+  writes behind a press that was refused, until they say anew where. A read-only document reads another pack only for
+  what needs one. The engine's module starts only with a `core` of its own build, and `check-manifest.mjs` refuses a
+  package that lacks a pack or has one of another build. A kit whose engine is one file works as before.
 - The page reads and compiles the engine once for all its documents and hands it to their workers.
 - `aroundTool(tool, own)` of `@kition/base/editor` is for an editor that puts a call of its own around the
   document's `tool`, as one that takes a lease before a key: commands and saves come after what is still to be sent
   through it, and that counts as unsaved.
 - What a person types after an agent's command does not wait for the answer to it.
-- `useEngineTools`' `initialTakesText` says that the first tool takes text at once: the text input, and an input method
-  with it, has the keyboard from the moment the document opens.
+- `useEngineTools`' `initialTakesText` says that the first tool takes text at once: the text input, and an input
+  method with it, has the keyboard from the moment the document opens. The editing keys are its own from then on, with
+  Option, Cmd and Ctrl held too.
 - `drawing.insert` refuses, naming it, what an object of its `kind` cannot hold: `chart` without
   `kind: "chart"` (`table` and `picture` were refused so), and `text`, `warp`, `geometry`, `fill`,
   `stroke` and `effects` of a chart, a picture or a table, each with the member that says it instead.

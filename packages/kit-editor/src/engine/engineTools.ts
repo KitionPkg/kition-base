@@ -59,9 +59,10 @@ type EngineToolsOptions = {
   /** The tool selected when the document opens. */
   initial: string
   /**
-   * That tool takes text at once: the text input has the keyboard from the start, before the engine's
-   * first answer says so, which may have to wait for a part of the engine. An input method composes then,
-   * and a button pressed meanwhile does not keep the keyboard.
+   * That tool takes text at once, and always: the text input has the keyboard from the start, before the
+   * engine's first answer says so, which may have to wait for a part of the engine. An input method composes
+   * then, a button pressed meanwhile does not keep the keyboard, and the editing keys are the tool's, with
+   * Option, Cmd and Ctrl held too.
    */
   initialTakesText?: boolean
   /**
@@ -125,6 +126,9 @@ export type EngineToolAnswers = {
 
 const NO_REQUESTS: EngineToolRequest[] = []
 const NO_OVERLAYS: EngineToolOverlay[] = []
+
+/** What a tool that takes text at once (`initialTakesText`) does with a key before its first answer. */
+const TAKES_TEXT: Pick<EngineToolResponse, 'busy' | 'wantsText' | 'takesKeys'> = { busy: true, wantsText: true }
 
 /** Whether two answers show the same thing besides their overlays (`quietAnswers`). */
 function sameShown(a: EngineToolResponse, b: EngineToolResponse) {
@@ -191,6 +195,9 @@ export function useEngineTools(tool: ToolCall, ready: boolean, change: KitChange
   // Host tools stay with the host; the shared hand stands in when the kit has none of its own.
   const hostTool = viewer ? HAND_TOOL : options.hostTools?.[active] ?? (active === HAND_TOOL.id && !tools.some((item) => item.id === active) ? HAND_TOOL : undefined)
   activeChoice.current = active
+  /** Until the engine's first answer: the tool that is active takes text. */
+  const takesTextAtOnce = useRef(false)
+  takesTextAtOnce.current = ready && !viewer && options.initialTakesText === true && active === options.initial
   const hostIds = useRef(new Set<string>())
   hostIds.current = new Set(Object.keys(options.hostTools ?? {}))
   if (!tools.some((item) => item.id === HAND_TOOL.id)) hostIds.current.add(HAND_TOOL.id)
@@ -533,7 +540,7 @@ export function useEngineTools(tool: ToolCall, ready: boolean, change: KitChange
     // The latest answer, not the one this render saw: a held key given back as soon as the
     // release is answered comes before React renders that answer (Delete after a marquee would
     // otherwise go to the tool as the finished gesture's key, and delete nothing).
-    const response = latestResponse.current
+    const response = latestResponse.current ?? (takesTextAtOnce.current ? TAKES_TEXT : null)
     if (response?.wantsText && !command) {
       if (event.key.length === 1) {
         send('toolText', [event.key, zoom.current], true)
@@ -609,7 +616,7 @@ export function useEngineTools(tool: ToolCall, ready: boolean, change: KitChange
 
   // The same object until one of its parts changes, so an editor that hands it on (a context's
   // value) does not render everything again for each answer that changed none of them.
-  const wantsText = (response ? Boolean(response.wantsText) : ready && !viewer && options.initialTakesText === true) && !hostTool
+  const wantsText = (response ? Boolean(response.wantsText) : takesTextAtOnce.current) && !hostTool
   /** Whether the active tool is locked (the engine's last answer). */
   const locked = Boolean(response?.toolLocked) && !hostTool
   const caret = (wantsText && validCaret(response?.caret)) || null

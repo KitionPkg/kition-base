@@ -167,7 +167,7 @@ export class PackGate {
    */
   needs(request: KitEngineRequest, readOnly: boolean, has: HasMember, cursorAt: CursorAt = () => null): readonly string[] {
     const { names } = this.packs
-    if (runsAtOnce(request) || names.every((name) => this.packs.ready(name))) return []
+    if (runsAtOnce(request) || this.whole) return []
     const members = request.method === 'tool' && request.name === 'toolKey' && runsCommand(request.args[1]) ? null : membersOf(request, readOnly, has)
     if (members?.length === 0) return []
     const order = ['core', ...names]
@@ -202,6 +202,11 @@ export class PackGate {
     return this.carries || cursor === 'text'
   }
 
+  /** Whether every pack is there. */
+  get whole(): boolean {
+    return this.packs.names.every((name) => this.packs.ready(name))
+  }
+
   /** Reads `names`; `keep`: what waits for them would be lost if it were refused. `signal` ends the wait: the document was closed. */
   async read(names: readonly string[], keep: boolean, signal?: AbortSignal): Promise<void> {
     for (const name of names) {
@@ -231,7 +236,7 @@ export class PackGate {
 
   /** Reads every pack in the background, one after the other. */
   readAll() {
-    if (this.all || this.packs.names.every((name) => this.packs.ready(name))) return
+    if (this.all || this.whole) return
     this.all = true
     void (async () => {
       let gone = false

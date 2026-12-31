@@ -305,6 +305,29 @@ it('has the text input on before the first answer for a tool that takes text at 
   expect(kit.sent.filter((what) => !what.startsWith('toolState'))).toEqual(['toolText \u4f60\u597d', 'toolKey Enter', 'toolText b'])
 })
 
+it('has the editing keys go to a tool that takes text at once before its first answer, in their order, whatever is held with them', async () => {
+  const kit = await mount({ ...text, busy: true }, true, { takesText: true, hold: true })
+  document.querySelector<HTMLTextAreaElement>('.kui-text-sink')!.focus()
+  kit.sent.length = 0
+  act(() => kit.tools.typeText('a'))
+  expect(kit.tools.keyDown({ key: 'ArrowLeft', altKey: true, shiftKey: false, metaKey: false, ctrlKey: false })).toBe(true)
+  for (const held of [{ metaKey: true }, { ctrlKey: true, shiftKey: true }]) kit.key({ key: 'ArrowLeft', ...held })
+  kit.key({ key: 'Tab' })
+  kit.key({ key: 'Backspace', altKey: true })
+  // A shortcut's letter is the editor's.
+  expect(kit.tools.keyDown({ key: 'b', metaKey: true, shiftKey: false, altKey: false, ctrlKey: false })).toBe(false)
+  act(() => kit.tools.typeText('b'))
+  await kit.release()
+  expect(kit.sent.filter((what) => !what.startsWith('toolState'))).toEqual(['toolText a', 'toolKey ArrowLeft', 'toolKey ArrowLeft', 'toolKey ArrowLeft', 'toolKey Tab', 'toolKey Backspace', 'toolText b'])
+})
+
+it('leaves such keys to the editor before the first answer of any other tool', async () => {
+  const kit = await mount(idle, false, { hold: true })
+  for (const held of [{ altKey: true }, { metaKey: true }, { ctrlKey: true }]) expect(kit.tools.keyDown({ key: 'ArrowLeft', shiftKey: false, altKey: false, metaKey: false, ctrlKey: false, ...held })).toBe(false)
+  expect(kit.tools.keyDown({ key: 'Tab', shiftKey: false, altKey: false, metaKey: false, ctrlKey: false })).toBe(false)
+  await kit.release()
+})
+
 it('does not have the text input on before the first answer for another tool', async () => {
   const kit = await mount(idle, true, { hold: true })
   expect(kit.tools.wantsText).toBe(false)

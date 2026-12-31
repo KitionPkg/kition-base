@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { KitEngineRequest, KitEngineResponse } from './kitEngine'
 import type { KitModuleManifest } from './kitModule'
 
-type State = { asked: string[]; early: string[]; did: string[]; opening: (() => void) | null; first: Record<string, () => void>; readNow: (name: string) => void; start: () => void; come: (name: string) => void; lose: (name: string, gone?: boolean) => void }
+type State = { asked: string[]; early: string[]; did: string[]; opening: (() => void) | null; first: Record<string, () => void>; moves: number[]; requests: unknown[]; readNow: (name: string) => void; start: () => void; come: (name: string) => void; lose: (name: string, gone?: boolean) => void }
 
 /** The worker with an engine in packs: what it reads when, and what waits for it. */
 describe('a worker with an engine in packs', () => {
@@ -439,6 +439,106 @@ describe('a worker with an engine in packs', () => {
     await answered(typed)
     expect(state.did).toEqual(['pointer', 'typeKeys', 'pointer on an object', 'pointer on an object', 'typeKeys'])
     expect(state.early).toEqual([])
+  })
+
+  const press = (x: number, clicks = 1): KitEngineRequest => ({ method: 'tool', name: 'pointer', args: [JSON.stringify({ action: 'down', x, y: 1, zoom: 1, clicks, mods: {} })], settled: true })
+  const pressKey = (name: string, mods = {}): KitEngineRequest => ({ method: 'tool', name: 'toolKey', args: [name, JSON.stringify(mods), 1], settled: true })
+
+  it('has a press asked before any pack came wait for the last one too when it turns out to be on an object, and what is typed after it', async () => {
+    const state = await opened(false)
+    await ask(draw)
+    const object = send(press(150))
+    const typed = send(type('b'))
+    await vi.waitFor(() => expect(state.asked).toEqual(['edit']))
+    expect(state.moves, 'the pointer is not asked before its pack is there').toEqual([])
+    state.come('edit')
+    await vi.waitFor(() => expect(state.asked).toEqual(['edit', 'rare']))
+    await quiet()
+    expect([object(), typed(), state.did]).toEqual([undefined, undefined, []])
+    state.come('rare')
+    await answered(typed)
+    expect(state.did).toEqual(['pointer on an object', 'typeKeys'])
+    expect(state.early).toEqual([])
+    expect(held()).toBe(0)
+    state.moves = []
+    await ask(press(50))
+    expect(state.moves, 'nothing is asked of the pointer once all is there').toEqual([])
+  })
+
+  it('refuses what is written behind a press that was refused, until the person says anew where', async () => {
+    const state = await opened(false)
+    await ask(draw)
+    state.come('edit')
+    await vi.waitFor(() => expect(state.asked).toEqual(['edit', 'rare']))
+    expect((await ask(execute('caret.right'))).ok).toBe(true)
+    const refused = { ok: false, reason: 'resources-unavailable' }
+    let asked = 1
+    /** The pack is found gone, as often as whoever waits for it tries. */
+    const gone = async (answer: () => KitEngineResponse | undefined) => {
+      while (!answer()) {
+        await vi.waitFor(() => expect(answer() ?? state.asked.length > asked).toBeTruthy())
+        if (answer()) break
+        asked = state.asked.length
+        state.lose('rare', true)
+        await quiet()
+        if (!answer()) self.dispatchEvent(new Event('online'))
+      }
+      return answer()
+    }
+    state.did = []
+    const object = send(press(150))
+    const behind = [send(type('b')), send(pressKey('Backspace')), send(execute('text.insert', { text: 'c' })), send(pressKey('ArrowRight', { shift: true })), send(execute('caret.right', { extend: true })), send(type('d'))]
+    expect(await gone(object)).toMatchObject(refused)
+    for (const answer of behind) expect(await answered(answer)).toMatchObject(refused)
+    expect((await ask(type('e'))).ok, 'nor later').toBe(false)
+    expect(state.did, 'nothing took the place of what was selected').toEqual([])
+    expect((await ask(execute('comment.add', { text: '*' }))).ok, 'a comment takes no place').toBe(true)
+    expect((await ask({ method: 'save' })).ok).toBe(true)
+    expect((await ask(press(50))).ok).toBe(true)
+    expect((await ask(type('f'))).ok).toBe(true)
+    // The same with a key: Cmd and an arrow, then an arrow alone.
+    expect(await gone(send(pressKey('ArrowRight', { command: true })))).toMatchObject(refused)
+    expect(await ask(type('g'))).toMatchObject(refused)
+    expect((await ask(pressKey('ArrowRight'))).ok).toBe(true)
+    expect((await ask(type('h'))).ok).toBe(true)
+    // And with a command. One that is refused and moves no caret holds up nothing.
+    expect(await gone(send(press(150, 2)))).toMatchObject(refused)
+    expect((await ask(execute('caret.right'))).ok).toBe(true)
+    expect(await gone(send(execute('chart.insert', { text: '#' })))).toMatchObject(refused)
+    expect((await ask(type('i'))).ok).toBe(true)
+    expect(state.did.filter((what) => what !== 'blobs' && what !== 'snapshot')).toEqual(['comment.add', 'save', 'pointer', 'typeKeys', 'toolKey', 'typeKeys', 'caret.right', 'typeKeys'])
+    expect(state.early).toEqual([])
+  })
+
+  it('writes on behind a press that was refused once the whole engine came', async () => {
+    const state = await opened(false)
+    await ask(draw)
+    state.come('edit')
+    const object = send(press(150))
+    for (let time = 1; time <= 5; time++) {
+      await vi.waitFor(() => expect(state.asked).toHaveLength(1 + time))
+      state.lose('rare')
+      await quiet()
+      self.dispatchEvent(new Event('online'))
+    }
+    expect((await answered(object)).ok).toBe(false)
+    expect((await ask(type('b'))).ok).toBe(false)
+    await vi.waitFor(() => expect(state.asked).toHaveLength(7))
+    state.come('rare')
+    await quiet()
+    expect((await ask(type('c'))).ok).toBe(true)
+    expect(state.did).toEqual(['typeKeys'])
+  })
+
+  it('has the page hear what the engine asks of it while a press is looked at', async () => {
+    const state = await opened(false)
+    await ask(draw)
+    state.come('edit')
+    await vi.waitFor(() => expect(state.asked).toEqual(['edit', 'rare']))
+    state.requests = [{ kind: 'status', text: 'Not found' }]
+    const requests = (answer: KitEngineResponse) => answer.ok === true && (answer.value as { value: { requests: unknown[] } }).value.requests
+    expect(requests(await ask(press(50)))).toEqual([{ kind: 'status', text: 'Not found' }])
+    expect(requests(await ask(press(50))), 'once').toEqual([])
   })
 
   it('asks nothing more of an engine that stopped, whatever waits', async () => {

@@ -17,6 +17,10 @@ export const state = {
   opening: null,
   /** What a member does before its own work, by its name: throws, say. */
   first: {},
+  /** Where the pointer only came, in order. */
+  moves: [],
+  /** What the engine asks of the page with its next answer. */
+  requests: [],
   start() {
     ready.clear()
     waiting.clear()
@@ -25,6 +29,8 @@ export const state = {
     state.did = []
     state.opening = null
     state.first = {}
+    state.moves = []
+    state.requests = []
   },
   /** The engine reads a pack itself, at once, as for a function that was called before it came. */
   readNow: (name) => void ready.add(name),
@@ -39,7 +45,7 @@ export const packs = {
   names: ['edit', 'rare'],
   runs: {
     core: ['edit.copy', 'version', 'check', 'exportLive', 'receiveLive', 'editorState', 'restoreEditorState', 'caret.right', 'toolState'],
-    edit: ['text.insert', 'comment.add', 'typeKeys', 'tools', 'scopes', 'save', 'snapshot', 'blobs', 'blobsSince', 'startLive', 'acceptLive', 'pointer'],
+    edit: ['text.insert', 'comment.add', 'typeKeys', 'tools', 'scopes', 'save', 'snapshot', 'blobs', 'blobsSince', 'startLive', 'acceptLive', 'pointer', 'toolKey'],
   },
   reads: ['agentScopes', 'scopes', 'tools', 'chart.list'],
   ready: (name) => ready.has(name),
@@ -151,14 +157,20 @@ export class PackedDocument extends NotesDocument {
 
   /** Text on the left, an object on the right: the cursor is that of the pointer's last place, whatever place is asked for. */
   toolState() {
-    return JSON.stringify({ requests: [], overlays: [], cursor: this.at < 100 ? 'text' : 'move', busy: false, wantsText: true })
+    return JSON.stringify({ requests: state.requests.splice(0), overlays: [], cursor: this.at < 100 ? 'text' : 'move', busy: false, wantsText: true })
   }
 
   pointer(event) {
     const { action, x, clicks = 1 } = JSON.parse(event)
     this.at = x
+    if (action === 'move') state.moves.push(x)
     if (action !== 'move') this.does(x < 100 && clicks === 1 ? 'pointer' : 'pointer on an object')
     else if (!ready.has('edit')) state.early.push('pointer')
+    return this.toolState()
+  }
+
+  toolKey() {
+    this.does('toolKey')
     return this.toolState()
   }
 
