@@ -4,13 +4,13 @@
  * tools send their events one at a time, so with a slow engine Shift+Arrow keys pile up, and Cmd+B
  * pressed right after them must reach the engine after them, or it formats part of the selection.
  */
-import { act } from 'react'
+import { act, useMemo } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useEngineTools, type EngineToolResponse } from './engineTools'
 import type { KitHost } from './kitHost'
 import type { KitModuleManifest } from './kitModule'
-import { useKitDocument } from './useKitDocument'
+import { aroundTool, useKitDocument } from './useKitDocument'
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean
@@ -76,13 +76,19 @@ async function mountDocument() {
   return { engine, current }
 }
 
-async function mount() {
+type Session = ReturnType<typeof useKitDocument<null>>
+
+/** `around`: the editor's own call around the document's `tool`, as one that takes leases before a key has it. */
+async function mount(around?: (session: Session) => Session['tool'], prepare?: (engine: ReturnType<typeof slowEngine>) => void) {
   const engine = slowEngine(5)
+  prepare?.(engine)
   const current = {} as { session: ReturnType<typeof useKitDocument<null>>; tools: ReturnType<typeof useEngineTools> }
   function Probe() {
     const session = useKitDocument(host, manifest, 'a.kit', false, () => null)
     current.session = session
-    current.tools = useEngineTools(session.tool, session.doc != null, session.change, { initial: 'text' })
+    const { tool, inOrder } = session
+    const own = useMemo(() => (around ? around({ tool, inOrder } as Session) : tool), [tool, inOrder])
+    current.tools = useEngineTools(own, session.doc != null, session.change, { initial: 'text' })
     return null
   }
   const root = createRoot(document.createElement('div'))
@@ -265,6 +271,83 @@ describe('commands after engine tool events', () => {
     expect(engine.posted.slice(0, 5)).toEqual(['pointer', 'toolText', 'toolKey ArrowRight', 'typed', 'save'])
     await act(async () => new Promise((resolve) => setTimeout(resolve, 30)))
     expect(current.session.held).toBe(false)
+  })
+
+  it("keeps the order, and holds what is typed, with an editor's own call around the tool", async () => {
+    const asked: string[] = []
+    // It asks the engine which objects a key would touch before it sends the key.
+    const { engine, current } = await mount(({ tool, inOrder }) => aroundTool(tool, ((name, args, settled) => name !== 'toolKey' ? tool(name, args, settled) : inOrder(async () => {
+      asked.push('scopes')
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      return tool(name, args, settled)
+    })) as Session['tool']))
+    Object.assign(engine, { held: { waiting: 1, refused: 0 } })
+    engine.posted.length = 0
+    await act(async () => {
+      for (let index = 0; index < 3; index += 1) expect(current.tools.keyDown(shiftRight)).toBe(true)
+      void current.session.run('format.bold', {})
+    })
+    expect(current.session.held, 'the engine has not been given all of it').toBe(true)
+    await act(async () => void (await current.session.save()))
+    expect(engine.posted.filter((what) => what !== 'toolState').slice(0, 5)).toEqual(['toolKey ArrowRight', 'toolKey ArrowRight', 'toolKey ArrowRight', 'execute format.bold', 'save'])
+    expect(asked).toHaveLength(3)
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 30)))
+    expect(current.session.held).toBe(false)
+  })
+
+  it('does not call a document unsaved for what goes to others while the engine waits', async () => {
+    const { engine, current } = await mount()
+    let sent!: () => void
+    const liveExport = vi.fn(() => new Promise((resolve) => (sent = () => resolve(null))))
+    Object.assign(engine, { held: { waiting: 1, refused: 0 }, liveExport, info: { ...engine.info, kdmState: new Uint8Array(1) } })
+    let exported!: Promise<unknown>
+    act(() => void (exported = current.session.kdmState!.liveExport().catch((error: unknown) => error)))
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 30)))
+    expect(liveExport).toHaveBeenCalledOnce()
+    expect(current.session.held).toBe(false)
+    await act(async () => void current.tools.keyDown(shiftRight))
+    expect(current.session.held, 'a key behind it is a person\'s').toBe(true)
+    await act(async () => {
+      sent()
+      await exported
+      await new Promise((resolve) => setTimeout(resolve, 60))
+    })
+    expect(current.session.held).toBe(false)
+  })
+
+  it("sends an agent's work in its place, and what a person types next without waiting for its answer", async () => {
+    const { engine, current } = await mount()
+    let done!: (answer: string) => void
+    engine.execute.mockImplementationOnce((command: string) => {
+      engine.posted.push(`execute ${command}`)
+      return new Promise<never>((resolve) => (done = resolve as never))
+    })
+    engine.posted.length = 0
+    let ran!: Promise<unknown>
+    await act(async () => {
+      current.tools.keyDown(shiftRight)
+      ran = current.session.run('chart.insert', {}, null, { origin: { kind: 'agent', id: 'a' } as never })
+      current.tools.keyDown(shiftRight)
+      await new Promise((resolve) => setTimeout(resolve, 30))
+    })
+    expect(engine.posted.slice(0, 3)).toEqual(['toolKey ArrowRight', 'execute chart.insert', 'toolKey ArrowRight'])
+    await act(async () => {
+      done('made')
+      expect(await ran).toBe('made')
+    })
+  })
+
+  it('asks for the list of tools again after the next change when it could not be had', async () => {
+    let there = false
+    const { current } = await mount(undefined, ({ tool }) => {
+      const answer = tool.getMockImplementation()!
+      tool.mockImplementation((name: string, args: unknown[]) => (name !== 'tools' ? answer(name, args) : there ? Promise.resolve({ value: [{ id: 'text' }], changed: false }) as never : Promise.reject(new Error('not there'))))
+    })
+    expect(current.tools.tools).toEqual([])
+    there = true
+    await act(async () => void (await current.session.run('format.bold')))
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 30)))
+    expect(current.tools.tools).toEqual([{ id: 'text' }])
   })
 
   it('does not give what a person did in one document to the one opened after it', async () => {

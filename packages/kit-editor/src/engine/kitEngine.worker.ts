@@ -1900,6 +1900,9 @@ const READS: ReadonlySet<KitEngineRequest['method']> = new Set<KitEngineRequest[
 /** What the host asks for to keep or to send on, with the version it is of; it can ask again. */
 const GIVEN_OUT: ReadonlySet<KitEngineRequest['method']> = new Set<KitEngineRequest['method']>(['kdmStateSnapshot', 'kdmStateVersion', 'kdmStateExport', 'modelVersion'])
 
+/** What the editor asks for its person, who may have done something already that rests on the answer: which objects a key would touch, whether a shortcut can run. */
+const ASKED_FIRST: ReadonlySet<KitEngineRequest['method']> = new Set<KitEngineRequest['method']>(['disabledCommands', 'invoke', 'tool'])
+
 /** Whether what comes after the request rests on it: its text stands where this one put the caret. */
 function holdsUp(request: KitEngineRequest): boolean {
   if (READS.has(request.method) || (request.method === 'modelBatch' && !batchWrites(request.request))) return false
@@ -1962,7 +1965,7 @@ async function standInLine(id: number, request: KitEngineRequest) {
     post({ held: ++held })
     try {
       // What a person did in the document would be lost if it were refused.
-      await packs!.read(names, !another && holds && !GIVEN_OUT.has(request.method) && (!readOnly || change), signal)
+      await packs!.read(names, !another && (holds || ASKED_FIRST.has(request.method)) && !GIVEN_OUT.has(request.method) && (!readOnly || change), signal)
     } catch (error) {
       // Only the agent's reply is named in tool ids; a reply never fails for want of them.
       if (request.method !== 'modelReply' || doc !== open || stopped) throw error

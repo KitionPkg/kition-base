@@ -59,6 +59,12 @@ type EngineToolsOptions = {
   /** The tool selected when the document opens. */
   initial: string
   /**
+   * That tool takes text at once: the text input has the keyboard from the start, before the engine's
+   * first answer says so, which may have to wait for a part of the engine. An input method composes then,
+   * and a button pressed meanwhile does not keep the keyboard.
+   */
+  initialTakesText?: boolean
+  /**
    * Whether Escape has something for the tool to cancel now (a selection, a gesture, a shape
    * chosen to draw); read when Escape is pressed, and false gives that Escape to the frame at
    * once. Without it, the tool takes Escape whenever its last answer says it takes text or is
@@ -301,6 +307,17 @@ export function useEngineTools(tool: ToolCall, ready: boolean, change: KitChange
     tellQueued()
   }, [tellQueued, tool])
 
+  /** While an event is sent: what `tool` itself does in order then is part of it, and runs in its place. */
+  const within = useRef(false)
+  const call = useCallback((name: KitToolMethod, args: unknown[], settled: boolean) => {
+    within.current = true
+    try {
+      return tool<EngineToolResponse>(name, args, settled).catch(() => null)
+    } finally {
+      within.current = false
+    }
+  }, [tool])
+
   const pump = useCallback(async () => {
     if (busy.current) return
     busy.current = true
@@ -320,12 +337,12 @@ export function useEngineTools(tool: ToolCall, ready: boolean, change: KitChange
         if ('key' in next) {
           // A held Delete or Backspace goes to the page again: its shortcut, or the tool's text, take it there.
           if (next.key.length > 1) replayKey(next)
-          else if (latestResponse.current?.wantsText) answer(await tool<EngineToolResponse>('toolText', [next.key, zoom.current], true).catch(() => null))
+          else if (latestResponse.current?.wantsText) answer(await call('toolText', [next.key, zoom.current], true))
           else if (latest.current.onDeferredKey) latest.current.onDeferredKey(next.key, next.shift)
           else replayKey(next)
           continue
         }
-        answer(await tool<EngineToolResponse>(next.name, next.args, next.settled).catch(() => null), next.selection)
+        answer(await call(next.name, next.args, next.settled), next.selection)
         if (next.selection === pendingSelection.current) pendingSelection.current = null
       }
     } finally {
@@ -333,7 +350,7 @@ export function useEngineTools(tool: ToolCall, ready: boolean, change: KitChange
       busy.current = false
       tellQueued()
     }
-  }, [answer, replayKey, tellQueued, tool])
+  }, [answer, call, replayKey, tellQueued, tool])
 
   /**
    * Whether an answer on its way can change which keys the tool takes: a press, a release, a
@@ -360,21 +377,28 @@ export function useEngineTools(tool: ToolCall, ready: boolean, change: KitChange
    * Runs a command after the events still waiting; at once when none are. A `hold` (a decision
    * that needs engine answers, `inOrder`) always takes the queue, so what comes after it waits.
    */
-  const ordered = useCallback(<T,>(work: () => Promise<T>, hold = false): Promise<T> => {
+  const ordered = useCallback(<T,>(work: () => Promise<T>, hold = false, input = false): Promise<T> => {
+    if (within.current) return work()
     if (!hold && !busy.current && !queue.current.length) return work()
     return new Promise<T>((resolve, reject) => {
-      enqueue({ work: () => work().then(resolve, reject), input: hold, drop: reject })
+      enqueue({ work: () => work().then(resolve, reject), input, drop: reject })
       void pump()
     })
   }, [enqueue, pump])
   useEffect(() => orderCommands(tool, ordered), [ordered, tool])
 
+  /** What the list of tools was asked of; asked again with the next change when it could not be had. */
+  const listed = useRef<ToolCall | null>(null)
   useEffect(() => {
-    if (!ready) return
-    void tool<EngineToolInfo[]>('tools').then((list) => {
+    if (!ready) listed.current = null
+    if (!ready || listed.current === tool) return
+    listed.current = tool
+    tool<EngineToolInfo[]>('tools').then((list) => {
       if (mounted.current) setTools(list ?? [])
+    }, () => {
+      if (listed.current === tool) listed.current = null
     })
-  }, [ready, tool])
+  }, [change, ready, tool])
 
   // The chosen tool goes to the engine.
   const hostActive = Boolean(hostTool)
@@ -585,7 +609,7 @@ export function useEngineTools(tool: ToolCall, ready: boolean, change: KitChange
 
   // The same object until one of its parts changes, so an editor that hands it on (a context's
   // value) does not render everything again for each answer that changed none of them.
-  const wantsText = Boolean(response?.wantsText) && !hostTool
+  const wantsText = (response ? Boolean(response.wantsText) : ready && !viewer && options.initialTakesText === true) && !hostTool
   /** Whether the active tool is locked (the engine's last answer). */
   const locked = Boolean(response?.toolLocked) && !hostTool
   const caret = (wantsText && validCaret(response?.caret)) || null
@@ -606,8 +630,9 @@ function validCaret(caret: EngineToolCaret | undefined): EngineToolCaret | null 
 type HeldKey = { key: string; shift: boolean; target?: EventTarget | null }
 
 /**
- * Where a held key is given back: where the focus is now (the text sink a click's answer focused),
- * else where it was pressed, else that place's frame (the focus fell to the page because the
+ * Where a held key is given back: where it was pressed, when that was the document and the focus is on a
+ * control since (a button pressed later has none of the keys before it); else where the focus is now (the text
+ * sink a click's answer focused), else where it was pressed, else that place's frame (the focus fell to the page because the
  * pressed control went away), so it reaches the frame's handling as it would have at once. A text
  * field that took the focus meanwhile (a command line the person types in already) never gets it:
  * the key was pressed before the field had the keyboard, and an Escape would clear what was typed.
@@ -615,6 +640,7 @@ type HeldKey = { key: string; shift: boolean; target?: EventTarget | null }
 function givenBackTo(held: HeldKey): EventTarget {
   const pressed = held.target instanceof Element ? held.target : null
   const focused = document.activeElement
+  if (pressed?.isConnected && pressed !== document.body && onSurface(pressed) && focused && !onSurface(focused)) return pressed
   if (focused && focused !== document.body && (focused === pressed || !takesTyping(focused))) return focused
   if (pressed?.isConnected) return pressed
   return pressed?.closest('.kui-app') ?? document.querySelector('.kui-app') ?? document.body

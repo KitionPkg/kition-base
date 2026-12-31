@@ -232,6 +232,27 @@ describe('a worker with an engine in packs', () => {
     await answered(version)
   })
 
+  it('keeps what the editor asks before it does what a person did, and refuses what an agent can ask again', async () => {
+    const state = await opened(false)
+    await ask(draw)
+    // Which objects a typed key would touch: refused, the key would be gone.
+    const asked = [send({ method: 'invoke', name: 'scopes', args: [] }), send({ method: 'tool', name: 'tools', args: [], settled: false }), send({ method: 'disabledCommands' })]
+    const agent = send({ method: 'agentInspect' } as unknown as KitEngineRequest)
+    for (let time = 1; time <= 6; time++) {
+      await vi.waitFor(() => expect(state.asked).toHaveLength(time))
+      state.lose('edit')
+      await quiet()
+      self.dispatchEvent(new Event('online'))
+    }
+    expect(await answered(agent)).toMatchObject({ ok: false, reason: 'resources-unavailable' })
+    expect(asked.map((answer) => answer())).toEqual([undefined, undefined, undefined])
+    await vi.waitFor(() => expect(state.asked).toHaveLength(7))
+    state.come('edit')
+    for (const answer of asked.slice(0, 2)) expect((await answered(answer)).ok).toBe(true)
+    state.come('rare')
+    expect((await answered(asked[2])).ok).toBe(true)
+  })
+
   it('answers each request once, and goes on, when the engine fails while something waits', async () => {
     const state = await opened(false)
     await ask(draw)

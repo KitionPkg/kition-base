@@ -170,7 +170,7 @@ export type { KitCommand, KitModuleManifest, KitModuleRuntime } from './engine/k
 export type { RasterDecoration, RasterPane, RasterPins, RasterRect, RasterView, RasterViewportStats } from './engine/rasterViewport'
 export { viewPanes } from './engine/rasterViewport'
 export { stackDecorations } from './engine/decorations'
-export { FileChangedError, isFileChangedError } from './engine/useKitDocument'
+export { FileChangedError, aroundTool, isFileChangedError } from './engine/useKitDocument'
 export { deleteCheckpoint, listCheckpoints, readCheckpoint, readViewState, updateCheckpoint, writeViewState } from './engine/kdmState'
 export type { KitCheckpoint, KitCheckpointRequest, KitCheckpoints, KitHost, KitStoredKdmState, KitViewState, KitViewStates, KitWrittenKdmState } from './engine/kitHost'
 export { CHECKPOINT_DESCRIPTION_LIMIT, CHECKPOINT_ERROR_REASONS, CHECKPOINT_LABEL_LIMIT, CHECKPOINT_LIST_LIMIT, KIT_CHECKPOINT_ORIGIN, VIEW_STATE_BYTES_LIMIT, VIEW_STATE_ERROR_REASONS, VIEW_STATE_JSON_LIMIT, historyErrorReason } from '@kition/kit-ui-protocol'

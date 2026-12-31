@@ -176,12 +176,24 @@ export function repaintTaken(repaints: KitRepaints, tick: number) {
 /**
  * Runs `work` (a command) after the engine tool events still waiting on the page: see
  * `orderCommands`. With `hold`, everything sent after it (tool events, keys, commands) waits until
- * `work` is done: a decision that needs more than one engine answer (`inOrder`).
+ * `work` is done: a decision that needs more than one engine answer (`inOrder`). `input` says that it
+ * is a person's, which is unsaved work as long as it waits; what goes to others or came from them is not.
  */
-export type CommandOrder = <T>(work: () => Promise<T>, hold?: boolean) => Promise<T>
+export type CommandOrder = <T>(work: () => Promise<T>, hold?: boolean, input?: boolean) => Promise<T>
 
 /** Each document's slot for its tools' `CommandOrder`, by the document's `tool` call; `queued` hears whether the person's input waits in it, and `open` answers the document that is open now. */
 const COMMAND_ORDER = new WeakMap<object, { current: CommandOrder | null; queued: (input: boolean) => void; open: () => object | null }>()
+
+/**
+ * `own`, a call an editor puts around its document's `tool` (one that takes leases before a key), for the
+ * engine tools: they order the document's commands and saves after what they send through it, as they do for
+ * `tool` itself. What it does in the document's order before anything else (`inOrder`) has its event's place.
+ */
+export function aroundTool<T extends object>(tool: object, own: T): T {
+  const slot = COMMAND_ORDER.get(tool)
+  if (slot) COMMAND_ORDER.set(own, slot)
+  return own
+}
 
 /** The document behind `tool` now: what a person did in another one, opened before it, is not for this one. */
 export const openDocumentOf = (tool: object): object | null => COMMAND_ORDER.get(tool)?.open() ?? null
@@ -873,8 +885,8 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
   }))
   /** Without engine tools: what is sent while an `inOrder` work is out waits behind it, in order. */
   const holding = useRef<Promise<unknown> | null>(null)
-  const ordered = useCallback(<R,>(work: () => Promise<R>, hold = false): Promise<R> => {
-    if (order.current) return order.current(work, hold)
+  const ordered = useCallback(<R,>(work: () => Promise<R>, hold = false, input = false): Promise<R> => {
+    if (order.current) return order.current(work, hold, input)
     const before = holding.current
     if (!before && !hold) return work()
     const done = before ? before.then(() => work()) : work()
@@ -886,12 +898,20 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
     return done
   }, [])
   /**
+   * Sends an agent's or the host's `work` in its place, after what the person did before it, and holds up
+   * nothing the person does next: the engine keeps the order of what it was sent, and this may wait there for
+   * long (for a part of the engine, for files).
+   */
+  const passing = useCallback(<R,>(work: () => Promise<R>) => new Promise<R>((resolve, reject) => {
+    ordered(async () => void work().then(resolve, reject)).catch(reject)
+  }), [ordered])
+  /**
    * Runs `work` in the order of the person's input: after the tool events and commands sent before
    * it, and before everything sent after it, which waits until `work` is done. A key whose effect
    * needs an engine answer first (whether its shortcut can run now) is decided here, so it never
    * acts after keys pressed later. A command `work` runs passes `inOrder: true` (`KitRunOptions`).
    */
-  const inOrder = useCallback(<R,>(work: () => Promise<R>) => ordered(work, true), [ordered])
+  const inOrder = useCallback(<R,>(work: () => Promise<R>) => ordered(work, true, true), [ordered])
 
   /** Runs an engine command now (see `run`). */
   const runNow = useCallback(
@@ -942,9 +962,10 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
     async (command: string, params: Record<string, unknown> = {}, damage: RasterRect | null = null, options: KitRunOptions = {}) => {
       if (!docRef.current) return null
       if (options.inOrder) return track(runNow(command, params, damage, options))
-      return track(ordered(() => runNow(command, params, damage, options)))
+      const persons = options.agent === undefined && (options.origin === undefined || options.origin.kind === 'person')
+      return track((persons ? ordered : passing)(() => runNow(command, params, damage, options)))
     },
-    [ordered, runNow, track],
+    [ordered, passing, runNow, track],
   )
 
   /**
@@ -1309,7 +1330,7 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
       /** What changed since the version `since`, after the commands still on their way (C3b). */
       changes: (since: string) => ordered(() => opened().modelChanges(since)),
       batch: (request: Record<string, unknown>) =>
-        track(ordered(async () => {
+        track(passing(async () => {
           const open = opened()
           try {
             return await open.modelBatch(request)

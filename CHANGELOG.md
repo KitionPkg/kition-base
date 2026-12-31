@@ -13,6 +13,12 @@ by revision; the commit a version was built from has the tag `v<version>`.
   its own build, and `check-manifest.mjs` refuses a package that lacks a pack or has one of another build. A kit whose
   engine is one file works as before.
 - The page reads and compiles the engine once for all its documents and hands it to their workers.
+- `aroundTool(tool, own)` of `@kition/base/editor` is for an editor that puts a call of its own around the
+  document's `tool`, as one that takes a lease before a key: commands and saves come after what is still to be sent
+  through it, and that counts as unsaved.
+- What a person types after an agent's command does not wait for the answer to it.
+- `useEngineTools`' `initialTakesText` says that the first tool takes text at once: the text input, and an input method
+  with it, has the keyboard from the moment the document opens.
 - `drawing.insert` refuses, naming it, what an object of its `kind` cannot hold: `chart` without
   `kind: "chart"` (`table` and `picture` were refused so), and `text`, `warp`, `geometry`, `fill`,
   `stroke` and `effects` of a chart, a picture or a table, each with the member that says it instead.

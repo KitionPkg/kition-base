@@ -53,9 +53,9 @@ function fakeEditor() {
 }
 
 /** The frame around engine tools whose next answer waits for `release` once `hold` is called. */
-async function mount(answer: EngineToolResponse = idle, sink = false) {
+async function mount(answer: EngineToolResponse = idle, sink = false, options: { takesText?: boolean; hold?: boolean } = {}) {
   let held: (() => void) | null = null
-  let hold = false
+  let hold = options.hold === true
   const sent: string[] = []
   const tool = (async (name: string, args: unknown[] = []) => {
     if (name === 'tools') return [{ id: 'select', label: 'Select', group: 0, shortcut: null, icon: 'x' }]
@@ -72,7 +72,7 @@ async function mount(answer: EngineToolResponse = idle, sink = false) {
   const editor = fakeEditor()
   let tools!: ReturnType<typeof useEngineTools>
   function App() {
-    tools = useEngineTools(tool, true, { revision: 0, damage: null }, { initial: 'select' })
+    tools = useEngineTools(tool, true, { revision: 0, damage: null }, { initial: 'select', initialTakesText: options.takesText })
     return (
       <KitEditorProvider editor={editor} tools={tools}>
         <EditorFrame
@@ -279,4 +279,53 @@ it('gives a key to the text sink that is composing by now: it was pressed before
   act(() => void sink.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true })))
   await kit.release()
   expect(kit.sent.filter((item) => item.startsWith('toolKey'))).toEqual(['toolKey Backspace'])
+})
+
+it('has the text input on before the first answer for a tool that takes text at once, and gives it the keys after it', async () => {
+  // The engine has not answered the choice of the first tool: a part of it is still on its way.
+  const kit = await mount(text, true, { takesText: true, hold: true })
+  const input = document.querySelector<HTMLTextAreaElement>('.kui-text-sink')!
+  expect(kit.tools.wantsText).toBe(true)
+  // A press on a button does not keep the keyboard, which an input method needs in the text.
+  const button = document.createElement('button')
+  kit.app.append(button)
+  act(() => button.focus())
+  await act(async () => {
+    window.dispatchEvent(new Event('pointerup'))
+    await new Promise((resolve) => setTimeout(resolve, 40))
+  })
+  expect(document.activeElement).toBe(input)
+  kit.sent.length = 0
+  act(() => kit.tools.typeText('\u4f60\u597d'))
+  kit.key({ key: 'Enter' })
+  act(() => kit.tools.typeText('b'))
+  expect(kit.sent).toEqual([])
+  await kit.release()
+  // (The canvas asks for the tool's state too.)
+  expect(kit.sent.filter((what) => !what.startsWith('toolState'))).toEqual(['toolText \u4f60\u597d', 'toolKey Enter', 'toolText b'])
+})
+
+it('does not have the text input on before the first answer for another tool', async () => {
+  const kit = await mount(idle, true, { hold: true })
+  expect(kit.tools.wantsText).toBe(false)
+  await kit.release()
+  expect(kit.tools.wantsText).toBe(false)
+})
+
+it('gives a key pressed in the document to it, not to a button that has the focus since', async () => {
+  const kit = await mount(text, true)
+  await kit.release()
+  const input = document.querySelector<HTMLTextAreaElement>('.kui-text-sink')!
+  act(() => input.focus())
+  kit.hold()
+  act(() => void kit.tools.canvasTool.begin(at, context))
+  kit.key({ key: 'Backspace' })
+  const button = document.createElement('button')
+  kit.app.append(button)
+  const pressed = vi.fn()
+  button.addEventListener('keydown', pressed)
+  act(() => button.focus())
+  await kit.release()
+  expect(pressed).not.toHaveBeenCalled()
+  expect(kit.sent).toEqual(['pointer down', 'toolKey Backspace'])
 })
