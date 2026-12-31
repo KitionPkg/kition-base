@@ -77,6 +77,18 @@ describe('the element catalog', () => {
       expect(catalog.some((element) => element.id.includes('---'))).toBe(false)
     })
 
+    it("lists a command the host hides or disables by the engine's own menu of it as such, under the kit's menu", () => {
+      const moved = defineKitUi({ menus: [{ path: ['Image'], label: 'Last Filter', command: 'filter.lastFilter' }] })
+      const state = (config: object) => {
+        const { parent, hidden, disabled } = buildCatalog({ commands, declaration: moved, engineTools: [], agent: false, t, phrase, config: { ...EMPTY_UI_CONFIG, ...config } }).find((element) => element.id === 'command:filter.lastFilter')!
+        return { parent, hidden, disabled }
+      }
+      expect(state({})).toEqual({ parent: 'menu:Image', hidden: false, disabled: false })
+      expect(state({ hide: ['menu:Filter'] })).toEqual({ parent: 'menu:Image', hidden: true, disabled: false })
+      expect(state({ disable: ['menu:Filter'] })).toEqual({ parent: 'menu:Image', hidden: false, disabled: true })
+      expect(state({ hide: ['menu:Image'] })).toEqual({ parent: 'menu:Image', hidden: true, disabled: false })
+    })
+
     it('counts its ids as declared', () => {
       const ids = declaredIds(withMenus)
       for (const id of ['menu:Filter', 'menu:Filter/Blur', 'menu:Filter/Blur/More', 'command:filter.lastFilter', 'command:filter.blur.more.lensBlur', 'menu:Window', 'control:panel.layers']) expect(ids?.has(id)).toBe(true)

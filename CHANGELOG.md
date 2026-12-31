@@ -5,6 +5,10 @@ by revision; the commit a version was built from has the tag `v<version>`.
 
 ## Unreleased
 
+- A command that a kit draws in another menu than the engine's own is refused when the host hides or disables that menu
+  (`hide: ['menu:Insert']`), on every path: it was only gone from the menu, and still ran from a ribbon, a key or an
+  agent. `ui/elements` reports the command hidden or disabled by either menu. The Cut, Copy, Paste and Delete rows that a
+  kit runs with its own clipboard (`clipboardItems`) are disabled when the host disables their command (#12).
 - `kition_document_store::Save` takes the SHA-256 of the file the editor's state is of (`file`): when
   the write has its turn and the file holds other content, nothing is stored (`FILE_CHANGED`,
   `is_file_changed`), and a state that is stored records the content that was compared.
