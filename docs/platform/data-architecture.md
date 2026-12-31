@@ -269,7 +269,8 @@ kition (the command line, the gateway)  runs kits it installs from npm; it compi
 - Dependencies go one way: a kit depends on kition-base's crates, through git. kition-base depends
   on no kit, and no kit depends on another.
 - `kition-office-core` depends on one other kition-base crate, `kition-kdm` (for the shared colour,
-  `kition_kdm::color`), and knows no kit.
+  `kition_kdm::color`), and knows no kit. Its own ciphers, hashes and compound files (`cfb`, `aes`,
+  `sha1`, `sha2`, `hmac`) are for Office files that open with a password.
 - A change to a shared type reaches a kit when the kit moves to the kition-base commit that has it.
 
 Inside most kits the crates follow one layout:

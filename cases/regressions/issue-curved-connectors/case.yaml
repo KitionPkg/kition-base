@@ -1,0 +1,15 @@
+format: 1
+id: regressions/issue-curved-connectors
+feature: sdk.office.preset-shapes
+intent: >-
+  A curved connector turns where the one with corners has its corners: with one, two, three or four bends,
+  through the middle of each run between two of them.
+layer: gate
+source: { kind: issue, from: Test of the web tools with files of other programs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-office-core, filter: "a_curved_connector_turns_where_the_bent_one_has_corners" }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2026-12-30"
+timeout_s: 120

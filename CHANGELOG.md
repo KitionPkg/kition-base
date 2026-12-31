@@ -46,6 +46,21 @@ by revision; the commit a version was built from has the tag `v<version>`.
   A merge writes the draft it checked, text and media together. An edit that an agent stores after that
   check stays in the draft, which is kept, and the answer says so. A draft of the same content that
   was made at another time, from another file or over other comments is of another version.
+- `kition_office_core::encryption` reads and writes Office files that open with a password, for every Office kit:
+  agile encryption, which Office 2010 and later write, and the standard one of Office 2007, which is read.
+- Every preset shape of the Office formats has its own outline: gears with six and nine teeth, the funnel, the
+  swoosh, the two-way ribbon and circular arrow, the up-down arrow callout, the uneven trapezoid, offline storage,
+  the rising line, the corner tabs and the marks of chart points. A curved connector with one, three or
+  four bends turns where the one with corners does.
+- `kition_fontbook::ideograph_of_radical` names the ideograph a radical of Chinese characters looks like (U+2E80 to
+  U+2FD5), with whose glyph a kit draws it.
+- `kition_fontbook::is_emoji` says which signs are emoji by themselves (a rocket, a star). A kit draws the others
+  that have an emoji form too (a check mark, a gear) with a font of signs, in the text's colour.
+- An equation takes the signs its font lacks, and tall brackets, roots, big operators and wide accents, from a
+  face the kit lends for them (`MathFonts::signs` and `sign_table`), and keeps its own letters. Bold letters are bold
+  in a font without the math alphabets. Noto Sans Math, whose letters have no serifs, sets no equation by itself.
+- The catalogue of the kits' fonts has five more: Noto Sans Symbols and Symbols 2, Noto Sans Math, Noto Sans Thai and
+  Noto Sans Devanagari.
 - `drawing.insert` refuses, naming it, what an object of its `kind` cannot hold: `chart` without
   `kind: "chart"` (`table` and `picture` were refused so), and `text`, `warp`, `geometry`, `fill`,
   `stroke` and `effects` of a chart, a picture or a table, each with the member that says it instead.
