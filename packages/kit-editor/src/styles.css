@@ -212,6 +212,14 @@ body {
   box-shadow: 2px 0 0 0 var(--kit-primary);
 }
 
+.kui-quick-bar [data-drop='moving'] {
+  opacity: 0.5;
+}
+
+.kui-quick-bar[data-dragging] {
+  cursor: grabbing;
+}
+
 /* Undo and Redo, first in Classic's ribbon, stacked as Office's. */
 .kui-history-group {
   display: flex;

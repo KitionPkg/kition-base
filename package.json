@@ -17,6 +17,7 @@
     "test": "vitest run",
     "test:editor:keys": "node packages/kit-editor/browser/keys.mjs all 12",
     "test:editor:session": "node packages/kit-editor/browser/session.mjs all",
+    "test:editor:layout": "node packages/kit-editor/browser/layout.mjs all",
     "vocabulary:check": "node tools/vocabulary.mjs --check",
     "docs:check": "node tools/check-docs.mjs --check"
   },

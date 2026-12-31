@@ -16,6 +16,18 @@ import { createUiStore } from './uiStore'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
+// jsdom has no PointerEvent.
+class TestPointerEvent extends MouseEvent {
+  pointerId: number
+  pointerType: string
+  constructor(type: string, init: PointerEventInit = {}) {
+    super(type, init)
+    this.pointerId = init.pointerId ?? 1
+    this.pointerType = init.pointerType ?? 'mouse'
+  }
+}
+globalThis.PointerEvent ??= TestPointerEvent as unknown as typeof PointerEvent
+
 const command = (id: string, menu: string[], more: Partial<KitCommand> = {}): KitCommand => ({ id, title: id, description: null, group: '', mutates: true, enabled: true, menu, shortcut: null, ...more })
 const ENGINE = [command('table.insert', ['Insert']), command('image.insert', ['Insert']), command('format.bold', ['Format'])]
 const row = (path: string[], id: string, label: string): MenuRow => ({ path, label, command: id })
@@ -121,41 +133,86 @@ describe('the quick access bar', () => {
 
 describe('dragging along the bar', () => {
   const layout = { quick: ['command:format.bold', '---', 'command:table.insert', 'command:gone', 'command:image.insert'] }
-  /** A drag event at a side of a button (jsdom has no `DragEvent`, and its boxes are empty: 0 is a button's left half). */
-  const drag = (type: string, element: Element, side: 'left' | 'right' = 'left') =>
-    act(async () => void element.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: side === 'left' ? 0 : 5 }), { dataTransfer: { setData: () => undefined, effectAllowed: '' } })))
+  /** Lays the bar's buttons out 40 px wide, 50 px apart, and answers how to point at them. */
+  function pointer() {
+    const box = (left: number, width: number) => ({ left, width, top: 0, bottom: 28, right: left + width, height: 28 }) as DOMRect
+    const place = () => {
+      bar()!.getBoundingClientRect = () => box(0, 400)
+      bar()!.querySelectorAll('[data-kit-ui-id]').forEach((item, index) => (item.getBoundingClientRect = () => box(index * 50, 40)))
+    }
+    const send = (type: string, target: Element, x: number, more: PointerEventInit = {}) => {
+      place()
+      return act(async () => void target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: 10, buttons: type === 'pointerup' ? 0 : 1, ...more })))
+    }
+    return {
+      press: (id: string, more?: PointerEventInit) => send('pointerdown', quick(id)!, 0, more),
+      move: (x: number, more?: PointerEventInit) => send('pointermove', bar()!, x, more),
+      release: (x: number, more?: PointerEventInit) => send('pointerup', bar()!, x, more),
+    }
+  }
 
   it('moves a button before another or to the end, and keeps what is not drawn now', async () => {
-    const { customize } = open({ config: { layout } })
-    await drag('dragstart', quick('command:image.insert')!)
-    await drag('dragover', quick('command:format.bold')!)
+    const { customize, editor } = open({ config: { layout } })
+    const { press, move, release } = pointer()
+    await press('command:image.insert')
+    await move(10)
     expect(quick('command:format.bold')!.getAttribute('data-drop')).toBe('before')
-    await drag('drop', bar()!)
+    expect(quick('command:image.insert')!.getAttribute('data-drop')).toBe('moving')
+    await release(10)
     expect(inBar()).toEqual(['command:image.insert', 'command:format.bold', '---', 'command:table.insert'])
     expect(customize).toHaveBeenLastCalledWith({ hide: [], layout: { quick: ['command:image.insert', 'command:format.bold', '---', 'command:table.insert', 'command:gone'] } })
-    await drag('dragstart', quick('command:image.insert')!)
-    await drag('dragover', quick('command:table.insert')!, 'right')
+    // The click that ends a drag presses nothing; the next one does.
+    await click(quick('command:format.bold'))
+    expect(editor.run).not.toHaveBeenCalled()
+    await click(quick('command:format.bold'))
+    expect(editor.run).toHaveBeenCalledTimes(1)
+    await press('command:image.insert')
+    await move(200)
     expect(quick('command:table.insert')!.getAttribute('data-drop')).toBe('after')
-    await drag('drop', quick('command:table.insert')!)
+    await release(200)
     // As the host has it again: nothing of the person's is left to keep.
     expect(customize).toHaveBeenLastCalledWith({ hide: [] })
   })
 
-  it('changes nothing for a button dropped where it was, or a drag that ends elsewhere', async () => {
+  it('changes nothing where the button was, off the bar, after Escape, for a small move, or for a finger', async () => {
     const { customize } = open({ config: { layout } })
-    await drag('dragstart', quick('command:table.insert')!)
-    await drag('dragover', quick('command:format.bold')!, 'right')
-    await drag('drop', quick('command:format.bold')!)
-    await drag('dragstart', quick('command:table.insert')!)
-    await drag('dragover', quick('command:format.bold')!)
-    await drag('dragend', quick('command:table.insert')!)
+    const { press, move, release } = pointer()
+    await press('command:table.insert')
+    // Past the middle of the button before it, and short of the one after: its own place.
+    for (const x of [30, 60, 110]) await move(x)
+    expect(quick('command:format.bold')!.getAttribute('data-drop')).toBeNull()
+    await release(110)
+    await press('command:table.insert')
+    await move(10)
+    await move(10, { clientY: 300 })
+    await release(10, { clientY: 300 })
+    await press('command:table.insert')
+    await move(10)
+    await act(async () => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+    expect(bar()!.querySelector('[data-drop]')).toBeNull()
+    await move(10)
+    await release(10)
+    await press('command:table.insert')
+    await move(2)
+    expect(bar()!.querySelector('[data-drop]')).toBeNull()
+    await release(2)
+    await press('command:table.insert', { pointerType: 'touch' })
+    await move(10)
+    await release(10)
+    // Let go outside the window: the next move without a button down ends it.
+    await press('command:table.insert')
+    await move(10)
+    await move(10, { buttons: 0 })
     expect(bar()!.querySelector('[data-drop]')).toBeNull()
     expect(customize).not.toHaveBeenCalled()
   })
 
-  it('is not offered when the host keeps nothing', () => {
+  it('is not offered when the host keeps nothing', async () => {
     open({ keeps: false, config: { layout } })
-    expect(quick('command:format.bold')!.getAttribute('draggable')).toBeNull()
+    const { press, move } = pointer()
+    await press('command:image.insert')
+    await move(10)
+    expect(bar()!.querySelector('[data-drop]')).toBeNull()
   })
 
   it('finds the place in the list', () => {
