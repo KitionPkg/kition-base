@@ -101,12 +101,14 @@ export type ElementItem = {
   shortcut?: string | null
   checked?: boolean
   disabled: boolean
-  run: () => void
+  /** Presses it; what it answers settles once a command ran (`null`: refused, failed, or its dialog opened). */
+  run: () => unknown
   render?: () => ReactNode
 }
 
-/** A menu row of the kit and the tab it is in; no tree for a row known only from the declaration. */
-type Source = { row: MenuRow; tree?: MenuTree; view: boolean }
+/** A menu row of the kit and how its menu runs it; no tree for a row known only from the declaration. */
+export type ElementSource = { row: MenuRow; tree?: Omit<MenuTree, 'rows'>; view: boolean }
+type Source = ElementSource
 
 const indexed = new WeakMap<object, Map<string, Source[]>>()
 
@@ -131,6 +133,15 @@ function sources(tabs: readonly FrameTab[] | null, declaration: KitUiDeclaration
   return index
 }
 
+/** The row of a pop-up menu that names `id`, for a control nothing else names. */
+function popupRow(declaration: KitUiDeclaration | null | undefined, id: string) {
+  for (const popup of declaration?.popups ?? []) {
+    const row = popup.rows.find((entry) => catalogRowId(entry.command) === id)
+    if (row) return row
+  }
+  return undefined
+}
+
 const NO_VERSION = { subscribe: () => () => undefined, version: () => 0 }
 const NO_COMMENTS: ReadonlySet<string> = new Set()
 
@@ -140,9 +151,11 @@ const named = (icon: IconComponent) => (icon === COMMAND_FALLBACK_ICON ? undefin
 /**
  * Looks an element up by its id: `item(id, place)` answers it as `place` draws it, or `null` when
  * there is nothing to draw (hidden, unknown, not offered in a read-only document, nothing to do
- * here). `version` moves when a registered action changes, for what is memoized over `item`.
+ * here). `source` is the row it is drawn from, when that is not the kit's menu row (a pop-up
+ * menu's own name for it). `version` moves when a registered action changes, for what is memoized
+ * over `item`.
  */
-export function useElementItems(): { item: (id: string, place?: string) => ElementItem | null; version: number } {
+export function useElementItems(): { item: (id: string, place?: string, source?: ElementSource) => ElementItem | null; version: number } {
   const context = useContext(KitEditorContext)
   const ui = useUi()
   const editor = context?.editor ?? null
@@ -160,13 +173,13 @@ export function useElementItems(): { item: (id: string, place?: string) => Eleme
     return rows && (rows.find((source) => !source.tree?.hidden?.(source.row) && (!readOnly || source.view || id.startsWith('command:'))) ?? null)
   }
 
-  const command = (id: string, params?: Record<string, unknown>): ElementItem | null => {
+  const command = (id: string, params?: Record<string, unknown>, given?: Source): ElementItem | null => {
     if (!editor) return null
     const known = editor.byId.get(id)
     const uiId = `command:${id}`
     const state = ui.state(uiId)
     if (!known || state.hidden || frame?.hidden?.(id) || (readOnly && refusedReadOnly(known, comments, params))) return null
-    const source = sourceOf(uiId)
+    const source = given ?? sourceOf(uiId)
     if (source === null) return null
     const under = source ? ui.state(uiId, source.row.path) : null
     if (under?.hidden) return null
@@ -179,16 +192,16 @@ export function useElementItems(): { item: (id: string, place?: string) => Eleme
       checked: tree?.checked?.(id),
       disabled: !editor.enabled(id) || state.disabled || under?.disabled === true,
       run: () => {
-        if (params === undefined && tree?.onCommand && !needsParams(known)) tree.onCommand(id)
-        else void editor.run(id, params)
+        if (params === undefined && tree?.onCommand && !needsParams(known)) return tree.onCommand(id)
+        return editor.run(id, params)
       },
     }
   }
 
-  const control = (id: string): ElementItem | null => {
+  const control = (id: string, given?: Source): ElementItem | null => {
     if (!editor) return null
     const declared = declaration?.controls?.find((entry) => entry.id === id)
-    const source = sourceOf(id)
+    const source = given ?? sourceOf(id)
     const state = ui.state(id, source?.row.path)
     if (state.hidden || source === null) return null
     // A control that runs a command is that command to the host: hidden, disabled and refused with it.
@@ -197,10 +210,10 @@ export function useElementItems(): { item: (id: string, place?: string) => Eleme
     const action = registry?.get(id)
     if (action?.hidden) return null
     const row = source?.row
-    const label = action?.label ?? (row ? editor.phrase(row.label) : declared ? editor.t(declared.label) : id)
+    const label = action?.label ?? (row ? editor.phrase(row.label) : declared ? editor.t(declared.label) : editor.phrase(popupRow(declaration, id)?.label ?? id))
     const kitRow = `${KIT_COMMAND_PREFIX}${id.slice('control:'.length)}`
     const onKitCommand = source?.tree?.onKitCommand
-    const press = action ? () => void registry?.get(id)?.run() : onKitCommand ? () => onKitCommand(kitRow) : runs?.run
+    const press = action ? () => registry?.get(id)?.run() : onKitCommand ? () => onKitCommand(kitRow) : runs?.run
     if (!press && !action?.render) return null
     return {
       id,
@@ -252,9 +265,9 @@ export function useElementItems(): { item: (id: string, place?: string) => Eleme
 
   return {
     version,
-    item: (id, place) => {
-      if (id.startsWith('command:')) return command(id.slice('command:'.length))
-      if (id.startsWith('control:')) return control(id)
+    item: (id, place, source) => {
+      if (id.startsWith('command:')) return command(id.slice('command:'.length), undefined, source)
+      if (id.startsWith('control:')) return control(id, source)
       if (id.startsWith('tool:')) return tool(id)
       return id.startsWith(HOST_PREFIX) ? host(id, place) : null
     },

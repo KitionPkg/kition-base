@@ -9,11 +9,6 @@ import { buttonsAt, type UiConfig } from './uiConfig'
 /** The quick access bar. */
 export const QUICK = 'quick'
 
-/** A menu path's place: `menu:Insert/Table`, or a pop-up menu's own id (`popup:context/Format`). */
-export function placeOf(path: string) {
-  return path.startsWith('popup:') ? path : `menu:${path}`
-}
-
 /** Whether a list arranges `place`: a menu but File (CM-S1), a pop-up menu, the quick access bar. */
 export function isArrangeable(place: string) {
   if (place === QUICK) return true

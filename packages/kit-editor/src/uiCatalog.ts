@@ -6,6 +6,7 @@
 import type { KitDisplayMode, KitUiElement } from '@kition/kit-ui-protocol'
 import type { KitCommand } from './engine/kitModule'
 import { idsFor, uiState, type UiConfig } from './uiConfig'
+import { placeOf } from './uiLayout'
 
 /** A declared element: its full id (`panel:layers`), a key the kit's strings translate, and the element it sits in. */
 export type KitUiItem = { id: string; label: string; parent?: string }
@@ -28,8 +29,9 @@ export type KitUiPopup = { id: string; label: string; rows: readonly MenuRow[] }
  * `path` names the menus the row is in and makes their ids, so it is the same in every language;
  * `labels` are those menus' names where they are not the English of `path` (`undefined` for one that is).
  * `element` is set on a row that a list brought from elsewhere: that element's id, drawn as itself.
+ * `keywords` are other words that find it in a pop-up menu filtered by typing (`usePopupRows`).
  */
-export type MenuRow = { path: readonly string[]; label: string; shortcut?: string | null; command: string; labels?: readonly (string | undefined)[]; element?: string }
+export type MenuRow = { path: readonly string[]; label: string; shortcut?: string | null; command: string; labels?: readonly (string | undefined)[]; element?: string; keywords?: string }
 
 /**
  * A kit's elements. `menus` is the menu catalog the kit passes to `catalogTabs`, so its menus, commands,
@@ -55,7 +57,7 @@ export function catalogRowId(command: string) {
   return command.startsWith(KIT_COMMAND_PREFIX) ? `control:${command.slice(KIT_COMMAND_PREFIX.length)}` : `command:${command}`
 }
 
-type CatalogElement = { id: string; kind: 'menu' | 'command' | 'control'; label: string; parent: string | null; menu: readonly string[] }
+type CatalogElement = { id: string; kind: 'menu' | 'popup' | 'command' | 'control'; label: string; parent: string | null; menu: readonly string[] }
 
 /** A menu catalog's elements in catalog order: each menu before its first row, then the rows (separators skipped), labels untranslated. */
 function catalogElements(rows: readonly MenuRow[]): CatalogElement[] {
@@ -63,16 +65,25 @@ function catalogElements(rows: readonly MenuRow[]): CatalogElement[] {
   const menus = new Set<string>()
   for (const row of rows) {
     for (let depth = 1; depth <= row.path.length; depth += 1) {
-      const id = `menu:${row.path.slice(0, depth).join('/')}`
+      const id = placeOf(row.path.slice(0, depth).join('/'))
       if (menus.has(id)) continue
       menus.add(id)
-      out.push({ id, kind: 'menu', label: row.labels?.[depth - 1] ?? row.path[depth - 1], parent: depth > 1 ? `menu:${row.path.slice(0, depth - 1).join('/')}` : null, menu: [] })
+      out.push({ id, kind: id.startsWith('popup:') ? 'popup' : 'menu', label: row.labels?.[depth - 1] ?? row.path[depth - 1], parent: depth > 1 ? placeOf(row.path.slice(0, depth - 1).join('/')) : null, menu: [] })
     }
     if (row.command === '---') continue
     const id = catalogRowId(row.command)
-    out.push({ id, kind: id.startsWith('control:') ? 'control' : 'command', label: row.label, parent: row.path.length ? `menu:${row.path.join('/')}` : null, menu: row.path })
+    out.push({ id, kind: id.startsWith('control:') ? 'control' : 'command', label: row.label, parent: row.path.length ? placeOf(row.path.join('/')) : null, menu: row.path })
   }
   return out
+}
+
+const popupRowsOf = new WeakMap<KitUiPopup, readonly MenuRow[]>()
+
+/** A pop-up menu's rows with its own id first in their paths, as a menu's have the menu's name; the same list for the same menu. */
+export function popupRows(popup: KitUiPopup): readonly MenuRow[] {
+  let rows = popupRowsOf.get(popup)
+  if (!rows) popupRowsOf.set(popup, (rows = popup.rows.map((row) => ({ ...row, path: [popup.id, ...row.path], ...(row.labels ? { labels: [undefined, ...row.labels] } : {}) }))))
+  return rows
 }
 
 /**
@@ -111,7 +122,8 @@ const KINDS: Record<Exclude<keyof KitUiDeclaration, 'menus' | 'popups' | 'modes'
 export function declaredIds(declaration: KitUiDeclaration | null): ReadonlySet<string> | null {
   if (!declaration) return null
   const items = (Object.keys(KINDS) as Array<keyof typeof KINDS>).flatMap((key) => (declaration[key] ?? []).map((item) => item.id))
-  return new Set([...catalogElements(declaration.menus ?? []).map((element) => element.id), ...items, ...DOCUMENT_ACTIONS.map((item) => item.id)])
+  const popups = (declaration.popups ?? []).flatMap((popup) => [popup.id, ...catalogElements(popupRows(popup)).map((element) => element.id)])
+  return new Set([...catalogElements(declaration.menus ?? []).map((element) => element.id), ...popups, ...items, ...DOCUMENT_ACTIONS.map((item) => item.id)])
 }
 
 export type CatalogInput = {
@@ -126,7 +138,11 @@ export type CatalogInput = {
   config: UiConfig
 }
 
-/** The editor's elements in declared menu catalog, engine menu and command, tool, declared, action order; each id once (the first listing wins). */
+/**
+ * The editor's elements in declared menu catalog, pop-up menu, engine menu and command, tool,
+ * declared, action order; each id once (the first listing wins). A pop-up menu lists the rows no
+ * menu holds; hiding it stops the menu, not their commands (UI-C16).
+ */
 export function buildCatalog({ commands, declaration, engineTools, agent, t, phrase, config }: CatalogInput): KitUiElement[] {
   const out: KitUiElement[] = []
   const seen = new Set<string>()
@@ -141,6 +157,14 @@ export function buildCatalog({ commands, declaration, engineTools, agent, t, phr
     out.push({ id, kind, label, parent, hidden, disabled: !hidden && (drawn.disabled || engine.disabled) })
   }
   for (const element of catalogElements(declaration?.menus ?? [])) add(element.id, element.kind, phrase(element.label), element.parent, element.menu)
+  const controls = new Set((declaration?.controls ?? []).map((item) => item.id))
+  for (const popup of declaration?.popups ?? []) {
+    add(popup.id, 'popup', t(popup.label), null)
+    for (const element of catalogElements(popupRows(popup))) {
+      if (engineMenus.get(element.id)?.length || controls.has(element.id)) continue
+      add(element.id, element.kind, phrase(element.label), element.parent)
+    }
+  }
   for (const command of commands) {
     for (let depth = 1; depth <= command.menu.length; depth += 1) {
       const parent = depth > 1 ? `menu:${command.menu.slice(0, depth - 1).join('/')}` : null

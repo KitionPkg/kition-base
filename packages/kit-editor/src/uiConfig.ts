@@ -6,7 +6,7 @@
 import { KitRpcError, type KitUiConfig, type KitUiHostButton, type KitUiLayout, type KitUiPersonal } from '@kition/kit-ui-protocol'
 import type { KitCommand } from './engine/kitModule'
 import { NO_MODE_RULES, isDisplayMode, type DisplayMode, type ModeRules } from './frame/modes'
-import { matches, parseLayout } from './uiLayout'
+import { matches, parseLayout, placeOf } from './uiLayout'
 
 export { matches }
 
@@ -200,14 +200,15 @@ export function personalOf(config: UiConfig): KitUiPersonal {
   }
 }
 
-/** The ids an element answers to: its own, every menu above it (a command or a menu), and its action. */
+/** The ids an element answers to: its own, every menu above it (a command, a menu, or a pop-up menu), and its action. */
 export function idsFor(id: string, menu: readonly string[] = []) {
   const out = [id]
-  const isMenu = id.startsWith('menu:')
-  const path = isMenu ? id.slice('menu:'.length).split('/') : menu
+  const isPopup = id.startsWith('popup:')
+  const isMenu = isPopup || id.startsWith('menu:')
+  const path = isMenu ? (isPopup ? id : id.slice('menu:'.length)).split('/') : menu
   // A menu id's own id is already `out[0]`: only its strict ancestors go in the loop.
   const upTo = isMenu ? path.length - 1 : path.length
-  for (let depth = 1; depth <= upTo; depth += 1) out.push(`menu:${path.slice(0, depth).join('/')}`)
+  for (let depth = 1; depth <= upTo; depth += 1) out.push(placeOf(path.slice(0, depth).join('/')))
   const action = COMMAND_ACTIONS.get(id)
   if (action) out.push(action)
   return out

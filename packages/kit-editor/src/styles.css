@@ -176,6 +176,11 @@ body {
   background: color-mix(in srgb, var(--kit-primary-soft) 80%, var(--kit-primary) 20%);
 }
 
+/* A pop-up menu whose rows are all left out ends in the clipboard rows, not in their separator. */
+.kui-popover[data-kit-ui-id^='popup:'] > .kui-menu-separator:last-child {
+  display: none;
+}
+
 /* The quick access bar, between the menus and the document actions; it scrolls rather than take the menus' room. */
 .kui-quick-bar {
   display: flex;

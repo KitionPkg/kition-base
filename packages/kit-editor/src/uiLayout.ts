@@ -13,6 +13,11 @@ const NO_REST = '-*'
 /** The prefix of a host button's element id. */
 export const HOST_PREFIX = 'host:'
 
+/** A menu path's place: `menu:Insert/Table`, or a pop-up menu's own id (`popup:context/Format`). */
+export function placeOf(path: string) {
+  return path.startsWith('popup:') ? path : `menu:${path}`
+}
+
 type Warn = (message: string) => void
 
 /** Whether `pattern` names `id`: the same id, or a prefix ending in `*`. */

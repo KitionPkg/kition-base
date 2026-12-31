@@ -4,8 +4,7 @@
  * leave them. Pure.
  */
 import { catalogRowId, type MenuRow } from './uiCatalog'
-import { SEPARATOR } from './uiLayout'
-import { placeOf } from './uiPlaces'
+import { SEPARATOR, placeOf } from './uiLayout'
 
 /** A menu's contents: rows, separators, and submenus (`path` is the submenu's `menu:` path). */
 export type CatalogNode = { kind: 'row'; row: MenuRow } | { kind: 'separator' } | { kind: 'submenu'; label: string; path: string; children: CatalogNode[] }
