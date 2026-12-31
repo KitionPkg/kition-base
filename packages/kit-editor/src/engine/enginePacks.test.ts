@@ -116,6 +116,21 @@ describe('PackGate', () => {
     expect(gate.needs({ method: 'saveWithKdmState' }, false, has)).toEqual(['edit'])
   })
 
+  it('has a single press on text wait for its pack alone, and every other press for all of them', () => {
+    const { packs, come } = fakePacks()
+    const gate = new PackGate({ ...packs, runs: { ...packs.runs, edit: [...packs.runs.edit!, 'pointer'] } })
+    const none = { shift: false, alt: false, command: false, control: false, space: false }
+    const needs = (event: object) => gate.needs({ method: 'tool', name: 'pointer', args: [JSON.stringify({ x: 10, y: 20, zoom: 2, mods: none, ...event })], settled: true }, false, () => true, (x, y, zoom) => x === 10 && y === 20 && zoom === 2)
+    for (const event of [{ action: 'down' }, { action: 'down', clicks: 1 }, { action: 'move', x: 500 }, { action: 'drag', x: 500, mods: { ...none, alt: true } }, { action: 'up', x: 500 }]) expect(needs(event), JSON.stringify(event)).toEqual(['edit'])
+    for (const event of [{ action: 'down', clicks: 2 }, { action: 'doubleClick' }, { action: 'down', x: 500 }, { action: 'down', button: 'secondary' }, { action: 'down', mods: { ...none, command: true } }, { action: 'new' }]) expect(needs(event), JSON.stringify(event)).toEqual(['edit', 'rare'])
+    expect(gate.needs({ method: 'tool', name: 'pointer', args: [], settled: true }, false, () => true)).toEqual(['edit', 'rare'])
+    for (const name of packs.names) {
+      void packs.load(name, new AbortController().signal)
+      come(name)
+    }
+    expect(needs({ action: 'doubleClick' })).toEqual([])
+  })
+
   it('ends the wait of a document that is closed', async () => {
     const { packs, come } = fakePacks()
     const gate = new PackGate(packs)
@@ -267,6 +282,35 @@ describe('PackGate', () => {
     come('edit')
     await settle()
     expect(again.what).toBe('done')
+  })
+
+  it('tries once for a pack it found gone before, and as often as at first when the connection was away since', async () => {
+    const { packs, asked, come, fail } = fakePacks()
+    const gate = new PackGate(packs)
+    const missed = async (tries: number, gone: boolean) => {
+      const before = asked.length
+      const wait = outcome(waitOf(gate, invoke('typeKeys'), false, true))
+      await settle()
+      await failing(() => fail('edit', gone), asked, tries - 1)
+      expect(wait.what).toBe('waits')
+      fail('edit', gone)
+      await settle()
+      expect(asked).toHaveLength(before + tries)
+      return wait.what
+    }
+    expect(await missed(5, true)).toBeInstanceOf(KitEngineRefusal)
+    expect(await missed(1, true)).toBeInstanceOf(KitEngineRefusal)
+    expect(await missed(1, false), 'a server that only fails now may have it after all').toBe('waits')
+    await vi.advanceTimersByTimeAsync(30_000)
+    fail('edit', true)
+    await settle()
+    gate.retry()
+    expect(await missed(5, true)).toBeInstanceOf(KitEngineRefusal)
+    const last = outcome(waitOf(gate, invoke('typeKeys'), false, true))
+    await settle()
+    come('edit')
+    await settle()
+    expect(last.what).toBe('done')
   })
 
   it('ends a read that stands still, and gives the next one longer', async () => {

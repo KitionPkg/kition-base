@@ -1946,7 +1946,18 @@ function take(id: number, request: KitEngineRequest) {
 /** The packs of the engine the request needs that are not there yet. */
 function needs(request: KitEngineRequest): readonly string[] {
   const open = doc as unknown as Record<string, unknown> | null
-  return packs?.needs(request, readOnly, (name) => typeof open?.[name] === 'function') ?? []
+  return packs?.needs(request, readOnly, (name) => typeof open?.[name] === 'function', overText) ?? []
+}
+
+/** Whether the text's cursor is at a place in the document, as far as the engine's first pack can tell. */
+function overText(x: number, y: number, zoom: number): boolean {
+  const open = doc as unknown as { toolState?: (x: number, y: number, mods: string, zoom: number) => string } | null
+  if (!packs?.looks('toolState') || typeof open?.toolState !== 'function') return false
+  try {
+    return (JSON.parse(open.toolState(x, y, '{}', zoom)) as { cursor?: unknown } | null)?.cursor === 'text'
+  } catch {
+    return false
+  }
 }
 
 /** Answers a request once everybody before it in the line is through and its part of the engine is there. */

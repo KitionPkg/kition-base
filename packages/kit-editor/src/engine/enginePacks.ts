@@ -11,7 +11,8 @@ export type EnginePacks = {
   /**
    * What a document does with the packs read so far: `core` what runs with the first alone, and by the
    * name of each later one what runs once that is in too. Commands by their ids, the rest by the name
-   * of the engine's member. What is in none of them may need every pack.
+   * of the engine's member. What is in none of them may need every pack; so may a press that is not a
+   * single one on text without a modifier key, though `pointer` is in them (`plainPointer`).
    */
   readonly runs: Readonly<Record<string, readonly string[]>>
   /** The members an editor calls, and the commands it queries, that only read the document: what comes after one does not wait for it. */
@@ -37,9 +38,29 @@ export const WRITING_TOOLS: ReadonlySet<KitToolMethod> = new Set<KitToolMethod>(
 
 /** Whether the open document has a member of this name. */
 export type HasMember = (name: string) => boolean
+/** Whether the engine's cursor is the text's at a place in the document. */
+export type OverText = (x: number, y: number, zoom: number) => boolean
+
+/**
+ * Whether an event of the pointer is one of those everyday work is full of: a move, a drag, a release, or a
+ * press that puts the caret in the text. What any other press does is in what is under it and which key is
+ * held (an object of any kind, a table's border, the header, a word of a link), and no recorded one tells
+ * that of the next.
+ */
+function plainPointer(event: unknown, overText: OverText): boolean {
+  let at: { action?: unknown; x?: unknown; y?: unknown; zoom?: unknown; clicks?: unknown; button?: unknown; mods?: Record<string, unknown> }
+  try {
+    at = JSON.parse(event as string) ?? {}
+  } catch {
+    return false
+  }
+  if (at.action === 'move' || at.action === 'drag' || at.action === 'up') return true
+  if (at.action !== 'down' || Number(at.clicks ?? 1) > 1 || at.button !== undefined || Object.values(at.mods ?? {}).some(Boolean)) return false
+  return overText(Number(at.x), Number(at.y), Number(at.zoom))
+}
 
 /** The members of the engine a request calls, a command by its id; null where that cannot be told. */
-function membersOf(request: KitEngineRequest, readOnly: boolean, has: HasMember): readonly string[] | null {
+function membersOf(request: KitEngineRequest, readOnly: boolean, has: HasMember, overText: OverText): readonly string[] | null {
   /** Those of them the engine has. */
   const there = (...names: string[]) => names.filter(has)
   /** The first of them the engine has; the last one is asked for in any case. */
@@ -48,8 +69,10 @@ function membersOf(request: KitEngineRequest, readOnly: boolean, has: HasMember)
     // An agent's step runs in a state of its own, which the everyday work has none of.
     case 'execute':
       return request.agent === undefined ? [request.command] : null
-    case 'invoke':
     case 'tool':
+      if (request.name === 'pointer' && !plainPointer(request.args[0], overText)) return null
+      return [request.name]
+    case 'invoke':
       return [request.name]
     case 'takeBack':
       return ['takeBackStep']
@@ -112,7 +135,7 @@ const added = (blobs: ArrayBuffer) => (blobs.byteLength ? ['addBlobs'] : [])
 /** How long a pack that could not be read waits until it is read again (milliseconds): twice as long each time, to half a minute. */
 const RETRY_MS = 1000
 const RETRY_MAX_MS = 30_000
-/** After so many tries a request that may be refused is. */
+/** After so many tries a request that may be refused is; after one for a pack that was found gone before. */
 const TRIES = 5
 /** How long one read may take (milliseconds), twice as long after each that took longer: a connection that stands still ends by itself only after minutes, or never. */
 const READ_MS = 60_000
@@ -133,6 +156,8 @@ export class PackGate {
   private readonly runs: ReadonlyMap<string, ReadonlySet<string>>
   private readonly pure: ReadonlySet<string>
   private readonly reading = new Map<string, Reading>()
+  /** The packs the server was found to have no more. */
+  private readonly missing = new Set<string>()
   /** They are read in the background; or the server has one of them no more, until the connection is back. */
   private all = false
 
@@ -146,10 +171,10 @@ export class PackGate {
    * document (`readOnly`) needs no more than what is done does: the first pack answers what it was seen to
    * answer. What no work of the list did may need them all.
    */
-  needs(request: KitEngineRequest, readOnly: boolean, has: HasMember): readonly string[] {
+  needs(request: KitEngineRequest, readOnly: boolean, has: HasMember, overText: OverText = () => false): readonly string[] {
     const { names } = this.packs
     if (runsAtOnce(request) || names.every((name) => this.packs.ready(name))) return []
-    const members = membersOf(request, readOnly, has)
+    const members = membersOf(request, readOnly, has, overText)
     if (members?.length === 0) return []
     const order = ['core', ...names]
     const places = (members ?? []).map((name) => order.findIndex((pack) => this.runs.get(pack)?.has(name)))
@@ -199,6 +224,7 @@ export class PackGate {
   /** Reads what could not be had again now: the connection is back. */
   retry() {
     if (!this.reading.size) this.all = false
+    this.missing.clear()
     for (const { now } of [...this.reading.values()]) now?.()
   }
 
@@ -230,6 +256,7 @@ export class PackGate {
       try {
         await this.packs.load(name, deadline.signal)
         this.reading.delete(name)
+        this.missing.delete(name)
         for (const { came } of reading.waiters) came()
         return
       } catch (error) {
@@ -254,8 +281,9 @@ export class PackGate {
 
   /** Refuses who has waited long enough for a pack that could not be read again. */
   private refuse(name: string, reading: Reading, error: unknown) {
-    if (reading.failed < TRIES) return
     const gone = (error as { gone?: boolean } | null)?.gone === true
+    if (reading.failed < (gone && this.missing.has(name) ? 1 : TRIES)) return
+    if (gone) this.missing.add(name)
     const why = `it needs the engine's part ${name}, which could not be downloaded (${error instanceof Error ? error.message : String(error)})`
     for (const waiter of [...reading.waiters]) {
       if (!waiter.givesUp(gone)) continue

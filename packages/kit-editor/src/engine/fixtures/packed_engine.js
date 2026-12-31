@@ -38,8 +38,8 @@ export const state = {
 export const packs = {
   names: ['edit', 'rare'],
   runs: {
-    core: ['edit.copy', 'version', 'check', 'exportLive', 'receiveLive', 'editorState', 'restoreEditorState', 'caret.right'],
-    edit: ['text.insert', 'comment.add', 'typeKeys', 'tools', 'scopes', 'save', 'snapshot', 'blobs', 'blobsSince', 'startLive', 'acceptLive'],
+    core: ['edit.copy', 'version', 'check', 'exportLive', 'receiveLive', 'editorState', 'restoreEditorState', 'caret.right', 'toolState'],
+    edit: ['text.insert', 'comment.add', 'typeKeys', 'tools', 'scopes', 'save', 'snapshot', 'blobs', 'blobsSince', 'startLive', 'acceptLive', 'pointer'],
   },
   reads: ['agentScopes', 'scopes', 'tools', 'chart.list'],
   ready: (name) => ready.has(name),
@@ -147,6 +147,17 @@ export class PackedDocument extends NotesDocument {
   tools() {
     this.does('tools')
     return '[]'
+  }
+
+  /** Text on the left, an object on the right. */
+  toolState(x) {
+    return JSON.stringify({ requests: [], overlays: [], cursor: x < 100 ? 'text' : 'move', busy: false, wantsText: true })
+  }
+
+  pointer(event) {
+    const { x, clicks = 1 } = JSON.parse(event)
+    this.does(x < 100 && clicks === 1 ? 'pointer' : 'pointer on an object')
+    return this.toolState(x)
   }
 
   save() {

@@ -417,6 +417,26 @@ describe('a worker with an engine in packs', () => {
     expect(posted.filter((message) => 'stopped' in message)).toEqual([])
   })
 
+  it('puts the caret in the text without the last pack, and has a press on an object wait for it, with what is typed after it', async () => {
+    const state = await opened(false)
+    await ask(draw)
+    state.come('edit')
+    await vi.waitFor(() => expect(state.asked).toEqual(['edit', 'rare']))
+    const press = (x: number, clicks = 1): KitEngineRequest => ({ method: 'tool', name: 'pointer', args: [JSON.stringify({ action: 'down', x, y: 1, zoom: 1, clicks, mods: {} })], settled: true })
+    expect((await ask(press(50))).ok).toBe(true)
+    expect((await ask(type('b'))).ok).toBe(true)
+    const twice = send(press(50, 2))
+    const object = send(press(150))
+    const typed = send(type('c'))
+    await quiet()
+    expect([twice(), object(), typed()]).toEqual([undefined, undefined, undefined])
+    expect(state.did).toEqual(['pointer', 'typeKeys'])
+    state.come('rare')
+    await answered(typed)
+    expect(state.did).toEqual(['pointer', 'typeKeys', 'pointer on an object', 'pointer on an object', 'typeKeys'])
+    expect(state.early).toEqual([])
+  })
+
   it('asks nothing more of an engine that stopped, whatever waits', async () => {
     const state = await opened(false)
     await ask(draw)
