@@ -531,9 +531,13 @@ describe('a worker with an engine in packs', () => {
     state.come('rare')
     await quiet()
     expect(await ask(type('c'))).toMatchObject({ ok: false, reason: 'resources-unavailable', error: expect.stringContaining('press where it belongs') })
+    // Nor does another way to look at the document say where, or a command that writes there.
+    expect((await ask(execute('view.web'))).ok).toBe(true)
+    expect((await ask(type('c'))).ok).toBe(false)
+    expect((await ask(execute('table.insert', { text: '%' }))).ok).toBe(false)
     expect((await ask(press(150))).ok).toBe(true)
     expect((await ask(type('d'))).ok).toBe(true)
-    expect(state.did).toEqual(['pointer on an object', 'typeKeys'])
+    expect(state.did).toEqual(['view.web', 'pointer on an object', 'typeKeys'])
   })
 
   it('refuses it behind a command that was refused where something is selected, and behind a drag that carries that off', async () => {

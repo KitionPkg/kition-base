@@ -1941,16 +1941,17 @@ function mayChange(request: KitEngineRequest): boolean {
 /**
  * Something that says where the person writes next was refused, and nothing has said it anew. The caret is
  * still where it was, and all that was selected too: what they write was meant for another place, and would
- * take the place of that. `asked` is the last request that came before they could hear of it.
+ * take the place of that. `asked` is the last request that came before they could hear of it; `command`, that
+ * it was a command for what is selected, not a place.
  */
-let astray: { asked: number } | null = null
+let astray: { asked: number; command: boolean } | null = null
 /** The last request of the page. */
 let lastAsked = 0
 
 /** The keys that move the caret, as the page names them. */
 const MOVING_KEYS = /^(Arrow|Home$|End$|Page)/
 /** The commands that say where a person writes next; `SURELY`, those that do so whatever they find. */
-const PLACES = /^(caret|select)\.|\.((de)?select[A-Z]\w*|goto|next|previous)$/
+const PLACES = /^(caret|select)\.|\.((de)?select[A-Z]\w*|find|advancedFind|goto|next|previous)$/
 const SURELY = /^caret\.|\.(de)?selectAll$/
 /** What the tools show over something that is selected (`ToolOverlay`): what is written takes its place. */
 const SELECTED = new Set(['highlight', 'anchor', 'handle'])
@@ -2003,8 +2004,8 @@ function leadsAstray(request: KitEngineRequest): boolean {
   return writesThere(request) && overlays()?.some(({ kind }) => SELECTED.has(kind ?? '')) !== false
 }
 
-/** Whether a person asks for a command that is no writing (an early one) after they heard of the refusal: they see what is selected, and want it done with that. */
-const knowsWhere = (id: number, request: KitEngineRequest) => request.method === 'execute' && !placed(request) && id > astray!.asked && !packs?.early(request.command)
+/** Whether a person asks for a command that is no writing (an early one) after they heard that one for what is selected was refused: they see that, and want it done with it. */
+const knowsWhere = (id: number, request: KitEngineRequest) => request.method === 'execute' && !placed(request) && astray!.command && id > astray!.asked && !packs?.early(request.command)
 
 /** Refuses what a person writes behind something that was refused and said where, until they say it anew. */
 function follows(id: number, request: KitEngineRequest) {
@@ -2019,7 +2020,8 @@ async function saysWhere<T>(id: number, request: KitEngineRequest, work: () => P
   if (!astray || byAnother(request)) return work()
   const said = placed(request) === 'new'
   const surely = said ? request.method !== 'execute' || SURELY.test(request.command) : writesThere(request) && knowsWhere(id, request)
-  const looks = !surely && (said || takesBack(request) || (request.method === 'execute' && !mayChange(request)))
+  // Another command may move what the tools show by laying out the pages anew.
+  const looks = !surely && (said || takesBack(request))
   const before = looks ? JSON.stringify(overlays()) : ''
   const answer = await work()
   if (surely || (looks && JSON.stringify(overlays()) !== before)) astray = null
@@ -2084,7 +2086,7 @@ async function standInLine(id: number, request: KitEngineRequest) {
       // In its turn, after what was asked before it.
       if (doc === open && !another)
         return inTurn(id, () => {
-          if (doc === open && !stopped && leadsAstray(request)) astray = { asked: lastAsked }
+          if (doc === open && !stopped && leadsAstray(request)) astray = { asked: lastAsked, command: request.method === 'execute' && !placed(request) && astray?.command !== false }
           throw error
         })
       // Only the agent's reply is named in tool ids; a reply never fails for want of them.

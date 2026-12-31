@@ -51,7 +51,7 @@ export const state = {
 export const packs = {
   names: ['edit', 'rare'],
   runs: {
-    core: ['edit.copy', 'edit.find', 'select.text', 'version', 'check', 'exportLive', 'receiveLive', 'editorState', 'restoreEditorState', 'caret.right', 'toolState'],
+    core: ['edit.copy', 'view.web', 'edit.find', 'select.text', 'version', 'check', 'exportLive', 'receiveLive', 'editorState', 'restoreEditorState', 'caret.right', 'toolState'],
     edit: ['text.insert', 'comment.add', 'typeKeys', 'tools', 'scopes', 'save', 'snapshot', 'blobs', 'blobsSince', 'startLive', 'acceptLive', 'pointer', 'toolKey', 'toolPreedit'],
   },
   reads: ['agentScopes', 'scopes', 'tools', 'chart.list'],
@@ -65,7 +65,7 @@ export const packs = {
 
 export default async function prepare() {}
 
-const COMMANDS = ['text.insert', 'chart.insert', 'table.insert', 'comment.add', 'edit.undo', 'chart.list'].map((id) => ({ id, title: id, menu: ['Edit'], mutates: id !== 'chart.list', enabled: true }))
+const COMMANDS = ['text.insert', 'chart.insert', 'table.insert', 'comment.add', 'edit.undo', 'chart.list', 'view.web'].map((id) => ({ id, title: id, menu: ['Edit'], mutates: !['chart.list', 'view.web'].includes(id), enabled: true }))
 const PACK = new Map([...packs.runs.core.map((name) => [name, null]), ...packs.runs.edit.map((name) => [name, 'edit'])])
 
 export class PackedDocument extends NotesDocument {
@@ -154,7 +154,8 @@ export class PackedDocument extends NotesDocument {
       return 'null'
     }
     this.does(command, JSON.parse(params).text)
-    if (command === 'edit.undo') state.place++
+    // The pages are laid out anew.
+    if (command === 'edit.undo' || command === 'view.web') state.place++
     return JSON.stringify(this.title)
   }
 
