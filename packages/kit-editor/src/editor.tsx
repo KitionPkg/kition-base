@@ -929,11 +929,29 @@ export function useKitEditorState<T>(
   const [dialog, setDialogState] = useState<{ command: KitCommand; values: Record<string, unknown> } | null>(null)
   const latestDefaults = useRef(defaults)
   latestDefaults.current = defaults
+  /** What the open dialog comes to, for those who wait for it. */
+  const awaited = useRef<{ answer: Promise<string | null>; settle: (answer: string | null) => void } | null>(null)
+  /** Closes the parameters dialog, and answers how to say what became of its command. */
+  const closeDialog = useCallback(() => {
+    const settle = awaited.current?.settle
+    awaited.current = null
+    setDialogState(null)
+    return (answer: string | null) => settle?.(answer)
+  }, [])
   /** Opens `command`'s parameters dialog, started from the editor's defaults (or closes it). */
   const setDialog = useCallback(
-    (command: KitCommand | null, values: Record<string, unknown> = {}) => setDialogState(command ? { command, values: { ...latestDefaults.current?.(command), ...values } } : null),
-    [],
+    (command: KitCommand | null, values: Record<string, unknown> = {}) => {
+      closeDialog()(null)
+      if (!command) return
+      let settle: (answer: string | null) => void = () => undefined
+      const answer = new Promise<string | null>((resolve) => (settle = resolve))
+      awaited.current = { answer, settle }
+      setDialogState({ command, values: { ...latestDefaults.current?.(command), ...values } })
+    },
+    [closeDialog],
   )
+  /** What the parameters dialog open now comes to: its command's answer, `null` when the person cancels it or the command fails; `null` itself while none is open. */
+  const dialogAnswer = useCallback(() => awaited.current?.answer ?? null, [])
   const latest = useRef(session)
   latest.current = session
   const ui = useSyncExternalStore(host.ui.subscribe, host.ui.get)
@@ -1209,7 +1227,7 @@ export function useKitEditorState<T>(
 
   /** Whether `id` run without parameters opens the editor's own dialog (`opens`). */
   const opensFor = useCallback((id: string) => openers.current.has(id), [])
-  return { session, host, t, phrase, testId, commands, byId, enabled, enabledByEngine, listBehind, runWhenEnabled, run, ask, query, save, report, dialog, setDialog, comments, canUndo, canRedo, opens, opensFor, actions }
+  return { session, host, t, phrase, testId, commands, byId, enabled, enabledByEngine, listBehind, runWhenEnabled, run, ask, query, save, report, dialog, setDialog, closeDialog, dialogAnswer, comments, canUndo, canRedo, opens, opensFor, actions }
 }
 
 export type KitEditor = ReturnType<typeof useKitEditorState<unknown>>
@@ -1276,7 +1294,7 @@ export function KitEditorProvider({ editor, tools = null, children }: { editor: 
       <StringsProvider strings={editor.t} locale={host.init?.locale}>
         <UiProvider value={ui}>
           {children}
-          <PlaceList tabs={() => frame.current?.tabs ?? null} />
+          {editor.host.declaration ? <PlaceList tabs={() => frame.current?.tabs ?? null} /> : null}
         </UiProvider>
         {session.passwordAsked ? <FilePassword session={session} asked={session.passwordAsked} name={host.init.document.name} t={editor.t} /> : null}
       </StringsProvider>
@@ -2208,10 +2226,13 @@ export function ShellFrame({ top, status, statusEnd, onStatusClick, canvas, zoom
             onClose={() => editor.setDialog(null)}
             onRun={(params) => {
               const command = editor.dialog!.command
-              editor.setDialog(null)
+              const settle = editor.closeDialog()
               // The handles the dialog's picker granted go back once the command ran.
               const handles = fileParams(command).flatMap((file) => [params[file.name]].flat().filter((value): value is string => typeof value === 'string'))
-              void editor.run(command.id, params).finally(() => void (handles.length && editor.host.kitFiles.release(handles).catch(() => undefined)))
+              void editor
+                .run(command.id, params)
+                .then(settle)
+                .finally(() => void (handles.length && editor.host.kitFiles.release(handles).catch(() => undefined)))
             }}
           />
         ) : null}

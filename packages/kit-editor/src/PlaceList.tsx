@@ -26,7 +26,7 @@ function declaredMenus(rows: readonly MenuRow[], phrase: (english: string) => st
   return tops.map((path) => ({ path, label: phrase(rows.find((row) => row.path[0] === path)?.labels?.[0] ?? path), rows: rows.filter((row) => row.path[0] === path), drawn: true }))
 }
 
-/** Rendered inside the editor's providers, it draws nothing: it keeps the answer to `ui/places` current. */
+/** Rendered inside the editor's providers of a kit that declares its elements, it draws nothing: it keeps the answer to `ui/places` current. */
 export function PlaceList({ tabs }: { tabs: () => readonly FrameTab[] | null }) {
   const editor = useKitEditor()
   const ui = useUi()
@@ -81,15 +81,14 @@ export function PlaceList({ tabs }: { tabs: () => readonly FrameTab[] | null }) 
   latest.current = { list, editor }
   /** Those who asked before the editor had the engine's commands: without them no command can be drawn. */
   const waiting = useRef<Array<() => void>>([])
-  const loaded = editor.commands.length > 0
+  const loaded = byId.size > 0
   useEffect(() => {
     if (loaded) for (const go of waiting.current.splice(0)) go()
   }, [loaded])
   useEffect(() => {
-    if (!host.declaration) return
     host.peer.handle('ui/places', async () => {
       const now = latest.current.editor
-      if (!now.commands.length && (await now.session.commands()).length && !latest.current.editor.commands.length) await new Promise<void>((resolve) => waiting.current.push(resolve))
+      if (!now.byId.size && (await now.session.commands()).length && !latest.current.editor.byId.size) await new Promise<void>((resolve) => waiting.current.push(resolve))
       return latest.current.list()
     })
   }, [host])

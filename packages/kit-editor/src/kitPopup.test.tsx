@@ -4,10 +4,11 @@ import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { KitUiHostButton, KitUiPersonal } from '@kition/kit-ui-protocol'
-import { KIT_UI_CATALOGS, KitEditorProvider, type KitEditor } from './editor'
+import { KIT_UI_CATALOGS, KitEditorProvider, useKitEditorState, type KitEditor, type KitSession } from './editor'
 import { EditorFrame } from './frame/EditorFrame'
 import { catalogTabs } from './frame/menus'
 import type { KitCommand } from './engine/kitModule'
+import type { HostConnection } from './host'
 import { KitPopup, usePopupRows, type KitPopupProps, type PopupOptions, type PopupRow } from './KitPopup'
 import { clipboardItems } from './shellHabits'
 import { buildCatalog, declaredIds, defineKitUi, type MenuRow } from './uiCatalog'
@@ -56,6 +57,7 @@ function open({ config = {}, readOnly = false, actions, keeps = false }: Options
     save: vi.fn(async () => undefined),
     dialog: null,
     setDialog: vi.fn(),
+    dialogAnswer: () => null,
     t: (key: string, values: Record<string, string> = {}) => (strings[key] ?? key).replace(/\{(\w+)\}/g, (_, name: string) => values[name] ?? ''),
     phrase: (english: string) => english,
     testId: 'k',
@@ -194,6 +196,60 @@ describe('a pop-up menu as a list', () => {
     expect(await rows[1].run()).toBeNull()
     rows[2].run()
     expect(onKitCommand).toHaveBeenCalledWith('kit:date')
+  })
+})
+
+describe('a row that asks for values', () => {
+  const table = command('table.insert', ['Insert'], { schema: { rows: { type: 'integer', required: true, default: 2 } } })
+  const strings: Record<string, string> = KIT_UI_CATALOGS['en-US']
+
+  /** The slash menu in an editor of its own, whose engine answers `answer`; it opens the dialog of the first row. */
+  async function asked(answer: () => Promise<string>) {
+    const run = vi.fn(answer)
+    const doc = { info: { canUndo: false, canRedo: false, dirty: false, revision: 1 }, commandList: [table], disabledCommands: async () => [] }
+    const session = { doc, dirty: false, saving: false, editedBy: null, change: { revision: 0 }, run }
+    const host = { ui: createUiStore(EMPTY_UI_CONFIG, null, vi.fn()), kit: { id: 'kit.test', version: '1' }, display: 'menus', readOnly: false, init: { locale: 'en-US', capabilities: [], shortcuts: [], document: { path: 'a' } }, declaration: UI, peer: { handle() {} }, kitFiles: {} }
+    function Live() {
+      const editor = useKitEditorState(session as unknown as KitSession<unknown>, host as unknown as HostConnection, (key) => strings[key] ?? key, 'k')
+      return (
+        <KitEditorProvider editor={editor}>
+          <EditorFrame tabs={TABS}>
+            <Slash />
+          </EditorFrame>
+        </KitEditorProvider>
+      )
+    }
+    container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    roots.push(root)
+    await act(async () => root.render(<Live />))
+    const ended = vi.fn()
+    await act(async () => void rows[0].run().then(ended))
+    expect(document.querySelector('.kui-dialog')).not.toBeNull()
+    expect(ended).not.toHaveBeenCalled()
+    return { run, ended }
+  }
+  const press = (label: string) => click([...document.querySelectorAll('.kui-dialog button')].find((item) => item.textContent === label)!)
+
+  it('answers what its command did once the dialog ran it', async () => {
+    const { run, ended } = await asked(async () => '{"done":true}')
+    await press('Run')
+    expect(run).toHaveBeenCalledWith('table.insert', { rows: 2 })
+    expect(ended).toHaveBeenCalledWith('{"done":true}')
+  })
+
+  it('answers null when the person cancels the dialog, or its command fails', async () => {
+    const cancelled = await asked(async () => '{}')
+    await press('Cancel')
+    expect(cancelled.ended).toHaveBeenCalledWith(null)
+    expect(cancelled.run).not.toHaveBeenCalled()
+    act(() => roots.pop()!.unmount())
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const failed = await asked(async () => Promise.reject(new Error('no room')))
+    await press('Run')
+    expect(failed.ended).toHaveBeenCalledWith(null)
+    logged.mockRestore()
   })
 })
 

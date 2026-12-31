@@ -81,27 +81,44 @@ export function KitPopup({ id, top, icons = false, label, hidden, onKitCommand, 
   )
 }
 
-/** A row of a pop-up menu as a list draws it; `keywords` are the declared words that also find it. */
-export type PopupRow = ElementItem & { keywords?: string }
+/**
+ * A row of a pop-up menu as a list draws it; `keywords` are the declared words that also find it.
+ * `run` answers once it is done: a row that asks for values, when its dialog is closed.
+ */
+export type PopupRow = Omit<ElementItem, 'run'> & { keywords?: string; run: () => Promise<unknown> }
 
 /**
  * The pop-up menu `id` as a flat list (a submenu's rows where it is, no separators), for a menu the
- * kit draws and filters by what is typed; empty when the host or the person hid it. Awaiting a
- * row's `run()` answers `null` when its command was refused or failed, or its dialog opened.
+ * kit draws and filters by what is typed; empty when the host or the person hid it. A row's `run()`
+ * answers `null` when its command was refused or failed, or the person cancelled its parameters
+ * dialog or file picker: the menu then puts back what was typed (UI-C16). A dialog of the kit's own
+ * (`opens`) answers `null` as it opens.
  */
 export function usePopupRows(id: string, { hidden, ...run }: PopupOptions = {}): PopupRow[] {
+  const { dialogAnswer } = useKitEditor()
   const { config, state } = useUi()
   const { item } = useElementItems()
   const { nodes } = usePopupNodes(id, hidden)
-  const hostRows = (place: string) => (isArranged(config, place) ? [] : buttonsAt(config, place).map((button) => item(`${HOST_PREFIX}${button.id}`, place)))
+  /** The row as a list has it: its run lasts as long as the dialog it opened. */
+  const listed = (found: ElementItem | null, keywords?: string): PopupRow | null =>
+    found && {
+      ...found,
+      ...(keywords ? { keywords } : {}),
+      run: async () => {
+        const before = dialogAnswer()
+        const answer = await found.run()
+        const opened = dialogAnswer()
+        return answer === null && opened !== before ? opened : answer
+      },
+    }
+  const hostRows = (place: string) => (isArranged(config, place) ? [] : buttonsAt(config, place).map((button) => listed(item(`${HOST_PREFIX}${button.id}`, place))))
   const flat = (list: readonly CatalogNode[], place: string): Array<PopupRow | null> => [
     ...list.flatMap((node): Array<PopupRow | null> => {
       if (node.kind === 'separator') return []
       if (node.kind === 'submenu') return flat(node.children, placeOf(node.path))
       const { row } = node
-      if (row.element) return [item(row.element, place)]
-      const found = item(catalogRowId(row.command), place, { row, tree: run, view: true })
-      return [found && row.keywords ? { ...found, keywords: row.keywords } : found]
+      if (row.element) return [listed(item(row.element, place))]
+      return [listed(item(catalogRowId(row.command), place, { row, tree: run, view: true }), row.keywords)]
     }),
     ...hostRows(place),
   ]
