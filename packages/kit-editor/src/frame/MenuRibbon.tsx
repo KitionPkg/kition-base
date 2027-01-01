@@ -10,22 +10,45 @@
 import { needsParams } from '../CommandDialog'
 import { useHistoryState, useKitEditor } from '../editor'
 import { commandIcon } from '../toolIcons'
-import { RibbonButton, RibbonGroup } from '@kition/tessera/ui'
+import { RibbonButton, RibbonGroup, type RibbonButtonProps } from '@kition/tessera/ui'
 import { useUi } from '../uiContext'
+import { useElementItems, useElementMenu, type ElementSource } from '../uiElements'
+import { placeOf } from '../uiLayout'
+import { ArrangedMenu } from '../HostButtons'
 import { KIT_COMMAND_PREFIX, catalogRowId, type MenuRow } from '../uiCatalog'
 import type { CatalogNode } from '../catalogMenus'
 import type { FrameTab, MenuTree } from './menus'
 
 const rowsOf = (nodes: readonly CatalogNode[]): MenuRow[] => nodes.flatMap((node) => (node.kind === 'row' ? [node.row] : node.kind === 'submenu' ? rowsOf(node.children) : []))
 
+/**
+ * An element as a ribbon button, by its id: its name, icon, state and what a press does are the
+ * element's (`useKitActions`, a declared control's command, its menu row). For a kit's own ribbon
+ * (`<ElementButton id="control:average" />`; other button props replace the element's), and for
+ * what a list brought to a menu; `place` is where it is, `source` the row it stands for.
+ */
+export function ElementButton({ id, place, source, ...props }: { id: string; place?: string; source?: ElementSource } & Partial<Omit<RibbonButtonProps, 'onClick'>>) {
+  const { testId } = useKitEditor()
+  const item = useElementItems().item(id, place, source)
+  const onContextMenu = useElementMenu()(id, place)
+  if (!item) return null
+  if (item.render) return <>{item.render()}</>
+  return <RibbonButton icon={item.icon} label={item.label} pressed={item.checked} {...props} disabled={item.disabled || props.disabled} onClick={item.run} onContextMenu={onContextMenu ?? props.onContextMenu} data-testid={`${testId}-${id.replace(':', '-')}`} data-kit-ui-id={id} />
+}
+
 /** A row's button. */
 function MenuRowButton({ row, tree }: { row: MenuRow; tree: MenuTree }) {
   const editor = useKitEditor()
   const ui = useUi()
+  const elementMenu = useElementMenu()
+  const { owned } = useElementItems()
   const { byId, phrase, testId } = editor
+  const place = placeOf(row.path.join('/'))
+  if (row.element) return <ElementButton id={row.element} place={place} />
   const label = phrase(row.label)
   if (row.command.startsWith(KIT_COMMAND_PREFIX)) {
     const id = catalogRowId(row.command)
+    if (owned(id)) return <ElementButton id={id} place={place} source={{ row, tree, view: true }} />
     const state = ui.state(id, row.path)
     const icon = commandIcon({ id: row.command.slice(KIT_COMMAND_PREFIX.length), title: row.label })
     return (
@@ -35,6 +58,7 @@ function MenuRowButton({ row, tree }: { row: MenuRow; tree: MenuTree }) {
         pressed={tree.checked?.(row.command)}
         disabled={state.disabled}
         onClick={() => !state.denied && tree.onKitCommand?.(row.command)}
+        onContextMenu={elementMenu(id, place)}
         data-testid={`${testId}-${id.replace(':', '-')}`}
         data-kit-ui-id={id}
       />
@@ -53,6 +77,7 @@ function MenuRowButton({ row, tree }: { row: MenuRow; tree: MenuTree }) {
         if (tree.onCommand && !(known && needsParams(known))) tree.onCommand(row.command)
         else void editor.run(row.command)
       }}
+      onContextMenu={elementMenu(`command:${row.command}`, place)}
       data-testid={`${testId}-cmd-${row.command}`}
       data-kit-ui-id={`command:${row.command}`}
     />
@@ -94,12 +119,14 @@ export function menuRibbonGroups(nodes: readonly CatalogNode[], keep: (row: Menu
 
 export function MenuRibbon({ tab, nodes }: { tab: FrameTab; nodes: readonly CatalogNode[] }) {
   const { byId, phrase } = useKitEditor()
+  const { item, buttons } = useElementItems()
   // Undo and Redo the top bar draws are not drawn again here (the menu keeps them).
   const history = useHistoryState()
   const above = new Set([...(history.undo.hidden ? [] : ['edit.undo']), ...(history.redo.hidden ? [] : ['edit.redo'])])
   // A group's icon (the button it becomes when collapsed): its first row's command icon.
   const groupIcon = (rows: readonly MenuRow[]) => {
-    const row = rows.find((item) => item.command !== '---')
+    const row = rows.find((candidate) => candidate.command !== '---')
+    if (row?.element) return item(row.element)?.icon
     return row ? commandIcon(byId.get(row.command) ?? { id: row.command.replace(KIT_COMMAND_PREFIX, ''), title: row.label }) : undefined
   }
   const tree = tab.menu
@@ -108,9 +135,11 @@ export function MenuRibbon({ tab, nodes }: { tab: FrameTab; nodes: readonly Cata
   const before = tree.before ?? []
   // The kit's `before` actions open the first run of the menu's own rows (a run of their own when the menu starts otherwise).
   if (before.length && groups[0]?.kind !== 'rows') groups.unshift({ kind: 'rows', rows: [] })
+  // The host's buttons for the menu end its last run: a menu without one (only the host's buttons fill it) gets one.
+  if (!groups.some((group) => group.kind === 'rows') && buttons(`menu:${tab.id}`).length) groups.push({ kind: 'rows', rows: [] })
   const runs = groups.filter((group) => group.kind === 'rows')
   return (
-    <>
+    <ArrangedMenu.Provider value={true}>
       {groups.map((group) => {
         if (group.kind === 'submenu')
           return (
@@ -141,6 +170,6 @@ export function MenuRibbon({ tab, nodes }: { tab: FrameTab; nodes: readonly Cata
           </RibbonGroup>
         )
       })}
-    </>
+    </ArrangedMenu.Provider>
   )
 }

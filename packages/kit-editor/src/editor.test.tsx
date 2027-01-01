@@ -3,7 +3,7 @@ import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { BrushIcon as Brush, EraserIcon as Eraser, MoveIcon as Move } from '@kition/tessera/icons/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { KitNotifications } from '@kition/kit-ui-protocol'
+import type { KitNotifications, KitUiPersonal } from '@kition/kit-ui-protocol'
 import { CommandButton, KIT_UI_CATALOGS, KitEditorProvider, ToolButton, ToolRail, commandMenuTree, useKitEditorState, type KitEditor, type KitSession, type KitTools, type RailTool } from './editor'
 import { EditorFrame } from './frame/EditorFrame'
 import { commandMenuTabs, type FrameTab } from './frame/menus'
@@ -54,7 +54,7 @@ function render(node: ReactNode) {
 
 const config = (part: Partial<UiConfig>): UiConfig => ({ ...EMPTY_UI_CONFIG, ...part })
 
-function store(part: Partial<UiConfig> = {}, customize: ((hide: string[]) => Promise<void>) | null = null, action: (params: KitNotifications['ui/action']) => void = () => undefined) {
+function store(part: Partial<UiConfig> = {}, customize: ((personal: KitUiPersonal) => Promise<void>) | null = null, action: (params: KitNotifications['ui/action']) => void = () => undefined) {
   return createUiStore(config(part), customize, action)
 }
 
@@ -331,10 +331,10 @@ describe('ToolRail', () => {
     render(app(fakeEditor(store({}, customize)), <ToolRail tools={grouped} active="Move" onSelect={() => undefined} />))
     contextMenu(byTestId('k-tool-Move'))
     await act(async () => byTestId('k-hide-element')?.dispatchEvent(new MouseEvent('click', { bubbles: true })))
-    expect(customize).toHaveBeenLastCalledWith(['tool:Move'])
+    expect(customize).toHaveBeenLastCalledWith({ hide: ['tool:Move'] })
     contextMenu(byTestId('k-tool-Brush'))
     await act(async () => byTestId('k-tool-hide')?.dispatchEvent(new MouseEvent('click', { bubbles: true })))
-    expect(customize).toHaveBeenLastCalledWith(['tool:Move', 'tool:Brush'])
+    expect(customize).toHaveBeenLastCalledWith({ hide: ['tool:Move', 'tool:Brush'] })
   })
 
   it('a slot keeps showing the tool last active in it, however it was chosen (a key, not the rail)', () => {
@@ -904,7 +904,7 @@ describe('Hide', () => {
     render(app(fakeEditor(store({}, customize)), <CommandButton command="x" />))
     contextMenu(byTestId('k-cmd-x'))
     await act(async () => byTestId('k-hide-element')?.dispatchEvent(new MouseEvent('click', { bubbles: true })))
-    expect(customize).toHaveBeenCalledWith(['command:x'])
+    expect(customize).toHaveBeenCalledWith({ hide: ['command:x'] })
     expect(byTestId('k-cmd-x')).toBeNull()
   })
 

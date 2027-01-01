@@ -1,8 +1,8 @@
 /**
- * The frame's layout state: the person's display mode (stored per kit, within what the host
- * allows), the mode that fits the frame's width (step-down), and touch sizing.
+ * The frame's layout state: the person's display mode (kept by the host, or per kit in the page's
+ * storage; within what the kit draws and the host allows), the mode that fits the frame's width (step-down), and touch sizing.
  */
-import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import type { HostConnection } from '../host'
 import { allowedModes, chosenMode, readStoredMode, stepDown, writeStoredMode, type DisplayMode } from './modes'
 
@@ -15,21 +15,31 @@ export type DisplayModeState = {
 }
 
 /**
- * The person's display mode. `areas` is false for a frame without tabs, where Menus and Classic
- * draw the same: it then shows Menus, and offers no choice.
+ * The person's display mode: one of their choices the host keeps (capability `customize`), else the
+ * value in the page's storage (UI-C7), which is written either way: a host may not have a mode yet,
+ * or not keep it. `failed` hears that the host could not keep it. `areas` is false for a frame
+ * without tabs, where Menus and Classic draw the same: it then shows Menus, and offers no choice.
  */
-export function useDisplayMode(host: HostConnection, areas = true): DisplayModeState {
-  const { modes } = useSyncExternalStore(host.ui.subscribe, host.ui.get)
+export function useDisplayMode(host: HostConnection, areas = true, failed?: (error: unknown) => void): DisplayModeState {
+  const { modes, personalMode } = useSyncExternalStore(host.ui.subscribe, host.ui.get)
   const kit = host.kit.id
+  const keeps = host.ui.customizable
   const [stored, setStored] = useState(() => readStoredMode(kit))
-  const allowed = areas ? allowedModes(modes) : (['menus'] as const)
-  const chosen = areas ? chosenMode({ stored, rules: modes, kit: host.display, readOnly: host.readOnly === true }) : 'menus'
+  // Restore defaults clears the page's value as it changes the store.
+  const own = keeps ? (personalMode ?? readStoredMode(kit)) : stored
+  const supported = host.declaration?.modes
+  const allowed = areas ? allowedModes(modes, supported) : (['menus'] as const)
+  const chosen = areas ? chosenMode({ stored: own, rules: modes, kit: host.display, readOnly: host.readOnly === true, ...(supported ? { supported } : {}) }) : 'menus'
+  const { ui } = host
+  const latest = useRef(failed)
+  latest.current = failed
   const choose = useCallback(
     (mode: DisplayMode) => {
       writeStoredMode(kit, mode)
-      setStored(mode)
+      if (keeps) ui.changePersonal({ mode }).catch((error: unknown) => latest.current?.(error))
+      else setStored(mode)
     },
-    [kit],
+    [keeps, kit, ui],
   )
   return { chosen, allowed, choose }
 }

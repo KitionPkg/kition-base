@@ -43,24 +43,39 @@ export function writeStoredMode(kit: string, mode: DisplayMode) {
   }
 }
 
+/** Forgets the person's mode for `kit`. */
+export function clearStoredMode(kit: string) {
+  try {
+    localStorage.removeItem(modeStorageKey(kit))
+  } catch {
+    // No storage: nothing was kept.
+  }
+}
+
 /** The host's `ui.modes`, parsed: null `allowed` allows every mode, null `default` presets none. */
 export type ModeRules = { allowed: readonly DisplayMode[] | null; default: DisplayMode | null }
 
 export const NO_MODE_RULES: ModeRules = Object.freeze({ allowed: null, default: null })
 
-/** The modes the person may choose, in `DISPLAY_MODES` order: every mode unless the host lists some. */
-export function allowedModes(rules: ModeRules): readonly DisplayMode[] {
+/**
+ * The modes the person may choose, in `DISPLAY_MODES` order: those the kit draws (`supported`, every
+ * mode unless its `defineKitUi` lists some) that the host allows; when it allows none of them, the
+ * kit's.
+ */
+export function allowedModes(rules: ModeRules, supported: readonly DisplayMode[] = DISPLAY_MODES): readonly DisplayMode[] {
   const listed = rules.allowed
-  return listed?.length ? DISPLAY_MODES.filter((mode) => listed.includes(mode)) : DISPLAY_MODES
+  const drawn = DISPLAY_MODES.filter((mode) => supported.includes(mode))
+  const allowed = listed?.length ? drawn.filter((mode) => listed.includes(mode)) : drawn
+  return allowed.length ? allowed : drawn
 }
 
 /**
  * The mode the editor shows before fitting (UI-C7): the person's stored choice, else the host's
  * preset, else Menus for a read-only document, else the kit's default, else Classic, each only
- * when the host allows it; failing all, the first allowed mode.
+ * when the kit draws it and the host allows it; failing all, the first allowed mode.
  */
-export function chosenMode({ stored, rules, kit, readOnly }: { stored: DisplayMode | null; rules: ModeRules; kit: DisplayMode | null; readOnly: boolean }): DisplayMode {
-  const allowed = allowedModes(rules)
+export function chosenMode({ stored, rules, kit, readOnly, supported }: { stored: DisplayMode | null; rules: ModeRules; kit: DisplayMode | null; readOnly: boolean; supported?: readonly DisplayMode[] }): DisplayMode {
+  const allowed = allowedModes(rules, supported)
   const candidates: Array<DisplayMode | null> = [stored, rules.default, readOnly ? 'menus' : null, kit, 'classic']
   for (const mode of candidates) if (mode && allowed.includes(mode)) return mode
   return allowed[0] ?? 'menus'

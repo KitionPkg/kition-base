@@ -61,6 +61,34 @@ describe('check-common', () => {
     expect(run(dir).status).toBe(0)
   })
 
+  it('warns while a kit does not list `ui-layout`, and then wants a context menu it declares (UI-C20)', async () => {
+    const report = async (files, manifest = { common: '1.0' }) => {
+      const dir = kit({ manifest, files })
+      const { rules, failed } = await checkCommon(dir, { commands: path.join(dir, 'commands.json') })
+      return { failed, ...rules.find((result) => result.rule === 'UI-C20') }
+    }
+    expect(await report({})).toMatchObject({ status: 'warn', failed: 0 })
+    const listed = "connectHost({ capabilities: ['ai', 'ui-layout'], ui: UI })\n"
+    expect(await report({ 'web/src/main.tsx': listed })).toMatchObject({ status: 'fail', failed: 1 })
+    // A comment lists nothing.
+    expect(await report({ 'web/src/main.tsx': "// later: 'ui-layout'\n" })).toMatchObject({ status: 'warn' })
+    expect(await report({ 'web/src/main.tsx': listed, 'web/src/ui.ts': "const UI = defineKitUi({ popups: [{ id: 'popup:context', label: 'context', rows: [] }] })\n" })).toMatchObject({ status: 'pass', failed: 0 })
+    // No exemption covers it.
+    expect(await report({ 'web/src/main.tsx': listed }, { common: '1.0', commonExempt: [{ rule: 'CM-S', reason: 'x' }] })).toMatchObject({ status: 'fail' })
+  })
+
+  it('finds element ids made of translated text (UI-C19)', async () => {
+    const rule = async (text, listed = true) => {
+      const dir = kit({ files: { 'web/src/menus.tsx': `${text}\n${listed ? "const caps = ['ui-layout']" : ''}\n` } })
+      return (await checkCommon(dir, { commands: path.join(dir, 'commands.json') })).rules.find((result) => result.rule === 'UI-C19')
+    }
+    expect(await rule("const row = { id: `menu:${t('insert')}`, path: 'x' }")).toMatchObject({ status: 'fail', messages: ['1 element id is made of translated text: web/src/menus.tsx (menu:${t(…)'] })
+    expect(await rule("<SubMenu uiId='menu:插入/表格' />")).toMatchObject({ status: 'fail' })
+    expect(await rule("<SubMenu uiId='menu:插入' />", false)).toMatchObject({ status: 'warn' })
+    // An English id with an ellipsis, a computed id, and a string that is no id.
+    expect(await rule("const a = 'menu:Insert/Symbol…', b = `panel:${name}`, c = { 'tool': 'command: 命令' }")).toMatchObject({ status: 'pass' })
+  })
+
   it('only reports for a kit that does not declare the set', () => {
     const dir = kit({ commands: [...BASE, command('file.exportPdf'), EXPORT] })
     const result = run(dir)

@@ -23,6 +23,15 @@ by revision; the commit a version was built from has the tag `v<version>`.
 - `useEngineTools`' `initialTakesText` says that the first tool takes text at once: the text input, and an input
   method with it, has the keyboard from the moment the document opens. The editing keys are its own from then on, with
   Option, Cmd and Ctrl held too.
+- A host and a person arrange a kit's menus (Kit UI protocol section 9a, capability `ui-layout`): `ui.layout` lists what
+  a menu, a pop-up menu or the new quick access bar holds, `ui.personal` keeps a person's `layout` and `mode` beside
+  their `hide`, `ui/places` (`connection.places()`) answers the places and what they hold, a host's button may run a
+  command of the kit (`add[].command`) or stand in a pop-up menu, and `menuLabels` names the menus a host adds. A person
+  right-clicks an element to add it to the quick access bar or hide it, and Customize has a page for the bar.
+  For a kit: `useKitActions`, `ElementButton`, `KitPopup`, `usePopupRows`, and `popups`, `modes` and a control's `command`
+  in `defineKitUi`. A kit lists `ui-layout` once its menus are declared this way; `check-common` warns until then.
+- **Breaking.** A submenu in `fileMenu`'s `own` rows is `{ menu, label?, rows }`, `menu` its English name: its id was
+  made of the translated label. `host/customize` hands the host `{ hide, layout?, mode? }`, to be kept whole.
 - A command that a kit draws in another menu than the engine's own is refused when the host hides or disables that menu
   (`hide: ['menu:Insert']`), on every path: it was only gone from the menu, and still ran from a ribbon, a key or an
   agent. `ui/elements` reports the command hidden or disabled by either menu. The Cut, Copy, Paste and Delete rows that a

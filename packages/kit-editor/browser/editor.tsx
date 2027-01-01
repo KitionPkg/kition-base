@@ -7,17 +7,24 @@
  * choose the engine's tools (Select takes no key); its key handler also takes ArrowDown, which it
  * counts in `window.__kitArrowDown`, so a test can tell an arrow the tool left to the kit from one
  * lost or handled twice.
+ *
+ * With the host page's `?menus=1` it has menus that follow a host's lists (capability `ui-layout`,
+ * `layout.mjs`): an Insert menu with a submenu, a context menu on the canvas, an action of its own
+ * (Hello) and a control that runs a command with parameters (Exclaim).
  */
-import { useMemo, useRef, type KeyboardEvent } from 'react'
+import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   EditorFrame,
   KitDocumentCanvas,
   KitEditorProvider,
+  KitPopup,
+  catalogTabs,
   connectHost,
   createKitStrings,
   defineKitUi,
   useEngineTools,
+  useKitActions,
   useKitEditorState,
   useKitSession,
   type FrameTab,
@@ -41,14 +48,33 @@ const manifest: KitModuleManifest = {
 }
 
 const describe = (info: KitEngineInfo) => info.inspected
-const TABS: FrameTab[] = []
+const withMenus = costs.has('menus')
+const MENUS = [
+  { path: ['Insert'], label: 'Arm', command: 'mark.arm' },
+  { path: ['Insert'], label: 'Note', command: 'mark.note' },
+  { path: ['Insert'], label: '---', command: '---' },
+  { path: ['Insert'], label: 'Hello', command: 'kit:hello' },
+  { path: ['Insert', 'Keys'], label: 'Mark', command: 'mark.put' },
+]
+const UI = defineKitUi({
+  menus: withMenus ? MENUS : [],
+  popups: withMenus ? [{ id: 'popup:context', label: 'contextMenu', rows: [{ path: [], label: 'Note', command: 'mark.note' }, { path: [], label: 'Hello', command: 'kit:hello' }] }] : [],
+  tools: [],
+  panels: [],
+  tabs: [],
+  groups: [],
+  controls: withMenus ? [{ id: 'control:exclaim', label: 'exclaim', command: 'text.append', params: { text: '!' } }] : [],
+})
+const TABS: FrameTab[] = withMenus ? catalogTabs(MENUS) : []
 
 function App({ host }: { host: HostConnection }) {
-  const t = useMemo(() => createKitStrings({}, host.init.locale), [host])
+  const t = useMemo(() => createKitStrings({ 'en-US': { contextMenu: 'Context menu', exclaim: 'Exclaim' } }, host.init.locale), [host])
   const session = useKitSession(host, manifest, describe)
   const editor = useKitEditorState(session, host, t, 'typing')
   const tools = useEngineTools(session.tool, session.doc != null, session.change, { initial: 'text' })
   const canvas = useRef<KitCanvasHandle>(null)
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
+  useKitActions(editor, withMenus ? { 'control:hello': { run: () => editor.run('text.append', { text: ' hello' }) } } : {})
   const keyDown = (event: KeyboardEvent) => {
     if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return false
     if (event.key === 'ArrowDown') {
@@ -63,7 +89,10 @@ function App({ host }: { host: HostConnection }) {
   return (
     <KitEditorProvider editor={editor} tools={tools}>
       <EditorFrame tabs={TABS} canvas={canvas} title={<span>{host.init.document.name}</span>} onKeyDown={keyDown}>
-        <div style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex' }} data-tool={tools.active}>
+        <div style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex' }} data-tool={tools.active} onContextMenu={withMenus ? (event) => {
+          event.preventDefault()
+          setMenuAt({ x: event.clientX, y: event.clientY })
+        } : undefined}>
           <KitDocumentCanvas canvas={canvas} testId="typing-canvas" />
           <button type="button" style={{ position: 'absolute', left: 8, top: 8 }} onClick={() => void editor.run('mark.arm', {})} data-testid="typing-arm">
             Arm
@@ -74,6 +103,7 @@ function App({ host }: { host: HostConnection }) {
           <button type="button" style={{ position: 'absolute', left: 132, top: 8 }} onClick={() => tools.select('text')} data-testid="typing-text">
             Text
           </button>
+          <KitPopup id="popup:context" at={menuAt} onClose={() => setMenuAt(null)} testId="typing-context" />
         </div>
       </EditorFrame>
     </KitEditorProvider>
@@ -81,6 +111,6 @@ function App({ host }: { host: HostConnection }) {
 }
 
 const root = createRoot(document.getElementById('root')!)
-void connectHost({ id: 'kit.typing', version: '0.1.0', capabilities: ['ai', 'kdm-state'], ui: defineKitUi({ menus: [], tools: [], panels: [], tabs: [], groups: [], controls: [] }) }).then((host) => {
+void connectHost({ id: 'kit.typing', version: '0.1.0', capabilities: ['ai', 'kdm-state', ...(withMenus ? ['ui-layout'] : [])], ui: UI, ...(withMenus ? { display: 'classic' } : {}) }).then((host) => {
   root.render(<App host={host} />)
 })

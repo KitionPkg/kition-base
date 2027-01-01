@@ -176,6 +176,50 @@ body {
   background: color-mix(in srgb, var(--kit-primary-soft) 80%, var(--kit-primary) 20%);
 }
 
+/* A pop-up menu whose rows are all left out ends in the clipboard rows, not in their separator. */
+.kui-popover[data-kit-ui-id^='popup:'] > .kui-menu-separator:last-child {
+  display: none;
+}
+
+/* The quick access bar, between the menus and the document actions; it scrolls rather than take the menus' room. */
+.kui-quick-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  align-self: center;
+  gap: 2px;
+  max-width: 40%;
+  margin-left: 12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.kui-quick-bar :is(.kui-button, .kui-icon-button) {
+  flex: none;
+  height: 28px;
+}
+
+.kui-quick-bar .kui-icon-button {
+  width: 28px;
+}
+
+/* Where a dragged button would go. */
+.kui-quick-bar [data-drop='before'] {
+  box-shadow: -2px 0 0 0 var(--kit-primary);
+}
+
+.kui-quick-bar [data-drop='after'] {
+  box-shadow: 2px 0 0 0 var(--kit-primary);
+}
+
+.kui-quick-bar [data-drop='moving'] {
+  opacity: 0.5;
+}
+
+.kui-quick-bar[data-dragging] {
+  cursor: grabbing;
+}
+
 /* Undo and Redo, first in Classic's ribbon, stacked as Office's. */
 .kui-history-group {
   display: flex;
@@ -913,6 +957,53 @@ body {
   align-items: center;
   gap: 8px;
   min-height: 26px;
+}
+.kui-customize-quick {
+  list-style: none;
+  max-height: 30vh;
+  margin: 0 0 12px;
+  padding: 0;
+  overflow: auto;
+}
+.kui-customize-quick ~ .kui-customize-tree,
+.kui-customize-empty ~ .kui-customize-tree {
+  max-height: 30vh;
+}
+.kui-customize-empty {
+  margin: 4px 0 12px;
+  color: var(--kit-text-muted);
+}
+.kui-customize-blank {
+  flex: none;
+  width: 15px;
+}
+.kui-customize-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kui-customize-where {
+  flex: none;
+  max-width: 50%;
+  overflow: hidden;
+  color: var(--kit-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kui-customize-add {
+  width: 100%;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: default;
+}
+.kui-customize-add:is(:hover, :focus-visible) {
+  background: var(--kit-surface-muted);
 }
 
 .kui-hide-menu-backdrop {

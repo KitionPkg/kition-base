@@ -9,6 +9,7 @@ import { EditorFrame } from './frame/EditorFrame'
 import { catalogTabs, type MenuTabOptions } from './frame/menus'
 import { MenuItem } from '@kition/tessera/ui'
 import { createKitStrings, KitEditorProvider, type KitEditor } from './editor'
+import type { KitUiPersonal } from '@kition/kit-ui-protocol'
 import { EMPTY_UI_CONFIG, type UiConfig } from './uiConfig'
 import { createUiStore, type UiStore } from './uiStore'
 import type { KitCommand } from './engine/kitModule'
@@ -54,7 +55,7 @@ function render(node: ReactNode) {
   return root
 }
 
-function store(part: Partial<UiConfig> = {}, action: () => void = () => undefined, customize: ((hide: string[]) => Promise<void>) | null = null): UiStore {
+function store(part: Partial<UiConfig> = {}, action: () => void = () => undefined, customize: ((personal: KitUiPersonal) => Promise<void>) | null = null): UiStore {
   return createUiStore({ ...EMPTY_UI_CONFIG, ...part }, customize, action)
 }
 
@@ -209,14 +210,27 @@ describe('catalog menu tabs', () => {
     expect(editor.run).not.toHaveBeenCalled()
   })
 
-  it('offers no right-click Hide on a kit row (Customize hides it), but does on an engine row', () => {
+  it('offers a right-click Hide on a kit row as on an engine row (protocol section 9: every menu row)', () => {
+    const catalog = [row(['Window'], 'Layers', 'kit:panel.layers'), row(['Window'], 'Open', 'file.open')]
+    const editor = fakeEditor(store({}, () => undefined, async () => undefined))
+    Object.assign(editor.host, { declaration: { menus: catalog } })
+    render(app(editor, <Catalog catalog={catalog} />))
+    click(byTestId('k-menu-Window'))
+    contextMenu(byUiId('control:panel.layers'))
+    expect(byTestId('k-hide-element')).not.toBeNull()
+    act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })))
+    expect(byTestId('k-hide-element')).toBeNull()
+    contextMenu(byUiId('command:file.open'))
+    expect(byTestId('k-hide-element')).not.toBeNull()
+  })
+
+  it('offers no Hide on a kit row the kit does not declare: Customize could not bring it back', () => {
     const catalog = [row(['Window'], 'Layers', 'kit:panel.layers'), row(['Window'], 'Open', 'file.open')]
     render(app(fakeEditor(store({}, () => undefined, async () => undefined)), <Catalog catalog={catalog} />))
     click(byTestId('k-menu-Window'))
     contextMenu(byUiId('control:panel.layers'))
+    expect(byTestId('k-hide-customize')).not.toBeNull()
     expect(byTestId('k-hide-element')).toBeNull()
-    contextMenu(byUiId('command:file.open'))
-    expect(byTestId('k-hide-element')).not.toBeNull()
   })
 
   it('a kit row follows hides and disables of its catalog menu', () => {
