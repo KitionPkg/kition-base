@@ -80,6 +80,8 @@ class NoteDocument {
 vi.mock('./engine/kitModule', async (actual) => ({
   ...(await actual<typeof import('./engine/kitModule')>()),
   loadKitModule: async () => ({ default: async () => undefined, NoteDocument }),
+  // There is no file of this engine to read for its worker.
+  compilesInPage: () => false,
 }))
 await import('./engine/kitEngine.worker')
 /** The worker's own code; the page's messages to itself are not the worker's. */
