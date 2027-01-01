@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 /** A kit's pop-up menus (protocol section 9, `popup:`, UI-C16): arranged and hidden as a menu, their commands run as in one. */
-import { act, type ReactNode } from 'react'
+import { act, useState, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { KitUiHostButton, KitUiPersonal } from '@kition/kit-ui-protocol'
-import { KIT_UI_CATALOGS, KitEditorProvider, useKitEditorState, type KitEditor, type KitSession } from './editor'
+import { KIT_UI_CATALOGS, KitEditorProvider, useKitEditor, useKitEditorState, type KitEditor, type KitSession } from './editor'
 import { EditorFrame } from './frame/EditorFrame'
 import { catalogTabs } from './frame/menus'
 import type { KitCommand } from './engine/kitModule'
@@ -13,7 +13,7 @@ import { KitPopup, usePopupRows, type KitPopupProps, type PopupOptions, type Pop
 import { clipboardItems } from './shellHabits'
 import { buildCatalog, declaredIds, defineKitUi, type MenuRow } from './uiCatalog'
 import { EMPTY_UI_CONFIG, idsFor, uiState, type UiConfig } from './uiConfig'
-import { createActionRegistry, type KitActions } from './uiElements'
+import { createActionRegistry, useKitActions, type KitActions } from './uiElements'
 import { createUiStore } from './uiStore'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -185,6 +185,26 @@ describe('a pop-up menu', () => {
     expect(held).toEqual(['command:edit.selectAll', 'popup:context/Format', 'control:reveal'])
     await click(inMenu('control:reveal'))
     expect(onKitCommand).toHaveBeenCalledWith('kit:reveal')
+  })
+
+  it('opens with actions the kit registers as it opens it, and closes once those have nothing to do', () => {
+    const onClose = vi.fn()
+    let press: (cell: { fits: boolean } | null) => void = () => undefined
+    function Cell() {
+      const [cell, setCell] = useState<{ fits: boolean } | null>(null)
+      press = setCell
+      // Nothing is pressed, so there is nothing to clear, until the press that opens the menu.
+      useKitActions(useKitEditor(), { 'control:cell-clear': { run: () => undefined, hidden: !cell?.fits } })
+      return <KitPopup id="popup:cell" at={cell && POINT} onClose={onClose} hidden={(item) => item.command !== 'kit:cell-clear'} />
+    }
+    const rows = () => held(document.querySelector('.kui-popover[data-kit-ui-id="popup:cell"]'))
+    open({ ui: CELLS }, <Cell />)
+    act(() => press({ fits: true }))
+    expect(rows()).toEqual(['control:cell-clear'])
+    expect(onClose).not.toHaveBeenCalled()
+    act(() => press({ fits: false }))
+    expect(rows()).toBeNull()
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 
   it('holds no edit in a read-only document', () => {

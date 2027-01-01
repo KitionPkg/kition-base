@@ -75,9 +75,12 @@ export function KitPopup({ id, top, icons = false, label, hidden, onKitCommand, 
   const fixed = personalHidden ? null : (top ?? null)
   const empty = hostHidden || (fixed === null && !nodes.length && !buttons(id).length)
   const { onClose } = menu
+  // Actions registered since this was drawn (by the kit as it opens the menu) draw it again: only then is it known to be empty.
+  const { actions } = useKitEditor()
+  const drawn = actions?.version()
   useEffect(() => {
-    if (open && empty) onClose()
-  }, [open, empty, onClose])
+    if (open && empty && actions?.version() === drawn) onClose()
+  }, [open, empty, onClose, actions, drawn])
   if (!open || empty) return null
   return (
     <ContextMenu {...menu} label={label ?? name} data-kit-ui-id={id}>
