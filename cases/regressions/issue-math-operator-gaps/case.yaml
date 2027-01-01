@@ -1,0 +1,15 @@
+format: 1
+id: regressions/issue-math-operator-gaps
+feature: sdk.office.math-layout
+intent: >-
+  The space around an operator of an equation is in the size of the text it stands in, so larger text in a paragraph of
+  small text has the gaps of its own size.
+layer: gate
+source: { kind: synthetic, from: crates/kition-office-core/src/math/layout.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-office-core, filter: "math::layout::tests::the_space_around_an_operator_is_in_the_size_of_its_text" }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2027-01-01"
+timeout_s: 120

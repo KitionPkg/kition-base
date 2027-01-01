@@ -17,7 +17,9 @@ by revision; the commit a version was built from has the tag `v<version>`.
   scripts, limits, matrices and lines of equations stand as far apart. `DejaVu Math TeX Gyre` is the first font asked for
   in its place, then `STIX Two Math`. `MathLayout::em` says which text size its structures are spaced by.
 - The letters of an equation in a file are italic where the file doesn't say, in the names of functions too, and so are
-  the Greek capitals and the nabla.
+  the Greek capitals and the nabla. Those typed in an equation are saved as upright, as they are shown.
+- The space around an operator of an equation is in the size of the text it stands in, and the rows of an equation array
+  without alignment marks are centred over each other.
 - Normal text in an equation for Cambria Math where that font is missing (`2 m/s`, the letters of a formula set in Times
   New Roman) is as tall as its own font has it, so lines of such equations stand as close as the rest of the text; a
   superscript stands by a word as it does by a letter.

@@ -1031,9 +1031,15 @@ impl<F: MathFonts> Ctx<'_, F> {
         let upem = self.fonts.upem(&self.f(face)).max(1.0);
         let k = size / upem;
         if spaced && synth == (false, false) {
-            for glyph in &mut shaped {
-                let c = text.get(glyph.cluster..).and_then(|rest| rest.chars().next()).unwrap_or(' ');
-                let own = u32::from(c).checked_sub(0x21).and_then(|i| STAND_IN_ADVANCES.get(i as usize));
+            let starts: Vec<usize> = shaped.iter().map(|g| g.cluster).collect();
+            for (i, glyph) in shaped.iter_mut().enumerate() {
+                // Only a glyph that is one character and all of it: a ligature, and a letter with its
+                // mark, keep the widths of their glyphs.
+                let end = starts.get(i + 1).copied().unwrap_or(text.len());
+                let shared = i.checked_sub(1).and_then(|p| starts.get(p)) == Some(&glyph.cluster);
+                let mut cluster = text.get(glyph.cluster..end).unwrap_or("").chars();
+                let alone = cluster.next().filter(|_| !shared && cluster.next().is_none());
+                let own = alone.and_then(|c| u32::from(c).checked_sub(0x21)).and_then(|i| STAND_IN_ADVANCES.get(i as usize));
                 if let Some(own) = own {
                     let advance = f32::from(*own) / 2048.0 * upem;
                     glyph.x_offset += (advance - glyph.x_advance) / 2.0;
@@ -1259,7 +1265,7 @@ impl<F: MathFonts> Ctx<'_, F> {
             };
             if ch == ' ' || ch == '\u{2061}' || ch == '\u{2062}' || ch == '\u{2063}' || ch == '\u{200B}' {
                 flush(&mut cur, cur_k0, cur_face, synth, &mut out);
-                // Word sets a typed space in an equation about 0.4 em wide; a missing Cambria Math's is its own.
+                // A typed space in an equation is about 0.4 em wide; a missing Cambria Math's is its own.
                 let space = if self.stand_in { STAND_IN_SPACE } else { 0.4 };
                 out.push(RunPart::Atom(blank(if ch == ' ' { size * space } else { 0.0 }, k)));
                 continue;
@@ -1354,7 +1360,7 @@ impl<F: MathFonts> Ctx<'_, F> {
         if grow {
             return Some(self.stretch_v(chr, least.max(content), size).unwrap_or_else(|| self.glyph_id(*face, gid, size, self.color)));
         }
-        // Word sets display operators about 1.2 em tall, a missing Cambria Math's as tall as their box:
+        // Display operators are about 1.2 em tall, a missing Cambria Math's as tall as their box:
         // the size variant nearest that.
         let (above, below) = stand_in_operator(chr, true);
         let want = if self.stand_in { (above + below) * upem } else { least.min(size * 1.2) * upem / size };
@@ -2110,6 +2116,7 @@ impl<F: MathFonts> Ctx<'_, F> {
                 let cw = col_w.get(i).copied().unwrap_or(0.0);
                 let bw = b.w;
                 let dx = if ncols == 1 {
+                    // Rows without `&` are centred over each other.
                     (cw - bw) / 2.0
                 } else if single {
                     // A row without `&` aligns with the first column's right edge.
@@ -2604,13 +2611,13 @@ mod tests {
         }
     }
 
-    /// [`Boxes`] standing in for a missing Cambria Math.
-    struct StandIn;
+    /// [`Boxes`] standing in for a missing Cambria Math, with a table for mathematics or without.
+    struct StandIn(bool);
 
     impl MathFonts for StandIn {
         type Face = u8;
         fn math_face(&self, family: &str) -> (u8, Option<Arc<MathTable>>) {
-            Boxes.math_face(family)
+            (Boxes.math_face(family).0, self.0.then(|| Arc::new(MathTable::default())))
         }
         fn text_face(&self, family: &str, bold: bool, italic: bool) -> TextFace<u8> {
             Boxes.text_face(family, bold, italic)
@@ -2646,6 +2653,9 @@ mod tests {
         fn stands_in(&self, family: &str) -> bool {
             family == "Cambria Math"
         }
+        fn line_box(&self, face: &u8, _: char) -> Option<(f32, f32)> {
+            (*face == 1).then_some((0.9, 0.3))
+        }
     }
 
     /// `linear` with every run set at `size`, laid out in a paragraph of `base`-point text with
@@ -2668,7 +2678,7 @@ mod tests {
         let mut nodes = parse_linear(linear);
         sized(&mut nodes, size);
         let text = Base { size: base, color: Rgb(0, 0, 0), font: "Body".into() };
-        layout_equation(&StandIn, &Math { nodes, ..Default::default() }, "", &text, display, 400.0, &MathProps::default(), &mut 0)
+        layout_equation(&StandIn(false), &Math { nodes, ..Default::default() }, "", &text, display, 400.0, &MathProps::default(), &mut 0)
     }
 
     /// Each glyph run's size and baseline (y up).
@@ -2686,7 +2696,7 @@ mod tests {
     /// `nodes` laid out in a paragraph of `base`-point text with Cambria Math missing.
     fn stand_in_nodes(nodes: Arg, base: f32, display: bool) -> MathLayout<u8> {
         let text = Base { size: base, color: Rgb(0, 0, 0), font: "Body".into() };
-        layout_equation(&StandIn, &Math { nodes, ..Default::default() }, "", &text, display, 400.0, &MathProps::default(), &mut 0)
+        layout_equation(&StandIn(false), &Math { nodes, ..Default::default() }, "", &text, display, 400.0, &MathProps::default(), &mut 0)
     }
 
     #[test]
@@ -2743,7 +2753,7 @@ mod tests {
         }
         let text = Base { size: 10.0, color: Rgb(0, 0, 0), font: "Body".into() };
         let without =
-            layout_equation(&StandIn, &Math { nodes: without, ..Default::default() }, "", &text, true, 400.0, &MathProps::default(), &mut 0);
+            layout_equation(&StandIn(false), &Math { nodes: without, ..Default::default() }, "", &text, true, 400.0, &MathProps::default(), &mut 0);
         let baselines = |m: &MathLayout<u8>| runs(m).iter().map(|r| r.2).collect::<Vec<_>>();
         assert_eq!(baselines(&without), baselines(&with_rule));
         assert!(!without.items.iter().any(|i| matches!(i, MItem::Rect { .. })));
@@ -2881,6 +2891,61 @@ mod tests {
             let m = stand_in(linear, 20.0, 20.0, false);
             assert!((m.width - width * 20.0).abs() < 1e-3, "{linear}: {}", m.width);
         }
+    }
+
+    #[test]
+    fn a_missing_cambria_math_sets_an_upright_word_and_digits_in_the_face_nearest_its_own() {
+        // Face 0 is the one for mathematics here, 1 the one for text.
+        let set = |run: MRun| {
+            let text = Base { size: 20.0, color: Rgb(0, 0, 0), font: "Body".into() };
+            let math = Math { nodes: vec![MNode::Run(run)], ..Default::default() };
+            let m = layout_equation(&StandIn(true), &math, "", &text, false, 400.0, &MathProps::default(), &mut 0);
+            let faces: Vec<(String, u8)> =
+                m.items.iter().filter_map(|i| if let MItem::Glyphs { text, face, .. } = i { Some((text.clone(), *face)) } else { None }).collect();
+            (m.width, faces)
+        };
+        let width = |text: &str| -> f32 { text.chars().map(|c| f32::from(STAND_IN_ADVANCES[c as usize - 0x21]) / 2048.0 * 20.0).sum() };
+        for run in [MRun::plain("sin"), MRun::new("25")] {
+            let text = run.text.clone();
+            let (wide, faces) = set(run);
+            assert!((wide - width(&text)).abs() < 1e-3, "{text}: {wide} {}", width(&text));
+            assert_eq!(faces, [(text, 1)]);
+        }
+        assert_eq!(set(MRun::new("a")).1, [("𝑎".into(), 0)]);
+    }
+
+    #[test]
+    fn a_nabla_of_normal_text_is_as_tall_as_a_line_of_its_own_font_where_cambria_math_is_missing() {
+        let m = stand_in_nodes(vec![normal("\u{2207}")], 20.0, false);
+        assert!((m.ascent - 18.0).abs() < 1e-3 && (m.descent - 6.0).abs() < 1e-3, "{} {}", m.ascent, m.descent);
+    }
+
+    #[test]
+    fn the_space_around_an_operator_is_in_the_size_of_its_text() {
+        // 20 pt runs are as wide in a 10 pt paragraph as in a 20 pt one, whatever font they are for.
+        let wide = |base: f32| {
+            let mut nodes = parse_linear("a+b");
+            for node in &mut nodes {
+                if let MNode::Run(run) = node {
+                    run.size = Some(20.0);
+                }
+            }
+            let text = Base { size: base, color: Rgb(0, 0, 0), font: "Body".into() };
+            layout_equation(&Boxes, &Math { nodes, ..Default::default() }, "", &text, false, 400.0, &MathProps::default(), &mut 0).width
+        };
+        assert!((wide(10.0) - wide(20.0)).abs() < 1e-3 && wide(20.0) > 31.0, "{} {}", wide(10.0), wide(20.0));
+        assert!((stand_in("a+b", 20.0, 10.0, false).width - stand_in("a+b", 20.0, 20.0, false).width).abs() < 1e-3);
+    }
+
+    #[test]
+    fn rows_of_an_equation_array_without_marks_are_centred_over_each_other() {
+        let of = lefts(&lay("█(abc@d)", true));
+        let x = |c: char| of.iter().find(|(own, _)| *own == c).unwrap_or_else(|| panic!("{c} in {of:?}")).1;
+        assert!((x('𝑑') - x('𝑏')).abs() < 1e-3, "{of:?}");
+        // With marks, what stands before the first one ends at it.
+        let of = lefts(&lay("█(ab&c@d&e)", true));
+        let x = |c: char| of.iter().find(|(own, _)| *own == c).unwrap_or_else(|| panic!("{c} in {of:?}")).1;
+        assert!((x('𝑑') - x('𝑏')).abs() < 1e-3 && (x('𝑐') - x('𝑒')).abs() < 1e-3, "{of:?}");
     }
 
     #[test]

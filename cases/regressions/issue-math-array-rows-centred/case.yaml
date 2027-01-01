@@ -1,0 +1,14 @@
+format: 1
+id: regressions/issue-math-array-rows-centred
+feature: sdk.office.math-layout
+intent: >-
+  The rows of an equation array without alignment marks are centred over each other; rows with marks meet at them.
+layer: gate
+source: { kind: synthetic, from: crates/kition-office-core/src/math/layout.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-office-core, filter: "math::layout::tests::rows_of_an_equation_array_without_marks_are_centred_over_each_other" }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2027-01-01"
+timeout_s: 120
