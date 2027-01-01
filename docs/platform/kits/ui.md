@@ -92,14 +92,22 @@ kit does this, and then lists `ui-layout` in `connectHost`'s `capabilities`:
   disabled and refused in a read-only document with it, and the action still does the work.
 
   An action may also be `checked`, be `hidden` while it has nothing to do, change its `label`, or
-  `render` a part of a pop-up menu whose content changes (spelling suggestions, a colour grid). A menu
-  row `kit:insert-picture` is the element `control:insert-picture`.
+  `render` a part of a pop-up menu whose content changes (spelling suggestions, a colour grid); it is
+  told whether it is `disabled`. A menu row `kit:insert-picture` is the element `control:insert-picture`.
 - **U5g** *Pop-up menus* are drawn from their declaration. `KitPopup` opens one at a point; `top` holds
   the clipboard rows (CM-S4), which no list moves, and `hidden` leaves out the rows that have nothing
   to do with what was pressed:
 
   ```tsx
   <KitPopup id="popup:context" at={point} top={clipboardItems()} hidden={(row) => !fits(row, target)} onClose={close} />
+  ```
+
+  A `kit:` row that ends in an engine command on what was pressed (Delete row, on a table's cell)
+  names that command in `runs`: the row is then hidden and disabled with the command, as the host
+  has it (UI-C10). `tone: 'danger'` draws a row that destroys in the danger colour:
+
+  ```ts
+  { path: [], label: 'Delete row', command: 'kit:table-delete-row', runs: 'table.deleteRow', tone: 'danger' }
   ```
 
   A menu the kit draws itself and filters by what is typed (a slash menu) takes its rows from

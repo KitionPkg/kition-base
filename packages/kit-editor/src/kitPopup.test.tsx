@@ -29,23 +29,26 @@ const UI = defineKitUi({
   ],
 })
 const TABS = catalogTabs(UI.menus!)
+/** A menu of a cell: a row that destroys and ends in a command, a row of the kit's alone, and a command that destroys. */
+const CELLS = defineKitUi({ menus: UI.menus, popups: [{ id: 'popup:cell', label: 'contextMenu', rows: [row([], 'kit:cell-delete', 'Delete row', { runs: 'format.bold', tone: 'danger' }), row([], 'kit:cell-clear', 'Clear'), row([], 'table.insert', 'Table', { tone: 'danger' })] }] })
 
 let container: HTMLDivElement
 let roots: Root[] = []
-afterEach(() => {
+function close() {
   for (const root of roots) act(() => root.unmount())
   roots = []
   container?.remove()
   localStorage.clear()
-})
+}
+afterEach(close)
 
-type Options = { config?: Partial<UiConfig>; readOnly?: boolean; actions?: KitActions; popup?: Partial<KitPopupProps>; keeps?: boolean }
-function open({ config = {}, readOnly = false, actions, keeps = false }: Options, children: ReactNode) {
+type Options = { config?: Partial<UiConfig>; readOnly?: boolean; actions?: KitActions; popup?: Partial<KitPopupProps>; keeps?: boolean; ui?: typeof UI }
+function open({ config = {}, readOnly = false, actions, keeps = false, ui = UI }: Options, children: ReactNode) {
   const customize = vi.fn(async (_personal: KitUiPersonal) => undefined)
   const strings: Record<string, string> = { ...KIT_UI_CATALOGS['en-US'], contextMenu: 'Context menu', slashMenu: 'Insert' }
   const editor = {
     session: { doc: { info: { canUndo: true, canRedo: false, dirty: false, revision: 1 } }, dirty: false, saving: false, editedBy: null },
-    host: { ui: createUiStore({ ...EMPTY_UI_CONFIG, ...config }, keeps ? customize : null, vi.fn()), kit: { id: 'kit.test', version: '1' }, display: 'menus', readOnly, init: { locale: 'en-US', capabilities: [], shortcuts: [], document: { path: 'a' } }, declaration: UI, peer: { handle() {} }, openAgent: vi.fn() },
+    host: { ui: createUiStore({ ...EMPTY_UI_CONFIG, ...config }, keeps ? customize : null, vi.fn()), kit: { id: 'kit.test', version: '1' }, display: 'menus', readOnly, init: { locale: 'en-US', capabilities: [], shortcuts: [], document: { path: 'a' } }, declaration: ui, peer: { handle() {} }, openAgent: vi.fn() },
     commands: ENGINE,
     canUndo: true,
     canRedo: false,
@@ -128,6 +131,29 @@ describe('a pop-up menu', () => {
     expect(onCommand).toHaveBeenCalledWith('format.bold')
   })
 
+  it('draws a row that destroys in the danger colour, and one that ends in a command as the host has that command', async () => {
+    const rows = ['control:cell-delete', 'control:cell-clear', 'command:table.insert']
+    const shown = (config: Partial<UiConfig>, more: Options = {}) => {
+      const onKitCommand = vi.fn()
+      open({ config, ui: CELLS, ...more }, <KitPopup id="popup:cell" at={POINT} onClose={() => undefined} onKitCommand={onKitCommand} />)
+      const found = [...document.querySelectorAll<HTMLButtonElement>('.kui-popover[data-kit-ui-id="popup:cell"] [data-kit-ui-id]')]
+      const answer = { ids: found.map((item) => item.dataset.kitUiId), danger: found.filter((item) => item.dataset.tone === 'danger').map((item) => item.dataset.kitUiId), off: found.filter((item) => item.disabled).map((item) => item.dataset.kitUiId), found, onKitCommand }
+      return answer
+    }
+    const first = shown({})
+    expect(first).toMatchObject({ ids: rows, danger: ['control:cell-delete', 'command:table.insert'], off: [] })
+    await click(first.found[0])
+    expect(first.onKitCommand).toHaveBeenCalledWith('kit:cell-delete')
+    close()
+    expect(shown({ hide: ['command:format.bold'] }).ids).toEqual(rows.slice(1))
+    close()
+    expect(shown({ disable: ['command:format.bold'] }).off).toEqual(['control:cell-delete'])
+    close()
+    expect(shown({ disable: ['popup:cell'] }).off).toEqual(rows)
+    close()
+    expect(shown({}, { readOnly: true }).ids).toEqual(['control:cell-clear'])
+  })
+
   it('runs a command as a menu does, a kit row through its action, and draws a part whole', async () => {
     const reveal = vi.fn()
     const { editor } = context({ actions: { 'control:reveal': { run: reveal, label: 'Reveal now' }, 'control:spelling': { run: () => undefined, render: () => <em>words</em> } } })
@@ -137,6 +163,20 @@ describe('a pop-up menu', () => {
     expect(reveal).toHaveBeenCalledTimes(1)
     await click(inMenu('command:edit.selectAll'))
     expect(editor.run).toHaveBeenCalledWith('edit.selectAll', undefined)
+  })
+
+  it('tells a part drawn whole whether it is disabled, by its action, the host, or its menu', () => {
+    const drawn = (config: Partial<UiConfig> = {}, enabled = true) => {
+      const actions: KitActions = { 'control:spelling': { run: () => undefined, enabled, render: ({ disabled }) => <em>{disabled ? 'off' : 'on'}</em> } }
+      context({ actions, config })
+      const text = menu()!.querySelector('em')!.textContent
+      close()
+      return text
+    }
+    expect(drawn()).toBe('on')
+    expect(drawn({}, false)).toBe('off')
+    expect(drawn({ disable: ['control:spelling'] })).toBe('off')
+    expect(drawn({ disable: ['popup:context'] })).toBe('off')
   })
 
   it('leaves out a row whose action has nothing to do, and a kit row nothing runs passes to the kit', async () => {

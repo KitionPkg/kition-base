@@ -1421,6 +1421,7 @@ export function CommandItem({
   ask,
   shortcut,
   checked,
+  tone,
   path,
   onRun,
 }: {
@@ -1431,6 +1432,8 @@ export function CommandItem({
   ask?: boolean
   shortcut?: string | null
   checked?: boolean
+  /** `danger` for one that destroys. */
+  tone?: 'danger'
   path?: readonly string[]
   /**
    * Runs the command instead of the editor's `run` (an app's own entry point, as Film's `invoke`).
@@ -1453,6 +1456,7 @@ export function CommandItem({
         shortcut={shortcut === undefined ? known?.shortcut : shortcut}
         disabled={!enabled(command) || Boolean(drawnUnder?.disabled)}
         checked={checked}
+        tone={tone}
         onSelect={() => {
           if (ask) editor.ask(command)
           else if (onRun && params === undefined && !(known && needsParams(known))) onRun(command)

@@ -30,10 +30,10 @@ export function ElementMenuItem({ id, place, icons = true, source }: { id: strin
   const item = useElementItems().item(id, place, source)
   const onContextMenu = useElementMenu()(id, place)
   if (!item) return null
-  if (item.render) return <>{item.render()}</>
+  if (item.render) return <>{item.render(item)}</>
   return (
     <div onContextMenu={onContextMenu} style={{ display: 'contents' }}>
-      <MenuItem icon={icons ? item.icon : undefined} label={item.label} shortcut={item.shortcut} disabled={item.disabled} checked={item.checked} onSelect={item.run} testId={`${testId}-${id.replace(':', '-')}`} uiId={id} />
+      <MenuItem icon={icons ? item.icon : undefined} label={item.label} shortcut={item.shortcut} disabled={item.disabled} checked={item.checked} tone={item.tone} onSelect={item.run} testId={`${testId}-${id.replace(':', '-')}`} uiId={id} />
     </div>
   )
 }
@@ -49,7 +49,7 @@ function KitRow({ row, checked, onKitCommand, icons }: { row: MenuRow; checked?:
   warnUndeclared(id, ui.declared)
   const state = ui.state(id, row.path)
   const onContextMenu = useElementMenu()(id, placeOf(row.path.join('/')))
-  const item = <MenuItem icon={icons ? rowIcon({ id: row.command.slice(KIT_COMMAND_PREFIX.length), title: row.label }) : undefined} label={phrase(row.label)} shortcut={row.shortcut} disabled={state.disabled} checked={checked} onSelect={() => !state.denied && onKitCommand?.(row.command)} testId={`${testId}-${id.replace(':', '-')}`} uiId={id} />
+  const item = <MenuItem icon={icons ? rowIcon({ id: row.command.slice(KIT_COMMAND_PREFIX.length), title: row.label }) : undefined} label={phrase(row.label)} shortcut={row.shortcut} disabled={state.disabled} checked={checked} tone={row.tone} onSelect={() => !state.denied && onKitCommand?.(row.command)} testId={`${testId}-${id.replace(':', '-')}`} uiId={id} />
   return (
     <div onContextMenu={onContextMenu} style={{ display: 'contents' }}>
       {item}
@@ -76,11 +76,11 @@ export function Nodes({ nodes, checked, onKitCommand, onCommand, icons }: { node
         const key = `${row.command}@${index}`
         if (row.element) return <ElementMenuItem key={key} id={row.element} place={placeOf(row.path.join('/'))} icons={icons} source={row.from && source(row.from)} />
         const kitId = row.command.startsWith(KIT_COMMAND_PREFIX) ? catalogRowId(row.command) : null
-        if (kitId && owned(kitId)) return <ElementMenuItem key={key} id={kitId} place={placeOf(row.path.join('/'))} icons={icons} source={source(row)} />
+        if (kitId && (row.runs || owned(kitId))) return <ElementMenuItem key={key} id={kitId} place={placeOf(row.path.join('/'))} icons={icons} source={source(row)} />
         if (kitId) return <KitRow key={key} row={row} checked={checked?.(row.command)} onKitCommand={onKitCommand} icons={icons} />
         // A row the engine lacks is drawn disabled (`enabled` is false for a command it does not
         // know); a read-only document leaves it out (`useVisibleMenus`).
-        return <CommandItem key={key} command={row.command} path={row.path} label={phrase(row.label)} icon={icons ? rowIcon(byId.get(row.command) ?? { id: row.command, title: row.label }) : undefined} shortcut={row.shortcut ?? undefined} checked={checked?.(row.command)} onRun={onCommand} />
+        return <CommandItem key={key} command={row.command} path={row.path} label={phrase(row.label)} icon={icons ? rowIcon(byId.get(row.command) ?? { id: row.command, title: row.label }) : undefined} shortcut={row.shortcut ?? undefined} checked={checked?.(row.command)} tone={row.tone} onRun={onCommand} />
       })}
     </>
   )
@@ -97,6 +97,8 @@ export function MenuNodes({ tree, nodes, children }: { tree: MenuTree; nodes: re
     </ArrangedMenu.Provider>
   )
 }
+
+const MENU_RUNS = { onKitCommand: () => undefined }
 
 /** What decides which rows of a menu are drawn, and in which order. */
 type Drawing = Pick<ElementItems, 'item' | 'owned' | 'buttons'> & {
@@ -126,7 +128,9 @@ export function menuDrawing({ config, byId, sessionHidden, readOnly, item, owned
       if (hidden?.(row)) return false
       const id = catalogRowId(row.command)
       if (row.command.startsWith(KIT_COMMAND_PREFIX)) {
-        if (owned(id) && !item(id, placeOf(row.path.join('/')), { row, view: true })) return false
+        // A row that ends in a command is run by the menu that draws it, whatever that does.
+        const source = { row, view: true, ...(row.runs ? { tree: MENU_RUNS } : {}) }
+        if ((row.runs || owned(id)) && !item(id, placeOf(row.path.join('/')), source)) return false
       } else if (sessionHidden(row.command) || (readOnly && byId.size > 0 && !byId.has(row.command))) return false
       return !uiState(config, id, row.path).hidden && !uiState(config, id, byId.get(row.command)?.menu ?? []).hidden
     },

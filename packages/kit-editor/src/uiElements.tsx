@@ -30,8 +30,8 @@ export type KitAction = {
   /** Its name now, in the person's language, when that changes (Lock, Unlock). */
   label?: string
   icon?: IconComponent
-  /** Draws it whole in a menu, for a part whose content changes (spelling suggestions, a colour grid). */
-  render?: () => ReactNode
+  /** Draws it whole in a menu, for a part whose content changes (spelling suggestions, a colour grid); `disabled` is what a row of it would be. */
+  render?: (drawn: { disabled: boolean }) => ReactNode
 }
 
 /** Actions by their element's id (`control:insert-picture`). */
@@ -102,9 +102,11 @@ export type ElementItem = {
   shortcut?: string | null
   checked?: boolean
   disabled: boolean
+  /** It destroys (`MenuRow.tone`): a menu draws it in the danger colour. */
+  tone?: MenuRow['tone']
   /** Presses it; what it answers settles once a command ran (`null`: refused, failed, or its dialog opened). */
   run: () => unknown
-  render?: () => ReactNode
+  render?: KitAction['render']
 }
 
 /** A menu row of the kit and how its menu runs it; no tree for a row known only from the declaration. */
@@ -208,6 +210,7 @@ export function useElementItems(): ElementItems {
       shortcut: row?.shortcut ?? known.shortcut,
       checked: tree?.checked?.(id),
       disabled: !editor.enabled(id) || state.disabled || under?.disabled === true,
+      ...(row?.tone ? { tone: row.tone } : {}),
       run: () => {
         if (params === undefined && tree?.onCommand && !needsParams(known)) return tree.onCommand(id)
         return editor.run(id, params)
@@ -223,10 +226,12 @@ export function useElementItems(): ElementItems {
     if (state.hidden || source === null) return null
     // A control that runs a command is that command to the host: hidden, disabled and refused with it.
     const runs = declared?.command ? command(declared.command, declared.params ?? {}) : undefined
-    if (runs === null) return null
+    const row = source?.row
+    // So is a row that ends in one, which only its own menu can run.
+    const ends = row?.runs ? command(row.runs, {}, source) : undefined
+    if (runs === null || ends === null) return null
     const action = registry?.get(id)
     if (action?.hidden) return null
-    const row = source?.row
     const label = action?.label ?? (row ? editor.phrase(row.label) : declared ? editor.t(declared.label) : editor.phrase(popupRow(declaration, id)?.label ?? id))
     const kitRow = `${KIT_COMMAND_PREFIX}${id.slice('control:'.length)}`
     const onKitCommand = source?.tree?.onKitCommand
@@ -238,9 +243,10 @@ export function useElementItems(): ElementItems {
       icon: action?.icon ?? named(commandIcon({ id: id.slice('control:'.length), title: row?.label ?? declared?.label })) ?? runs?.icon,
       shortcut: row?.shortcut,
       checked: action ? action.checked : (source?.tree?.checked?.(kitRow) ?? runs?.checked),
-      disabled: state.disabled || action?.enabled === false || runs?.disabled === true,
+      disabled: state.disabled || action?.enabled === false || runs?.disabled === true || ends?.disabled === true,
+      ...(row?.tone ? { tone: row.tone } : {}),
       run: () => press?.(),
-      ...(action?.render ? { render: () => registry?.get(id)?.render?.() } : {}),
+      ...(action?.render ? { render: (drawn) => registry?.get(id)?.render?.(drawn) } : {}),
     }
   }
 

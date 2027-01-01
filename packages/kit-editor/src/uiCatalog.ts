@@ -31,8 +31,11 @@ export type KitUiPopup = { id: string; label: string; rows: readonly MenuRow[] }
  * `element` is set on a row that a list brought from elsewhere: that element's id, drawn as itself,
  * and `from` its row where the same pop-up menu has it.
  * `keywords` are other words that find it in a pop-up menu filtered by typing (`usePopupRows`).
+ * `runs` is the engine command a `kit:` row ends in, on what its menu opened on (Delete row, on a
+ * table's cell): the row is hidden and disabled with it (UI-C10), and runs as any `kit:` row.
+ * `tone: 'danger'` draws a row that destroys in the danger colour.
  */
-export type MenuRow = { path: readonly string[]; label: string; shortcut?: string | null; command: string; labels?: readonly (string | undefined)[]; element?: string; from?: MenuRow; keywords?: string }
+export type MenuRow = { path: readonly string[]; label: string; shortcut?: string | null; command: string; labels?: readonly (string | undefined)[]; element?: string; from?: MenuRow; keywords?: string; runs?: string; tone?: 'danger' }
 
 /**
  * A kit's elements. `menus` is the menu catalog the kit passes to `catalogTabs`, so its menus, commands,

@@ -32,7 +32,7 @@ export function ElementButton({ id, place, source, ...props }: { id: string; pla
   const item = useElementItems().item(id, place, source)
   const onContextMenu = useElementMenu()(id, place)
   if (!item) return null
-  if (item.render) return <>{item.render()}</>
+  if (item.render) return <>{item.render(item)}</>
   return <RibbonButton icon={item.icon} label={item.label} pressed={item.checked} {...props} disabled={item.disabled || props.disabled} onClick={item.run} onContextMenu={onContextMenu ?? props.onContextMenu} data-testid={`${testId}-${id.replace(':', '-')}`} data-kit-ui-id={id} />
 }
 

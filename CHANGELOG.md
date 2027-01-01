@@ -191,6 +191,9 @@ by revision; the commit a version was built from has the tag `v<version>`.
 - `kition-kits serve` answers the calls on one document in the order they came: a save's answer comes before that of an
   edit asked for after it.
 - `panelProps.onCancelNew` takes no argument (`MentioningPanelProps`).
+- A row of a kit's menu or pop-up menu (`MenuRow`) may name in `runs` the engine command it ends in, and is hidden and
+  disabled with it; `tone: 'danger'` draws one that destroys in the danger colour. An action's `render` is told
+  whether it is `disabled`.
 
 ## 0.2.2026122821
 
