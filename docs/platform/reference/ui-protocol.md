@@ -1997,8 +1997,8 @@ what `host/customize` handed it, unread.
 drop-down menus or drop-down ribbon panels; no command area) and `classic` (the full ribbon of the
 selected tab). The person chooses with the mode button (`action:mode`), a menu of the allowed
 modes with the chosen one checked. The host keeps the person's choice (`personal.mode`) when it has
-the capability `customize`; with another host the editor keeps it per kit in the page's storage. A
-stored value that is not one of the two modes is no choice. A kit's `kit.json` names its default
+the capability `customize`. The editor also keeps it per kit in the page's storage, which counts while
+the host has none; Restore defaults clears both. A stored value that is not one of the two modes is no choice. A kit's `kit.json` names its default
 (`ui.display`, platform U5c), and a kit that draws one mode alone says so
 (`defineKitUi({ modes: ['menus'] })`): the other is then no choice, whatever the host presets. An
 editor without tabs draws the same in both modes, so
