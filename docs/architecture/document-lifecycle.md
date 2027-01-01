@@ -171,8 +171,8 @@ A commenter saves no file. When the host offers `host/kdmStateWrite` and the sto
 the editor writes the KDM state alone, under the stamp of the file as read, as soon as a comment
 command changed it (one write at a time, in the background). While the host has no version of the
 file (`host/stamp` answers `null`, or fails), the comments count as not kept, as after a write that
-failed, and the editor writes them once it has one. Closing the editor does not wait for a write in
-flight.
+failed, and the editor writes them once it has one. Live editing does not start before that, since
+no batch would have them. Closing the editor does not wait for a write in flight.
 
 ## A draft
 

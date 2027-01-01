@@ -1343,6 +1343,52 @@ describe("a commenter's comment while the host has no version of the file (issue
     expect(current.session).toMatchObject({ dataChanged: true, conflict: true, dataUnkept: true })
   })
 
+  it('is written once, however many checks wait for a slow host', async () => {
+    const { host, current, comment, kept } = await unversioned()
+    await comment('t1')
+    const answers: Array<(stamp: string) => void> = []
+    host.stamp = () => new Promise((resolve) => void answers.push(resolve))
+    let checks: Array<Promise<void>> = []
+    await act(async () => void (checks = [0, 1, 2].map(() => current.session.checkFile())))
+    expect(answers).toHaveLength(3)
+    host.stamp = async () => 'v1'
+    await act(async () => {
+      for (const answer of answers) answer('v1')
+      await Promise.all(checks)
+    })
+    expect(kept()).toEqual([['v1', ['thread:t1']]])
+    expect(current.session.dataUnkept).toBe(false)
+  })
+
+  it('live editing does not start without it, as no batch would have it, and starts once it is written', async () => {
+    const { open, file, current, comment, check, kept } = await unversioned()
+    const start = () => current.session.kdmState.liveUpdate({ method: 'liveStart', seq: 4 })
+    await comment('t1')
+    await act(async () => void (await expect(start()).rejects.toThrow('comments the host has not stored')))
+    expect(open.liveUpdate).not.toHaveBeenCalled()
+    expect(current.session.dataUnkept).toBe(true)
+    file.stamp = 'v1'
+    await check()
+    expect(kept()).toEqual([['v1', ['thread:t1']]])
+    expect(current.session.dataUnkept).toBe(false)
+    await act(async () => void (await start()))
+    expect(open.liveUpdate).toHaveBeenCalledTimes(1)
+    // From here on the host has them.
+    await comment('t2')
+    expect(kept()).toHaveLength(1)
+  })
+
+  it('a start of live editing that the engine refuses leaves the comments to be written', async () => {
+    const { open, file, current, comment, check, kept } = await unversioned()
+    open.liveUpdate.mockRejectedValueOnce(new Error('the engine has no live KDM state'))
+    await act(async () => void (await expect(current.session.kdmState.liveUpdate({ method: 'liveStart', seq: 4 })).rejects.toThrow('no live KDM state')))
+    await comment('t1')
+    expect(current.session.dataUnkept).toBe(true)
+    file.stamp = 'v1'
+    await check()
+    expect(kept()).toEqual([['v1', ['thread:t1']]])
+  })
+
   it('a write that failed for another reason is not tried again by itself', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     try {

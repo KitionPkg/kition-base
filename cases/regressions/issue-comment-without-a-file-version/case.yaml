@@ -6,7 +6,8 @@ intent: >-
   not stored yet or while it could not be asked: the comment was on the screen, nothing was written, nobody
   was told, and it was gone once the document closed. Now that is a write that failed: the person hears that
   it may not be kept, the document counts as unsaved, and all that waits is written once, as soon as the host
-  has a version. It goes over no data that somebody else stored meanwhile.
+  has a version, however many checks wait for a slow host. It goes over no data that somebody else stored
+  meanwhile, and live editing, whose batches would not have it, does not start before it is stored.
 layer: gate
 dimension: data-safety
 source: { kind: probe, from: a review of what an editor does not keep 2026-12-30, license: owned }

@@ -30,7 +30,8 @@ by revision; the commit a version was built from has the tag `v<version>`.
   back as the same equation. Thousands of scripts or sums in a row no longer end the program.
 - What a person who may only comment writes while the host has no version of the file is told to them as not kept, and
   the document counts as unsaved until the host has one: then it is written. It was lost when the document closed, and
-  nothing said so.
+  nothing said so. `kdmState/liveStart` is refused while the host has not stored such comments (UI-RL1), as no live
+  export has them.
 - A fraction given as a guide value (`geometry: {preset: "roundRect", adjust: {adj: 0.2}}`, or a text warp's) is refused
   with the value to write (`20000`). It was answered as done and was 0 in the file, a rectangle with square corners.
 - `<prefix>_run` refuses more than 50 steps, as its schema says, before anything runs.

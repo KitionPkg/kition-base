@@ -902,7 +902,10 @@ before the person edits. A session without this negotiation uses section 7 as be
 
 - **UI-RL1** The sequence is a nonnegative safe integer counting server batches. Start takes the
   sequence of the save point. Receive and accept each require the next sequence. Changes and blobs
-  are opaque ArrayBuffers. A zero-byte live export means there is nothing to submit.
+  are opaque ArrayBuffers. A zero-byte live export means there is nothing to submit. The editor
+  refuses a start while the document has a commenter's comments that the host has not stored
+  (UI-R7): they came before the start, so no export would have them. The host stores them, then
+  starts.
 - **UI-RL2** On `kdmState/changed` the host can request a live export. It submits a nonempty
   export against the agreed head and acknowledges exactly its saved changes bytes after acceptance.
   On a stale submission it delivers the missing ordered batches, then exports again. Other editors

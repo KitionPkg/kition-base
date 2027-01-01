@@ -398,7 +398,7 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
    */
   const unkeptNow = useRef(false)
   const [dataUnkept, setDataUnkept] = useState(false)
-  /** A commenter's comments among it that wait for a version of the file: the host gave none to keep them under. `checkFile` asks for one. */
+  /** A commenter's comments among it that wait for a version of the file: the host gave none to keep them under. `checkFile` asks for one, until a write has begun. */
   const unversioned = useRef(false)
   /** The saves in a row whose document data the engine could not give. */
   const unread = useRef(0)
@@ -1264,6 +1264,7 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
       return
     }
     held.written = null
+    unversioned.current = false
     held.running = (async () => {
       try {
         const taken = await ordered(() => open.kdmStateSnapshot(others())).catch((error: unknown) => {
@@ -1354,10 +1355,14 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
       liveExport: () => ordered(async () => shared('it is not edited with others live').liveExport(), true),
       liveUpdate: (request: Parameters<KitEngine['liveUpdate']>[0]) => ordered(async () => {
         const open = shared('it is not edited with others live')
-        // The host keeps this KDM state live: it has a commenter's comments, which are not written here.
+        // It starts from the document as it is, and no batch has what came before: a commenter's comments that the host has not would be lost.
+        if (request.method === 'liveStart' && keepsComments && !live.current && (unkeptNow.current || unkeptWork(open) === 'wait')) {
+          throw new Error('live editing starts from the document as the host has it, and this one has comments the host has not stored: answer host/stamp and host/kdmStateWrite, then start it')
+        }
+        const damage = await open.liveUpdate(request)
+        // The host keeps this KDM state live from now on: it has a commenter's comments, which are not written here.
         live.current = true
         partMoved()
-        const damage = await open.liveUpdate(request)
         if (docRef.current === open) {
           if (request.method === 'liveReceive' && request.axisMoves?.length) {
             try { remoteMoves.current?.(request.axisMoves) }
@@ -1388,7 +1393,7 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
         })),
       docId: () => opened().kdmStateDocId(),
     }
-  }, [ordered, readOnly, refresh, track])
+  }, [keepsComments, ordered, partMoved, readOnly, refresh, track, unkeptWork])
 
   /**
    * The object model answered by the kit (`kitModel.ts`), for the host's `model/*`: a batch runs
