@@ -197,6 +197,7 @@ by revision; the commit a version was built from has the tag `v<version>`.
 - A kit's pop-up menu (`KitPopup`) opens when the kit registers what its rows do as it opens it. It closed at once.
 - A part of a pop-up menu that a kit draws whole (an action's `render`) acts on what the menu was opened on. It could
   act on what was selected before. A right click on it offers to hide it.
+- `EditorFrame`'s `startCommand` starts a command in the kit's own way (a drawing's prompts) wherever it is pressed.
 - A command that a kit's menu shows can be put in the quick access bar also when the kit keeps its key (the frame's
   `hiddenCommands`), as an editor of records keeps Undo and Redo.
 

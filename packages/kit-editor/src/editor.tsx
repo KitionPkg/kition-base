@@ -1233,7 +1233,7 @@ export function useKitEditorState<T>(
 export type KitEditor = ReturnType<typeof useKitEditorState<unknown>>
 
 /** What the frame tells the elements around it: its tabs, whose menus say how a row runs, and the commands the kit never shows. @internal */
-export type FrameParts = { tabs: readonly FrameTab[]; hidden?: (command: string) => boolean }
+export type FrameParts = { tabs: readonly FrameTab[]; hidden?: (command: string) => boolean; start?: (command: string) => boolean }
 
 type EditorContext = { editor: KitEditor; tools: KitTools | null; frame: { current: FrameParts | null } }
 /** @internal */
@@ -1347,6 +1347,7 @@ function useHideOnContextMenu(id: string, quick: boolean, place?: string) {
 export function CommandButton({ command, params, ask, onRun, ...props }: Omit<RibbonButtonProps, 'onClick' | 'label'> & { command: string; params?: Record<string, unknown>; label?: string; ask?: boolean; onRun?: (command: string) => void }) {
   const editor = useKitEditor()
   const { enabled, byId, testId, phrase } = editor
+  const frame = useContext(KitEditorContext)?.frame
   const ui = useUi()
   const onContextMenu = useHideOnContextMenu(`command:${command}`, params === undefined)
   if (ui.state(`command:${command}`).hidden) return null
@@ -1358,6 +1359,7 @@ export function CommandButton({ command, params, ask, onRun, ...props }: Omit<Ri
       disabled={props.disabled || !enabled(command)}
       onClick={() => {
         if (ask) editor.ask(command)
+        else if (params === undefined && frame?.current?.start?.(command)) return
         else if (onRun && params === undefined && !(known && needsParams(known))) onRun(command)
         else void editor.run(command, params)
       }}
@@ -1443,6 +1445,7 @@ export function CommandItem({
 }) {
   const editor = useKitEditor()
   const { enabled, byId, testId, phrase } = editor
+  const frame = useContext(KitEditorContext)?.frame
   const ui = useUi()
   const onContextMenu = useHideOnContextMenu(`command:${command}`, params === undefined, path ? placeOf(path.join('/')) : undefined)
   const drawnUnder = path ? ui.state(`command:${command}`, path) : null
@@ -1459,6 +1462,7 @@ export function CommandItem({
         tone={tone}
         onSelect={() => {
           if (ask) editor.ask(command)
+          else if (params === undefined && frame?.current?.start?.(command)) return
           else if (onRun && params === undefined && !(known && needsParams(known))) onRun(command)
           else void editor.run(command, params)
         }}
@@ -1756,6 +1760,13 @@ export type ShellProps = {
    * kit takes its key alone.
    */
   hiddenCommands?: (command: string) => boolean
+  /**
+   * Starts a command pressed without values in the kit's own way, and answers `true`: a drawing asks
+   * for them in prompts on its command line. `false` leaves it to the frame, which runs it or opens
+   * its parameters dialog. It holds wherever the command is pressed: a menu, a pop-up menu, the quick
+   * access bar, a shared ribbon button (UI-C18); a key and the command palette run it as before.
+   */
+  startCommand?: (command: string) => boolean
   /**
    * Whether the frame asks what to do when the file changed on disk while the document has unsaved
    * edits (the session's `conflict`): keep the edits (the next save replaces the file) or load the

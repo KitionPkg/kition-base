@@ -239,6 +239,7 @@ export function useElementItems(): ElementItems {
       disabled: !editor.enabled(id) || state.disabled || under?.disabled === true,
       ...(row?.tone ? { tone: row.tone } : {}),
       run: () => {
+        if (params === undefined && context?.frame.current?.start?.(id)) return undefined
         if (params === undefined && tree?.onCommand && !needsParams(known)) return tree.onCommand(id)
         return editor.run(id, params)
       },

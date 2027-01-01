@@ -95,6 +95,15 @@ kit does this, and then lists `ui-layout` in `connectHost`'s `capabilities`:
   `title` why it cannot run now, or `render` a part of a pop-up menu whose content changes (spelling
   suggestions, a colour grid); it is told whether it is `disabled`. A menu row `kit:insert-picture` is the
   element `control:insert-picture`.
+  A kit whose commands ask for their values in a way of their own (a drawing's prompts on its command
+  line) gives the frame `startCommand`: it starts the command and answers `true`, or answers `false` and
+  the frame runs it. A command pressed without values then starts the same way in a menu, a pop-up
+  menu, the quick access bar and a shared ribbon button:
+
+  ```tsx
+  <EditorFrame startCommand={(id) => asksInPrompts(id) && startPrompts(id)} … />
+  ```
+
 - **U5g** *Pop-up menus* are drawn from their declaration. `KitPopup` opens one at a point; `top` holds
   the clipboard rows (CM-S4), which no list moves, and `hidden` leaves out the rows that have nothing
   to do with what was pressed:

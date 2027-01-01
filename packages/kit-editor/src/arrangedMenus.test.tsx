@@ -4,7 +4,7 @@ import { act, useState, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { KitUiHostButton } from '@kition/kit-ui-protocol'
-import { KitEditorProvider, SubMenu, type KitEditor, type KitTools } from './editor'
+import { CommandButton, KitEditorProvider, SubMenu, type KitEditor, type KitTools } from './editor'
 import { EditorFrame, type EditorFrameProps } from './frame/EditorFrame'
 import { catalogTabs, type FrameTab, type MenuTabOptions } from './frame/menus'
 import { ElementButton } from './frame/MenuRibbon'
@@ -286,6 +286,30 @@ describe('an element by its id', () => {
     )
     expect(found['command:format.bold']).toMatchObject({ label: 'Bold', disabled: false })
     expect(found['command:footnote.insert']).toBeNull()
+  })
+
+  it('is started the kit\'s own way wherever it is pressed, when the kit has one for it', () => {
+    const editor = fakeEditor({ config: { layout: { quick: ['command:format.bold', 'command:table.insert'] } } })
+    const startCommand = vi.fn((id: string) => id === 'format.bold')
+    render(
+      <KitEditorProvider editor={editor}>
+        <Frame options={{}} catalog={CATALOG} props={{ startCommand }}>
+          <CommandButton command="format.bold" />
+          <CommandButton command="table.insert" params={{ rows: 2 }} />
+        </Frame>
+      </KitEditorProvider>,
+    )
+    click(byTestId('k-quick-command-format.bold'))
+    click(byTestId('k-cmd-format.bold'))
+    click(byTestId('k-menu-Format'))
+    click(document.querySelector('.kui-popover [data-kit-ui-id="command:format.bold"]'))
+    expect(startCommand.mock.calls).toEqual([['format.bold'], ['format.bold'], ['format.bold']])
+    expect(editor.run).not.toHaveBeenCalled()
+    click(byTestId('k-quick-command-table.insert'))
+    expect(editor.run).toHaveBeenLastCalledWith('table.insert', undefined)
+    click(byTestId('k-cmd-table.insert'))
+    expect(editor.run).toHaveBeenLastCalledWith('table.insert', { rows: 2 })
+    expect(startCommand).toHaveBeenCalledTimes(4)
   })
 
   it('runs a declared control\'s command with its parameters, and follows that command\'s permission', () => {
