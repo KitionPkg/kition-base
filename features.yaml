@@ -2954,6 +2954,14 @@ features:
     paths: [crates/kition-office-core/src/preset.rs, crates/kition-office-core/src/preset/**]
     cases: [regressions/issue-shapes-of-the-standard, regressions/issue-curved-connectors]
     since: "2026-12-30"
+  - id: sdk.office.colour-transforms
+    title: The transforms of a theme or style colour (tint, shade, hue, saturation, luminance) give the colour the Office formats mean, the same in every kit that takes them from Kition Base
+    dimension: [fidelity, conversion]
+    priority: P0
+    status: has
+    paths: [crates/kition-office-core/src/display.rs, crates/kition-office-core/src/drawingml.rs]
+    cases: [regressions/issue-colour-mixed-by-light]
+    since: "2027-01-01"
   - id: sdk.office.encryption
     title: Office files that open with a password (agile and standard encryption), read and written the same way by every Office kit
     dimension: [conversion, data-safety]

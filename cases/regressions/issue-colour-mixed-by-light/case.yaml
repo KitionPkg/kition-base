@@ -1,0 +1,19 @@
+format: 1
+id: regressions/issue-colour-mixed-by-light
+feature: sdk.office.colour-transforms
+intent: >-
+  The transforms tint and shade of a colour mix it with white and black by the amount of light, as the files they
+  come from mean them, not by its sRGB values: a style's outline (shade 50%) and a table style's bands (tint 40%)
+  have the colours they were given. The hue and saturation transforms turn and fade the colour instead of leaving
+  it as it is, and a run of them is worked out without rounding in between.
+layer: gate
+dimension: fidelity
+source: { kind: synthetic, from: "the colours a DrawingML shape style and table style are shown in", license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-office-core, filter: tint_and_shade_mix_by_the_amount_of_light }
+  - cargo-test: { package: kition-office-core, filter: hue_and_saturation_transforms_turn_and_fade_the_colour }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2027-01-01"
+timeout_s: 60
