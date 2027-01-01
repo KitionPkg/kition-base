@@ -2634,7 +2634,8 @@ mod tests {
             Boxes.advance(face, gid)
         }
         fn bounds(&self, face: &u8, gid: u32) -> Option<(f32, f32, f32, f32)> {
-            Boxes.bounds(face, gid)
+            // (A digit one lower than the other characters.)
+            Boxes.bounds(face, gid).map(|(x0, y0, x1, y1)| (x0, y0, x1, if gid == u32::from('1') { 600.0 } else { y1 }))
         }
         fn weight(&self, face: &u8) -> f32 {
             Boxes.weight(face)
@@ -2690,9 +2691,9 @@ mod tests {
 
     #[test]
     fn a_missing_cambria_math_spaces_a_structure_by_its_text() {
-        // Over 20 pt runs in a 10 pt paragraph, the rule is 0.066 em and centred 0.286 em up, of 20 pt.
+        // Over 20 pt runs in a 10 pt paragraph, the rule is 0.066 em and centred 0.2856 em up, of 20 pt.
         let (y, h) = rule(&stand_in("a/b", 20.0, 10.0, true));
-        assert!((h - 1.32).abs() < 1e-3 && (y + h / 2.0 - 5.72).abs() < 1e-3, "{y} {h}");
+        assert!((h - 1.32).abs() < 1e-3 && (y + h / 2.0 - 5.712).abs() < 1e-3, "{y} {h}");
         // Runs without a size of their own: the paragraph's 10 pt.
         let (_, h) = rule(&stand_in_nodes(parse_linear("a/b"), 10.0, true));
         assert!((h - 0.66).abs() < 1e-3, "{h}");
@@ -2715,20 +2716,22 @@ mod tests {
         }
         let (_, h) = rule(&stand_in_nodes(nodes, 10.0, true));
         assert!((h - 0.66).abs() < 1e-3, "{h}");
-        // A superscript rises 0.368 em of its base's text.
+        // A superscript rises 0.3672 em of its base's text.
         for size in [10.0, 20.0] {
             let r = runs(&stand_in("x^2", size, 10.0, false));
-            assert!((r[1].2 - r[0].2 - 0.368 * size).abs() < 1e-3, "{size}: {r:?}");
+            assert!((r[1].2 - r[0].2 - 0.3672 * size).abs() < 1e-3, "{size}: {r:?}");
         }
     }
 
     #[test]
     fn a_missing_cambria_math_gives_letters_a_full_box_digits_a_height_and_signs_their_ink() {
         let letter = stand_in("a", 10.0, 10.0, false);
-        assert!((letter.ascent - 9.9).abs() < 1e-3 && (letter.descent - 2.1).abs() < 1e-3, "{} {}", letter.ascent, letter.descent);
-        // A digit stands at least 0.705 em (its 0.7 em ink here); a sign keeps its ink.
+        assert!((letter.ascent - 9.92).abs() < 1e-3 && (letter.descent - 2.08).abs() < 1e-3, "{} {}", letter.ascent, letter.descent);
+        // A digit stands at least 0.674 em, one with more ink (0.7 em here) as tall as that; a sign keeps its ink.
+        let low = stand_in("1", 10.0, 10.0, false);
+        assert!((low.ascent - 6.74).abs() < 1e-3 && low.descent.abs() < 1e-3, "{} {}", low.ascent, low.descent);
         let digit = stand_in("2", 10.0, 10.0, false);
-        assert!((digit.ascent - 7.05).abs() < 1e-3 && digit.descent.abs() < 1e-3, "{} {}", digit.ascent, digit.descent);
+        assert!((digit.ascent - 7.0).abs() < 1e-3 && digit.descent.abs() < 1e-3, "{} {}", digit.ascent, digit.descent);
         let sign = stand_in("+", 10.0, 10.0, false);
         assert!((sign.ascent - 7.0).abs() < 1e-3 && sign.descent.abs() < 1e-3, "{} {}", sign.ascent, sign.descent);
         // So a denominator stands below the rule by its box whatever its letters' ink, and a
@@ -2763,7 +2766,7 @@ mod tests {
         };
         let own = frac(normal("a"), normal("b"));
         let letters = runs(&stand_in("a/b", 20.0, 20.0, true)).iter().map(|r| r.2).collect::<Vec<_>>();
-        assert!((own[0] - letters[0]).abs() < 1e-3 && (own[1] + 0.669 * 20.0).abs() < 1e-3 && letters[1] < own[1] - 3.0, "{own:?} {letters:?}");
+        assert!((own[0] - letters[0]).abs() < 1e-3 && (own[1] + 0.6708 * 20.0).abs() < 1e-3 && letters[1] < own[1] - 3.0, "{own:?} {letters:?}");
     }
 
     #[test]
@@ -2776,7 +2779,7 @@ mod tests {
         let sized = |text: &str| MNode::Run(MRun { text: text.into(), size: Some(20.0), ..Default::default() });
         for base in [normal("v"), normal("mv"), sized("v"), sized("mv")] {
             let of = format!("{base:?}");
-            assert!((rise(base) - 0.368 * 20.0).abs() < 1e-3, "{of}");
+            assert!((rise(base) - 0.3672 * 20.0).abs() < 1e-3, "{of}");
         }
     }
 
@@ -2784,7 +2787,7 @@ mod tests {
     fn a_fraction_is_as_wide_as_its_wider_part_where_cambria_math_is_missing() {
         let whole = stand_in("ab/c", 20.0, 20.0, false);
         let part = stand_in("ab", 20.0, 20.0, false);
-        assert!((whole.width - part.width * 0.71).abs() < 1e-2, "{} {}", whole.width, part.width);
+        assert!((whole.width - part.width * 14.5 / 20.0).abs() < 1e-2, "{} {}", whole.width, part.width);
     }
 
     #[test]
@@ -2802,21 +2805,21 @@ mod tests {
         let close = |a: (f32, f32), b: (f32, f32)| (a.0 - b.0).abs() < 1e-3 && (a.1 - b.1).abs() < 1e-3;
         // Normal text is 0.7 em tall here, no taller than the sign; a letter of the equation is 1.2 em.
         let low = lay(normal("a"));
-        assert!(close(low, (0.574 * 20.0, 0.405 * 20.0)), "{low:?}");
+        assert!(close(low, (0.5732 * 20.0, 0.411 * 20.0)), "{low:?}");
         let tall = lay(MNode::Run(MRun { text: "a".into(), ..Default::default() }));
-        assert!(close(tall, (0.793 * 20.0, 0.63 * 20.0)), "{tall:?}");
+        assert!(close(tall, (0.8042 * 20.0, 0.642 * 20.0)), "{tall:?}");
     }
 
     #[test]
     fn a_missing_cambria_math_places_limits_from_the_baseline() {
-        // Over and under a big operator: 1.27 em over the baseline plus the limit's depth, 0.627 em
+        // Over and under a big operator: 1.2775 em over the baseline plus the limit's depth, 0.6245 em
         // under it plus the limit's height, of the operator's text.
         for size in [10.0, 20.0] {
             let r = runs(&stand_in("∑_k^n▒a", size, 10.0, true));
             let at = |t: &str| r.iter().find(|r| r.0 == t).map(|r| (r.1, r.2)).unwrap_or_else(|| panic!("{t} in {r:?}"));
             let ((ls, over), (_, under), (_, base)) = (at("𝑛"), at("𝑘"), at("𝑎"));
-            assert!((over - base - (1.27 * size + 0.21 * ls)).abs() < 1e-3, "{size}: over {}", over - base);
-            assert!((base - under - (0.627 * size + 0.99 * ls)).abs() < 1e-3, "{size}: under {}", base - under);
+            assert!((over - base - (1.2775 * size + 0.208 * ls)).abs() < 1e-3, "{size}: over {}", over - base);
+            assert!((base - under - (0.6245 * size + 0.992 * ls)).abs() < 1e-3, "{size}: under {}", base - under);
         }
     }
 
@@ -2827,8 +2830,8 @@ mod tests {
         let y = |linear: &str, t: &str| runs(&stand_in(linear, 20.0, 10.0, false)).iter().find(|r| r.0 == t).map(|r| r.2).unwrap();
         let (sub, sup) = (-y("x_i^2", "𝑖"), y("x_i^2", "2"));
         let (alone_sub, alone_sup) = (-y("x_i", "𝑖"), y("x^2", "2"));
-        // The digit's ink starts at the baseline; the letter stands 0.99 em of its 14.2 pt.
-        let short = 3.0 - (alone_sup - (0.99 * 14.2 - alone_sub));
+        // The digit's ink starts at the baseline; the letter stands 0.992 em of its 14.5 pt.
+        let short = 3.0 - (alone_sup - (0.992 * 14.5 - alone_sub));
         assert!(short > 0.0, "{short}");
         assert!((sub - alone_sub - short / 2.0).abs() < 1e-3 && (sup - alone_sup - short / 2.0).abs() < 1e-3, "{sub} {sup} {alone_sub} {alone_sup}");
     }
@@ -2858,7 +2861,8 @@ mod tests {
         assert!(display.iter().all(|r| r.1 == 12.0), "{display:?}");
         let inline = runs(&stand_in("(1/x)/(1+1/y)", 12.0, 12.0, false));
         let sizes: Vec<f32> = inline.iter().map(|r| r.1).collect();
-        assert!(sizes.contains(&(12.0 * 0.71)) && sizes.contains(&(12.0 * 0.57)), "{sizes:?}");
+        // Scripts are 73 % and 60 % of the text, to half a point.
+        assert!(sizes.contains(&9.0) && sizes.contains(&7.0), "{sizes:?}");
     }
 
     /// The left edge of each glyph, by its character.
