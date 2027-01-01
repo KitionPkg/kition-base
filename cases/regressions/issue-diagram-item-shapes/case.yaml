@@ -1,0 +1,16 @@
+format: 1
+id: regressions/issue-diagram-item-shapes
+feature: sdk.office.smart-graphics
+intent: >-
+  Each item a smart graphic's drawing is read into comes with the shape it is of and how that shape's fill fills it, so
+  a kit can paint it with the gradient, the opacity, the outline and the shadow the shape or its style gives. A box and
+  its text name the box; the faces of a cube name the cube, one filled as it is, one lighter and one darker.
+layer: gate
+source: { kind: synthetic, from: crates/kition-office-core/src/smartart.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-office-core, filter: "smartart::tests::an_item_comes_with_the_shape_it_is_of" }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2027-01-01"
+timeout_s: 120
