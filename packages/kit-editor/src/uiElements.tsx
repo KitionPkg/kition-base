@@ -200,9 +200,12 @@ export function useElementItems(): ElementItems {
     const known = editor.byId.get(id)
     const uiId = `command:${id}`
     const state = ui.state(uiId)
-    if (!known || hidden(state) || ui.sessionHidden(id) || frame?.hidden?.(id) || (readOnly && refusedReadOnly(known, comments, params))) return null
-    const source = given ?? sourceOf(uiId, hidden)
+    if (!known || hidden(state) || ui.sessionHidden(id) || (readOnly && refusedReadOnly(known, comments, params))) return null
+    const shown = sourceOf(uiId, hidden)
+    const source = given ?? shown
     if (source === null) return null
+    // The frame's `hiddenCommands` may leave a command's key alone to the kit: one that its menu shows is there.
+    if (!shown && frame?.hidden?.(id)) return null
     const under = source ? ui.state(uiId, source.row.path) : null
     if (under && hidden(under)) return null
     const { tree, row } = source ?? {}

@@ -1751,7 +1751,9 @@ export type ShellProps = {
   statusBar?: boolean
   /**
    * Engine commands the kit never shows (a browser cannot run them): their shortcuts run nothing,
-   * and the key goes on as if no command had it (to a tool letter; a host button's comes first).
+   * and the key goes on as if no command had it (to a tool letter; a host button's comes first). A
+   * command that the kit's menu still shows keeps its row, there and in the quick access bar: the
+   * kit takes its key alone.
    */
   hiddenCommands?: (command: string) => boolean
   /**

@@ -274,6 +274,20 @@ describe('an element by its id', () => {
     expect(look(fakeEditor(), ['command:format.bold', 'control:symbol', 'menu:Insert', 'group:a/b'], { hidden: (item) => item.command === 'format.bold' })).toEqual({ 'command:format.bold': null, 'control:symbol': null, 'menu:Insert': null, 'group:a/b': null })
   })
 
+  it('is there when a menu shows it and the frame only leaves its key alone', () => {
+    const keysOnly = (id: string) => id === 'format.bold' || id === 'footnote.insert'
+    const inMenu = (item: MenuRow) => item.command === 'footnote.insert'
+    render(
+      <KitEditorProvider editor={fakeEditor()}>
+        <Frame options={{ hidden: inMenu }} catalog={CATALOG} props={{ hiddenCommands: keysOnly }}>
+          <Look ids={['command:format.bold', 'command:footnote.insert']} />
+        </Frame>
+      </KitEditorProvider>,
+    )
+    expect(found['command:format.bold']).toMatchObject({ label: 'Bold', disabled: false })
+    expect(found['command:footnote.insert']).toBeNull()
+  })
+
   it('runs a declared control\'s command with its parameters, and follows that command\'s permission', () => {
     const declaration = { controls: [{ id: 'control:average', label: 'average', command: 'sum', params: { function: 'AVERAGE' } }] }
     const editor = fakeEditor({ declaration })

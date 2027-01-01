@@ -195,6 +195,8 @@ by revision; the commit a version was built from has the tag `v<version>`.
   disabled with it, also in the quick access bar; `tone: 'danger'` draws one that destroys in the danger colour. An
   action's `render` is told whether it is `disabled`, and its `title` is what the row says under the pointer.
 - A kit's pop-up menu (`KitPopup`) opens when the kit registers what its rows do as it opens it. It closed at once.
+- A command that a kit's menu shows can be put in the quick access bar also when the kit keeps its key (the frame's
+  `hiddenCommands`), as an editor of records keeps Undo and Redo.
 
 ## 0.2.2026122821
 
