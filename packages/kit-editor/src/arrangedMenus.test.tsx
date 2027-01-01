@@ -312,6 +312,35 @@ describe('an element by its id', () => {
     expect(startCommand).toHaveBeenCalledTimes(4)
   })
 
+  it('looks on wherever it is drawn while the kit says so, and a menu\'s own answer goes first', () => {
+    const editor = fakeEditor({ config: { layout: { quick: ['command:format.bold', 'command:table.insert'] } } })
+    const draw = (bold: boolean, options: MenuTabOptions = {}) => (
+      <KitEditorProvider editor={editor}>
+        <Frame options={options} catalog={CATALOG} props={{ commandChecked: (id) => (id === 'format.bold' ? bold : undefined) }}>
+          <CommandButton command="format.bold" />
+          <CommandButton command="table.insert" />
+        </Frame>
+      </KitEditorProvider>
+    )
+    const pressed = (testId: string) => document.querySelector(`.kui-button[data-testid="${testId}"], .kui-icon-button[data-testid="${testId}"], .kui-ribbon-button[data-testid="${testId}"]`)!.getAttribute('aria-pressed')
+    const row = () => document.querySelector('.kui-popover [data-kit-ui-id="command:format.bold"]')!.getAttribute('aria-checked')
+    const root = render(draw(true))
+    expect(pressed('k-quick-command-format.bold')).toBe('true')
+    expect(pressed('k-cmd-format.bold')).toBe('true')
+    expect(pressed('k-quick-command-table.insert')).toBeNull()
+    expect(pressed('k-cmd-table.insert')).toBeNull()
+    click(byTestId('k-menu-Format'))
+    expect(row()).toBe('true')
+    act(() => root.render(draw(false)))
+    expect(pressed('k-quick-command-format.bold')).toBe('false')
+    expect(pressed('k-cmd-format.bold')).toBe('false')
+    expect(row()).toBe('false')
+    render(draw(false, { checked: (id) => id === 'format.bold' || undefined }))
+    expect(pressed('k-quick-command-format.bold')).toBe('true')
+    click(byTestId('k-menu-Format'))
+    expect(row()).toBe('true')
+  })
+
   it('runs a declared control\'s command with its parameters, and follows that command\'s permission', () => {
     const declaration = { controls: [{ id: 'control:average', label: 'average', command: 'sum', params: { function: 'AVERAGE' } }] }
     const editor = fakeEditor({ declaration })

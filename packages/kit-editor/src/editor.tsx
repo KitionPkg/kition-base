@@ -1233,7 +1233,7 @@ export function useKitEditorState<T>(
 export type KitEditor = ReturnType<typeof useKitEditorState<unknown>>
 
 /** What the frame tells the elements around it: its tabs, whose menus say how a row runs, and the commands the kit never shows. @internal */
-export type FrameParts = { tabs: readonly FrameTab[]; hidden?: (command: string) => boolean; start?: (command: string) => boolean }
+export type FrameParts = { tabs: readonly FrameTab[]; hidden?: (command: string) => boolean; start?: (command: string) => boolean; checked?: (command: string) => boolean | undefined }
 
 type EditorContext = { editor: KitEditor; tools: KitTools | null; frame: { current: FrameParts | null } }
 /** @internal */
@@ -1356,6 +1356,7 @@ export function CommandButton({ command, params, ask, onRun, ...props }: Omit<Ri
     <RibbonButton
       {...props}
       label={props.label ?? phrase(known?.title ?? command)}
+      pressed={props.pressed ?? (params === undefined ? frame?.current?.checked?.(command) : undefined)}
       disabled={props.disabled || !enabled(command)}
       onClick={() => {
         if (ask) editor.ask(command)
@@ -1458,7 +1459,7 @@ export function CommandItem({
         label={label ?? phrase(known?.title ?? command)}
         shortcut={shortcut === undefined ? known?.shortcut : shortcut}
         disabled={!enabled(command) || Boolean(drawnUnder?.disabled)}
-        checked={checked}
+        checked={checked ?? (params === undefined ? frame?.current?.checked?.(command) : undefined)}
         tone={tone}
         onSelect={() => {
           if (ask) editor.ask(command)
@@ -1767,6 +1768,12 @@ export type ShellProps = {
    * access bar, a shared ribbon button (UI-C18); a key and the command palette run it as before.
    */
   startCommand?: (command: string) => boolean
+  /**
+   * Whether a command is on where the editor is now (Bullets, in a list), `undefined` for one that is
+   * neither on nor off. A menu, a pop-up menu, the quick access bar and a shared ribbon button draw
+   * it alike; a menu's own `checked` and a button's `pressed` go first.
+   */
+  commandChecked?: (command: string) => boolean | undefined
   /**
    * Whether the frame asks what to do when the file changed on disk while the document has unsaved
    * edits (the session's `conflict`): keep the edits (the next save replaces the file) or load the

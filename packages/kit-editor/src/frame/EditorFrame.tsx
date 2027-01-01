@@ -679,7 +679,7 @@ export function EditorFrame({ barHistory, autosave, tabs, tab, onTab, defaultTab
   }, [add, menuLabels, phrase, kitTabs, ui.locale])
   // Before anything looks an element up by its id: the tabs' menus say how their rows run.
   const parts = useContext(KitEditorContext)
-  if (parts?.frame) parts.frame.current = { tabs: allTabs, ...(hiddenCommands ? { hidden: hiddenCommands } : {}), ...(shell.startCommand ? { start: shell.startCommand } : {}) }
+  if (parts?.frame) parts.frame.current = { tabs: allTabs, ...(hiddenCommands ? { hidden: hiddenCommands } : {}), ...(shell.startCommand ? { start: shell.startCommand } : {}), ...(shell.commandChecked ? { checked: shell.commandChecked } : {}) }
   const menus = useVisibleMenus(allTabs)
   const { buttons } = useElementItems()
   /** Whether a menu holds anything of its list: rows, submenus, the host's buttons at its end. */

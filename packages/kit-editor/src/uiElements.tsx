@@ -236,7 +236,7 @@ export function useElementItems(): ElementItems {
       label: editor.phrase(row?.label ?? known.title ?? id),
       icon: named(commandIcon(known)),
       shortcut: row?.shortcut ?? known.shortcut,
-      checked: tree?.checked?.(id),
+      checked: tree?.checked?.(id) ?? (params === undefined ? frame?.checked?.(id) : undefined),
       disabled: !editor.enabled(id) || state.disabled || under?.disabled === true,
       ...(row?.tone ? { tone: row.tone } : {}),
       run: () => {

@@ -104,6 +104,15 @@ kit does this, and then lists `ui-layout` in `connectHost`'s `capabilities`:
   <EditorFrame startCommand={(id) => asksInPrompts(id) && startPrompts(id)} … />
   ```
 
+  A kit with commands that are on or off where the caret is (Bullets, in a list) gives the frame
+  `commandChecked`, which answers `true`, `false`, or `undefined` for a command that is neither. The
+  command then looks the same in a menu, a pop-up menu, the quick access bar and a shared ribbon button;
+  a menu's own `checked` and a button's own `pressed` go first.
+
+  ```tsx
+  <EditorFrame commandChecked={(id) => (id === 'list.toggleBullets' ? format.bullets : undefined)} … />
+  ```
+
 - **U5g** *Pop-up menus* are drawn from their declaration. `KitPopup` opens one at a point; `top` holds
   the clipboard rows (CM-S4), which no list moves, and `hidden` leaves out the rows that have nothing
   to do with what was pressed:
