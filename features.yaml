@@ -2988,6 +2988,15 @@ features:
     paths: [crates/kition-office-core/src/camera.rs]
     cases: [regressions/issue-turned-picture-corners]
     since: "2027-01-01"
+  - id: sdk.office.math-latex
+    title: "Equations are read from LaTeX and written as it, and what is written reads back as the same equation; the reader names what it does not understand"
+    dimension: [function, conversion]
+    priority: P1
+    status: partial
+    gap: "Not written, for LaTeX has no word for it or the reader none yet: a skewed or linear fraction (signs with / instead), which sides and lines a border box has, a phantom that only takes no room, and a run's size, colour, font and manual break. The rules between an array's columns are not read, and are named as not understood."
+    paths: [crates/kition-office-core/src/math/latex.rs, crates/kition-office-core/src/math/symbols.rs]
+    cases: [regressions/issue-latex-formula-parts-lost]
+    since: "2027-01-01"
   - id: sdk.office.smart-graphics
     title: Smart graphics (DiagramML) drawn from their stored drawing, and laid out again by their layout definition in a frame of another size
     dimension: [fidelity, conversion]

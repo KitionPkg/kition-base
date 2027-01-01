@@ -23,6 +23,11 @@ by revision; the commit a version was built from has the tag `v<version>`.
 - Normal text in an equation for Cambria Math where that font is missing (`2 m/s`, the letters of a formula set in Times
   New Roman) is as tall as its own font has it, so lines of such equations stand as close as the rest of the text; a
   superscript stands by a word as it does by a letter.
+- An equation given in LaTeX keeps what it lost: the blanks of `\text{true positive}`, the lines that `\\` parts outside
+  of an environment, the columns of an `array` (`{lr}` is their alignment; the letters stood in the first cell), and
+  `\,` in an `\operatorname`. `math::latex::read_latex` also names what it did not understand. `to_latex` writes braces
+  only where they say something (`E=mc^2`, it was `E=m{c}^{2}`) and escapes `%`, `_`, `$` in `\text`; what it writes reads
+  back as the same equation. Thousands of scripts or sums in a row no longer end the program.
 - What a person who may only comment writes while the host has no version of the file is told to them as not kept, and
   the document counts as unsaved until the host has one: then it is written. It was lost when the document closed, and
   nothing said so.

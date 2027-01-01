@@ -1,0 +1,19 @@
+format: 1
+id: regressions/issue-latex-formula-parts-lost
+feature: sdk.office.math-latex
+intent: >-
+  A formula given in LaTeX lost parts without a word: the blanks of \text, the lines parted by \\ outside an
+  environment, the alignment of an array's columns (their letters stood in its first cell instead), and a
+  space in an operator's name, which became a comma. Now all of them are in the formula, what is not understood
+  is named, and every construct that is written reads back as the same formula, with braces only where they
+  say something.
+layer: gate
+dimension: conversion
+source: { kind: probe, from: a review of the LaTeX reader 2026-12-30, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-office-core, filter: "math::latex" }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2027-01-01"
+timeout_s: 120
