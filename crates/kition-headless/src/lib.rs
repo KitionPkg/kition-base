@@ -774,6 +774,10 @@ fn names_files(command: &KitCommand) -> bool {
     }
 }
 
+/// What a host is told of an `edit.undo` or `edit.redo` that does not say whose step it takes; the
+/// editor's page says the same (`@kition/kit-editor`, `HOST_UNDO`).
+const HOST_UNDO: &str = "a host's change (`origin: \"system\"`) is in no undo history, so it has no step of its own to undo or redo: name whose with `scope`, \"person\" or \"agent\"";
+
 /// What `command.execute` answers when a command names files the agent may not name.
 const NAMES_FILES: &str = "commands that name files are not available to the agent; the host opens and saves documents";
 
@@ -871,6 +875,11 @@ impl Gate for CommandGate {
     /// command whose top level is open (`open_params`) takes any key.
     fn check(&self, command: &str, params: &Value) -> Result<(), Refusal> {
         let spec = self.allowed(command, params)?;
+        // A host's change is in no undo history (KitModel M12a): without a `scope` its undo would take
+        // the person's step.
+        if self.role == Role::System && matches!(command, "edit.undo" | "edit.redo") && params.get("scope").is_none_or(Value::is_null) {
+            return Err(Refusal::new(RefusalCode::InvalidParams, command, HOST_UNDO));
+        }
         let Some(schema) = &spec.schema else { return Ok(()) };
         // An agent is told only the members it is offered, and the one form to write.
         let (withheld, form) = if self.role == Role::Agent { self.withheld(command) } else { (Vec::new(), None) };

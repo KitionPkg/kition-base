@@ -1,0 +1,18 @@
+format: 1
+id: regressions/issue-host-undo-takes-the-persons-step
+feature: sdk.embed.host-writes
+intent: >-
+  A host's change (origin system) is in no undo history, so its edit.undo and edit.redo have no step
+  of their own to work on: without a scope they took the person's last step. They are refused now
+  before any step runs, in the open editor and in the headless kit, a step a kit's own macro runs
+  too, and nothing changes. With scope person or agent they work as before, and the person's and an
+  agent's own need no scope.
+layer: gate
+source: { kind: synthetic, from: crates/kition-headless/src/gate_tests.rs, license: owned }
+input: []
+steps:
+  - exec: { cmd: [cargo, test, -p, kition-headless, --lib, a_hosts_undo_names_whose_step_it_takes] }
+  - exec: { cmd: [pnpm, exec, vitest, run, packages/kit-editor/src/useKitSession.test.tsx, -t, "does not say whose step it takes"] }
+expected:
+  - { actual: out:exit, compare: exit, value: 0 }
+since: "2027-01-01"

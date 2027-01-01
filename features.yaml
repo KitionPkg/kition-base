@@ -2098,8 +2098,10 @@ features:
       - packages/kit-editor/src/engine/kitEngine.ts
       - packages/kit-editor/src/engine/kitEngine.worker.ts
       - packages/kit-editor/src/engine/refusal.ts
+      - crates/kition-headless/src/lib.rs
     cases:
       - regressions/issue-7
+      - regressions/issue-host-undo-takes-the-persons-step
     since: "2026-11-16"
   - id: sdk.embed.viewer
     title: One call previews many kinds of file read-only and without a toolbar, the kit picked by the file's name, and the page's assistant reads the document but cannot change it; the same kits list lets one mount open an editor or a viewer by the person's permissions (KitEmbed EM32)

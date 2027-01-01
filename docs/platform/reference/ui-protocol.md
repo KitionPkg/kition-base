@@ -390,6 +390,11 @@ says in its status line that the app made the change, not the agent.
   not run commands as an origin: no `executeAs`) refuses the step with
   `-32000`, `data` `{ reason: "unsupported", command, step }`, and changes
   nothing, rather than make the host's change the person's undo step.
+- A host's `edit.undo` or `edit.redo` says whose step it takes, `{ "scope":
+  "person" }` or `{ "scope": "agent" }`: the host has no history of its own.
+  Without a `scope` the run is refused with `-32000`, `data` `{ reason:
+  "invalid-params", command, step }`, before any step runs, rather than take
+  the person's step.
 - Every other rule of `ai/run` holds as for the agent's steps: the UI
   configuration (UI-C2, UI-C6), read-only documents (UI-K7), leases
   (section 7b), and `save`.

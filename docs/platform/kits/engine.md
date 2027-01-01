@@ -434,7 +434,10 @@ engine keeps a materialised view of its KDM document and
   `redo()`, `canUndo()`, `canRedo()`, and `inspect()`'s `canUndo` and `canRedo` are the
   person's. `kition_kit::session::history_scope(params, origin)` reads the scope and
   `KitSessionDocument::undo_in` and `redo_in` run it (a kit that keeps its own state
-  current in `undo` and `redo` overrides them too);
+  current in `undo` and `redo` overrides them too). A host's change (`system`) is in no undo
+  history, so a host names the scope: without one the editor's page and the headless kit refuse its
+  `edit.undo` and `edit.redo` before the engine runs them, where `history_scope` answers the
+  person's;
 - **E14b** tells the person's undo steps apart, for a value under the hand (a dialog's preview, a
   drag) whose next value takes its place or that is given up. `undoStep()` answers the number of
   the person's last undo step, `0n` with none: every step has a higher one than those before it, no

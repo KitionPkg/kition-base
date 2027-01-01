@@ -379,3 +379,171 @@ fn an_exact_false_opens_a_command_under_a_closing_family() {
     assert_eq!(kit.editor_only("file.render"), Some("note.clear"));
     assert_eq!(kit.editor_only("notes.secret"), Some("note.clear"));
 }
+
+/// The notes kit of `kition-kit`'s tests with an undo, as the kits write theirs: `edit.undo` and
+/// `edit.redo` in the scope `history_scope` answers, `note.add`, and a `macro.run` that runs its
+/// steps through the host's gate.
+struct Undoing(notes::NotesDocument);
+
+impl KitDocument for Undoing {
+    fn open(name: &str, bytes: &[u8]) -> Result<Self, String> {
+        Ok(Self(<notes::NotesDocument as KitDocument>::open(name, bytes)?))
+    }
+    fn create(name: &str, width: u32, height: u32) -> Result<Self, String> {
+        Ok(Self(<notes::NotesDocument as KitDocument>::create(name, width, height)?))
+    }
+    fn width(&self) -> u32 {
+        1
+    }
+    fn height(&self) -> u32 {
+        1
+    }
+    fn revision(&self) -> u64 {
+        0
+    }
+    fn dirty(&self) -> bool {
+        false
+    }
+    fn render(&self, x: f64, y: f64, scale: f64, width: u32, height: u32) -> Result<Vec<u8>, String> {
+        self.0.render(x, y, scale, width, height)
+    }
+    fn render_area(&self, x0: i32, y0: i32, x1: i32, y1: i32, width: u32, height: u32) -> Result<Vec<u8>, String> {
+        self.0.render_area(x0, y0, x1, y1, width, height)
+    }
+    fn execute(&mut self, command: &str, params: Value) -> Result<Value, String> {
+        self.execute_as(command, params, &KdmOrigin::person("person:local"))
+    }
+    fn inspect(&self) -> Result<Value, String> {
+        self.0.inspect()
+    }
+    fn commands(&self) -> Vec<KitCommand> {
+        let scope = json!({ "scope": { "type": "string", "enum": ["person", "agent"] } });
+        let steps = json!({ "steps": { "type": "array", "required": true, "items": { "type": "object", "additionalProperties": false, "properties": {
+            "command": { "type": "string", "required": true },
+            "params": { "type": "json" },
+        } } } });
+        [
+            ("note.add", json!({ "text": { "type": "string", "required": true } })),
+            ("edit.undo", scope.clone()),
+            ("edit.redo", scope),
+            ("macro.run", steps),
+        ]
+        .into_iter()
+        .map(|(id, schema)| KitCommand { id: id.into(), title: id.into(), schema: Some(schema), mutates: true, enabled: true, ..Default::default() })
+        .collect()
+    }
+    fn save(&self, name: Option<&str>) -> Result<Vec<u8>, String> {
+        self.0.save(name)
+    }
+    fn mark_saved(&mut self) {}
+}
+
+impl KitSessionDocument for Undoing {
+    type Model = notes::Notes;
+
+    fn session(&self) -> &KitSession<notes::Notes> {
+        self.0.session()
+    }
+
+    fn session_mut(&mut self) -> &mut KitSession<notes::Notes> {
+        self.0.session_mut()
+    }
+
+    fn execute_as(&mut self, command: &str, params: Value, origin: &KdmOrigin) -> Result<Value, String> {
+        match command {
+            "note.add" => {
+                self.session_mut().execute(origin, |_, tx| {
+                    let board = tx.objects_of_type("Board").into_iter().next().ok_or("no board")?;
+                    let note = tx.create("Note", Map::new())?;
+                    tx.text_insert(&note, "body", 0, params["text"].as_str().unwrap_or_default())?;
+                    let end = tx.list_items(&board, "notes")?.len();
+                    tx.list_insert(&board, "notes", end, &note)?;
+                    Ok(())
+                })?;
+                Ok(json!({}))
+            }
+            "edit.undo" | "edit.redo" => {
+                let scope = kition_kit::session::history_scope(&params, origin)?;
+                let (done, _) = if command == "edit.undo" { self.session_mut().undo_in(scope)? } else { self.session_mut().redo_in(scope)? };
+                Ok(json!({ "done": done }))
+            }
+            "macro.run" => {
+                for step in params["steps"].as_array().cloned().unwrap_or_default() {
+                    let (id, step_params) = (step["command"].as_str().unwrap_or_default(), step.get("params").cloned().unwrap_or_else(|| json!({})));
+                    kition_kit::dispatch::may_run(id, &step_params)?;
+                    self.execute_as(id, step_params, origin)?;
+                }
+                Ok(json!({}))
+            }
+            _ => Err(format!("unknown command `{command}`")),
+        }
+    }
+}
+
+impl KdmStatePort for Undoing {
+    fn model_schema(&self) -> Arc<Schema> {
+        self.0.model_schema()
+    }
+    fn model_export(&mut self, since: &[u8]) -> Result<Vec<u8>, String> {
+        self.0.model_export(since)
+    }
+    fn model_import(&mut self, bytes: &[u8]) -> Result<(), String> {
+        self.0.model_import(bytes)
+    }
+    fn model_command(&mut self, command: &str, params: Value, origin: &KdmOrigin) -> Result<Value, String> {
+        KitSessionDocument::execute_as(self, command, params, origin)
+    }
+    fn model_commands(&self) -> Vec<KitCommand> {
+        KitDocument::commands(self)
+    }
+}
+
+type MakeUndoing = fn(KitInfo) -> Headless<Undoing>;
+
+/// regressions/issue-host-undo-takes-the-persons-step: a host's change is in no undo history (KitModel
+/// M12a), so its `edit.undo` and `edit.redo` have nothing of their own to work on. They took the person's
+/// step; without a `scope` they are refused, a kit's own dispatcher's steps too, and nothing changes.
+#[test]
+fn a_hosts_undo_names_whose_step_it_takes() {
+    let _turn = lent_turn();
+    let root = workspace("host-undo");
+    let add = |text: &str| Map::from_iter([("text".to_owned(), json!(text))]);
+    let scope = |scope: Value| Map::from_iter([("scope".to_owned(), scope)]);
+    let makers: [(&str, MakeUndoing); 2] = [("KDM state port", Headless::with_kdm_state_port), ("session model", Headless::with_session_model)];
+    for (name, make) in makers {
+        let mut kit = make(gated_kit());
+        let folder = HostFolder::new(&root).unwrap();
+        kit.set_host(folder.host());
+        let id = kit.open(OpenRequest { file: &folder.file("ideas.notes").unwrap(), read_only: false, create: None }).unwrap().id;
+        let notes = |kit: &mut Headless<Undoing>| kit.describe(&id).unwrap().state["notes"].clone();
+        kit.execute(&id, "note.add", add("the person's"), Origin::User).unwrap();
+        kit.execute(&id, "note.add", add("the host's"), Origin::System).unwrap();
+        let both = notes(&mut kit);
+        for command in ["edit.undo", "edit.redo"] {
+            for params in [Map::new(), scope(Value::Null)] {
+                for refused in [
+                    kit.execute(&id, command, params.clone(), Origin::System).unwrap_err(),
+                    kit.execute_system(&id, command, params.clone(), "sync").unwrap_err(),
+                ] {
+                    assert_eq!(reason(&refused), "invalid_params", "{name}: {command}: {refused:?}");
+                    let detail = refused.data.as_ref().unwrap()["detail"].as_str().unwrap_or_default().to_owned();
+                    assert!(detail.contains("in no undo history") && detail.contains("`scope`"), "{name}: {command}: {detail}");
+                }
+            }
+            let steps = Map::from_iter([("steps".to_owned(), json!([{ "command": command }]))]);
+            assert!(kit.execute(&id, "macro.run", steps, Origin::System).is_err(), "{name}: {command} in a step of the kit's own");
+        }
+        assert_eq!(notes(&mut kit), both, "{name}: nothing was taken back");
+        // An application with an Undo button of its own says whose step it takes.
+        kit.execute(&id, "edit.undo", scope(json!("person")), Origin::System).unwrap();
+        let left = notes(&mut kit);
+        assert_eq!((left.as_array().unwrap().len(), left != both), (1, true), "{name}: {left}");
+        assert!(left.to_string().contains("the host's"), "{name}: {left}");
+        kit.execute(&id, "edit.redo", scope(json!("person")), Origin::System).unwrap();
+        assert_eq!(notes(&mut kit).as_array().unwrap().len(), 2, "{name}");
+        // The person's own need no scope.
+        kit.execute(&id, "edit.undo", Map::new(), Origin::User).unwrap();
+        assert_eq!(notes(&mut kit), left, "{name}");
+    }
+    let _ = std::fs::remove_dir_all(root);
+}

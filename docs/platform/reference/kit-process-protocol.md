@@ -802,7 +802,10 @@ records it under the `system` origin with its label, so the document's
 history says which host feature wrote it. A kit that cannot keep a change out
 of its undo histories refuses `system` with `-32021 command_disabled` rather
 than make it undoable; kits built on `kition-headless` with an object model
-keep it out. A kit's own parameters with the same effect (kit.table's
+keep it out. An `edit.undo` or `edit.redo` of origin `system` therefore names
+whose step it takes with `scope` (`"person"` or `"agent"`): without one, kits
+built on `kition-headless` refuse it with reason `invalid_params` and change
+nothing, rather than take the person's step. A kit's own parameters with the same effect (kit.table's
 `asOrigin`) are that kit's; `origin: "system"` is the protocol's way.
 
 Result: `{ changed, result }`, where `result` is optional command-specific JSON.

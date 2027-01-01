@@ -926,6 +926,28 @@ describe('useKitSession', () => {
       expect(heard.at(-1)).toEqual({ dirty: true, revision: 2, title: 'a.psd', by: 'agent' })
     })
 
+    // regressions/issue-host-undo-takes-the-persons-step
+    it('refuses an undo or redo that does not say whose step it takes, before any step runs', async () => {
+      const { hostPeer, session } = await mount()
+      for (const command of ['edit.undo', 'edit.redo']) {
+        for (const given of [{}, { params: {} }, { params: { scope: null } }]) {
+          for (const form of [{}, { form: 'published' as const }]) {
+            const steps = [{ command: 'layer.new' }, { command, ...given }]
+            const failure = await hostPeer.request('ai/run', { steps, save: false, origin: 'system', ...form }).catch((error: unknown) => error)
+            expect(failure, JSON.stringify(steps)).toMatchObject({ code: -32000, data: { reason: 'invalid-params', command, step: 1 } })
+            expect((failure as Error).message).toMatch(/in no undo history.*`scope`.*Nothing was run/)
+          }
+        }
+      }
+      expect(session.run).not.toHaveBeenCalled()
+      // An application with an Undo button of its own names whose; an agent's undo needs no scope.
+      await act(async () => {
+        await hostPeer.request('ai/run', { steps: [{ command: 'edit.undo', params: { scope: 'person' } }], save: false, origin: 'system' })
+        await hostPeer.request('ai/run', { steps: [{ command: 'edit.undo' }], save: false })
+      })
+      expect(session.run.mock.calls.map(([command, params]) => [command, params])).toEqual([['edit.undo', { scope: 'person' }], ['edit.undo', {}]])
+    })
+
     it('refuses an origin other than system, a malformed label, a label without the origin, and a host change on the draft, running nothing', async () => {
       const { hostPeer, session, draftRan } = await mount()
       const step = { steps: [{ command: 'layer.new' }], save: false }

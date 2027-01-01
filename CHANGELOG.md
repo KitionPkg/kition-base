@@ -31,6 +31,9 @@ by revision; the commit a version was built from has the tag `v<version>`.
   right-clicks an element to add it to the quick access bar or hide it, and Customize has a page for the bar.
   For a kit: `useKitActions`, `ElementButton`, `KitPopup`, `usePopupRows`, and `popups`, `modes` and a control's `command`
   in `defineKitUi`. A kit lists `ui-layout` once its menus are declared this way; `check-common` warns until then.
+- **Breaking.** A host's `edit.undo` and `edit.redo` (`origin: "system"`) name whose step they take: `scope`, `"person"`
+  or `"agent"`. A host's change is in no undo history, and without a `scope` they took the person's last step. They are
+  refused now, in every kit, in the open editor and in the headless kit, before anything runs.
 - **Breaking.** A submenu in `fileMenu`'s `own` rows is `{ menu, label?, rows }`, `menu` its English name: its id was
   made of the translated label. `host/customize` hands the host `{ hide, layout?, mode? }`, to be kept whole.
 - A command that a kit draws in another menu than the engine's own is refused when the host hides or disables that menu

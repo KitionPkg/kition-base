@@ -209,6 +209,9 @@ export const AUTOSAVE_HOLD_MS = 120_000
 /** The commands that take back or bring back edits: a run that ran one is not undone by counting steps. */
 const UNDO_OR_REDO = new Set(['edit.undo', 'edit.redo'])
 
+/** What a host is told of an undo or redo that does not say whose step it takes; the headless kit says the same (`kition-headless`, `HOST_UNDO`). */
+const HOST_UNDO = 'a host\'s change (`origin: "system"`) is in no undo history, so it has no step of its own to undo or redo: name whose with `scope`, "person" or "agent"'
+
 /** The agent's undo (KitModel M12a): takes back the agents' last step, never the person's. */
 const AGENT_UNDO = { scope: 'agent' }
 
@@ -768,6 +771,10 @@ export function useKitSession<T>(host: HostConnection, manifest: KitModuleManife
       if (refused >= 0) throw notAllowed(steps[refused].command, refused)
       const editing = readOnly ? steps.findIndex((step) => edits(step.command, step.params)) : -1
       if (editing >= 0) throw readOnlyRefusal(steps[editing].command, editing)
+      // A host's change is in no undo history (KitModel M12a): without a `scope` its undo would take
+      // the person's step.
+      const taking = by.by === 'system' ? steps.findIndex((step) => UNDO_OR_REDO.has(step.command) && step.params?.scope == null) : -1
+      if (taking >= 0) throw new KitRpcError(-32000, `step ${taking}: ${HOST_UNDO}. Nothing was run.`, { reason: INVALID_PARAMS_REASON, command: steps[taking].command, step: taking })
       // The steps' names (`as`, and `$name` in a later step), checked before anything runs.
       let names: Array<string | null>
       try {
