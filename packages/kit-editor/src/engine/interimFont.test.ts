@@ -101,26 +101,34 @@ describe('what an engine has no font for yet', () => {
 
 describe('a worker with an engine that takes a drawn font', () => {
   const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
-  const FILES = { 'fonts/Latin.ttf': new Uint8Array([1]), 'fonts/Song.ttf': new Uint8Array([2]) }
+  const FILES = { 'fonts/Latin.ttf': new Uint8Array([1]), 'fonts/Song.ttf': new Uint8Array([2]), 'fonts/Mono.ttf': new Uint8Array([3]) }
   const LOCK = JSON.stringify({ format: 1, files: Object.entries(FILES).map(([path, bytes]) => ({ path, sha256: sha256(bytes), size: 1, install: 'use', from: '@kition/resource-x@1.0.0' })) })
   const base = pathToFileURL(path.join(import.meta.dirname, 'fixtures') + '/').href
   let posted: Record<string, unknown>[] = []
   /** Has the files come, all together. */
   let arrive = () => {}
+  /** The files that come at once. */
+  const quick = new Set<string>()
+  /** The files that do not come. */
+  const lost = new Set<string>()
 
   beforeEach(() => {
     posted = []
+    quick.clear()
+    lost.clear()
     const come = new Promise<void>((resolve) => (arrive = resolve))
     vi.stubGlobal('fetch', async (url: string | URL) => {
       if (String(url).endsWith('/resources.lock.json')) return new Response(LOCK)
-      await come
-      const bytes = Object.values(FILES).find((bytes) => String(url).includes(sha256(bytes)))!
+      const [name, bytes] = Object.entries(FILES).find(([, bytes]) => String(url).includes(sha256(bytes)))!
+      if (!quick.has(name)) await come
+      if (lost.has(name)) return new Response(null, { status: 503 })
       return new Response(bytes.slice().buffer as ArrayBuffer)
     })
     vi.spyOn(self, 'postMessage').mockImplementation((message: unknown) => void posted.push(message as Record<string, unknown>))
     vi.stubGlobal('window', undefined)
   })
   afterEach(() => {
+    vi.useRealTimers()
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
   })
@@ -152,6 +160,28 @@ describe('a worker with an engine that takes a drawn font', () => {
     return { files, drawn, texts, took: Date.now() - started }
   }
   const told = () => posted.filter((message) => message.resourcesCame === true).length
+  /** Opens a document whose Chinese text is set in a font of the host's, which lends some once `lends` says so. */
+  async function openByHost(kitId: string, text: string, lends: (fontFamilies: string[]) => Promise<void> = async () => {}) {
+    const manifest: KitModuleManifest = { kitId, base, module: 'interim_engine', documentClass: 'HostedDocument', runtime: 'ts-worker' }
+    const { askFontsWith, drawWith } = await import('./kitEngine.worker')
+    drawWith((one) => Int32Array.from([...one.characters].flatMap((c) => [c.codePointAt(0)!, 1000, 0])))
+    const asked: string[] = []
+    askFontsWith(async ({ list, fontFamilies }) => {
+      const families = fontFamilies.map(({ fontFamily }) => fontFamily)
+      asked.push(...families)
+      if (families.length) await lends(families)
+      return {
+        ...(list ? { fontFamilies: [{ fontFamily: 'Host Song' }, { fontFamily: 'Host Kai' }] } : {}),
+        faces: fontFamilies.map(({ fontFamily }) => ({ bytes: new Uint8Array([7]).buffer, fontFamily, weight: 400, italic: false, index: 0 })),
+      }
+    })
+    const { files, host, drawn } = (await loadKitModule(manifest)) as unknown as { files: { given: unknown[]; came: number[]; laidOutWith: number[] }; host: { listed: boolean; lent: number[]; named: string[]; laidOutWith: number[] }; drawn: Map<string, string> }
+    Object.assign(files, { given: [], laidOutWith: [], came: [] })
+    Object.assign(host, { listed: false, lent: [], named: [], laidOutWith: [] })
+    drawn.clear()
+    const answer = ask({ method: 'open', manifest, name: 'a.notes', bytes: new TextEncoder().encode(text).buffer as ArrayBuffer, lent: null, lendsFonts: true, resources: 'https://host.example/resources/' })
+    return { files, host, asked, drawn, answer }
+  }
 
   it('opens with the text drawn meanwhile instead of waiting for the files, and tells the page when they came', async () => {
     const { files, drawn, took } = await opened('kit.interimOpen', '\u4e09A')
@@ -168,6 +198,18 @@ describe('a worker with an engine that takes a drawn font', () => {
     arrive()
     const { drawn, texts } = await opened('kit.interimCached', '\u4e09A')
     expect([drawn.size, texts.length]).toEqual([0, 0])
+  })
+
+  // regressions/issue-host-fonts-behind-downloads
+  it('opens also when the engine fails to say what text has no font', async () => {
+    const { InterimDocument } = (await loadKitModule({ kitId: 'kit.interimMute', base, module: 'interim_engine', documentClass: 'InterimDocument', runtime: 'ts-worker' })) as unknown as { InterimDocument: { prototype: { interimText(): string } } }
+    const mute = vi.spyOn(InterimDocument.prototype, 'interimText').mockImplementation(() => {
+      throw new Error('not now')
+    })
+    arrive()
+    const { files } = await opened('kit.interimMute', '\u4e09A')
+    expect(mute).toHaveBeenCalled()
+    expect(files.given).toHaveLength(2)
   })
 
   it('draws what is typed while they are on their way, and the page draws again', async () => {
@@ -197,5 +239,132 @@ describe('a worker with an engine that takes a drawn font', () => {
     arrive()
     expect((await written).ok).toBe(true)
     expect(files.given).toHaveLength(2)
+  })
+
+  // regressions/issue-host-fonts-behind-downloads
+  it('has the host lend the fonts a text is set in while files of the package are on their way', async () => {
+    const { files, host, answer } = await openByHost('kit.interimHosted', '\u4e09A')
+    expect((await answer).ok).toBe(true)
+    expect(host.lent, 'the font of the text, before any file came').toEqual([0])
+    expect(host.laidOutWith[0], 'the page is first shown with it').toBe(1)
+    expect(files.given).toEqual([])
+    arrive()
+    await vi.waitFor(() => expect(files.given).toEqual([['fonts/Latin.ttf', 1]]))
+  })
+
+  // regressions/issue-host-fonts-behind-downloads
+  it('has the host lend the font of what is typed while files of the package are on their way', async () => {
+    let lend = () => {}
+    const { files, host, asked, answer } = await openByHost('kit.interimHostedTyped', 'A', () => new Promise((resolve) => (lend = resolve)))
+    expect((await answer).ok).toBe(true)
+    expect(host.lent).toEqual([])
+    const before = told()
+    for (const text of ['\u4e8c', '\u4e09']) expect((await ask({ method: 'execute', command: 'text.insert', params: { text } })).ok).toBe(true)
+    lend()
+    await vi.waitFor(() => expect(host.lent).toEqual([0]))
+    expect(asked, 'one font: the next is for a host that has not got it').toEqual(['Host Song'])
+    await vi.waitFor(() => expect(told(), 'the page draws again with it').toBeGreaterThan(before))
+    expect(files.given).toEqual([])
+    arrive()
+  })
+
+  // regressions/issue-host-fonts-behind-downloads
+  it('takes the files of the package while the host takes its time over a font', async () => {
+    let lend = () => {}
+    const { files, host, asked, answer } = await openByHost('kit.interimHostSlow', '\u4e09A', () => new Promise((resolve) => (lend = resolve)))
+    await vi.waitFor(() => expect(asked).toEqual(['Host Song']))
+    expect(files.given).toEqual([])
+    arrive()
+    await vi.waitFor(() => expect(files.given).toEqual([['fonts/Latin.ttf', 1]]))
+    expect(host.lent, 'it has not answered').toEqual([])
+    lend()
+    expect((await answer).ok).toBe(true)
+    await vi.waitFor(() => expect(host.lent).toEqual([1]))
+  })
+
+  // regressions/issue-host-fonts-behind-downloads
+  it('reads a file at once that a change needs while another is on its way, and a font of the host too', async () => {
+    let lend = () => {}
+    const { files, host, asked, answer } = await openByHost('kit.interimHostedBeside', 'A', () => new Promise((resolve) => (lend = resolve)))
+    expect((await answer).ok).toBe(true)
+    expect((await ask({ method: 'execute', command: 'text.insert', params: { text: '\u4e8c' } })).ok).toBe(true)
+    await vi.waitFor(() => expect(asked).toEqual(['Host Song']))
+    // The host has not answered, and the file of the Latin text has not come.
+    quick.add('fonts/Mono.ttf')
+    expect((await ask({ method: 'execute', command: 'text.insert', params: { text: '#' } })).ok).toBe(true)
+    await vi.waitFor(() => expect(files.given).toEqual([['fonts/Mono.ttf', 3]]))
+    expect(host.lent).toEqual([])
+    lend()
+    await vi.waitFor(() => expect(host.lent).toEqual([1]))
+    arrive()
+  })
+
+  // regressions/issue-host-fonts-behind-downloads
+  it.each([
+    ['a file of the package', 'Latin', 'A#'],
+    ['the host', 'Host', '\u4e09#'],
+  ])('opens once its text can be read in the font that came from %s, whatever else is on its way', async (_from, name, text) => {
+    quick.add('fonts/Latin.ttf')
+    const started = Date.now()
+    const { files, host, drawn, answer } = await openByHost(`kit.interimRead${name}`, text)
+    expect((await answer).ok).toBe(true)
+    expect(Date.now() - started, 'a moment, not three seconds').toBeLessThan(1500)
+    expect([files.given, host.lent.length]).toEqual([[['fonts/Latin.ttf', 1]], name === 'Host' ? 1 : 0])
+    expect(drawn.size, 'nothing is to be drawn meanwhile').toBe(0)
+    arrive()
+  })
+
+  /** Asks what `ask` does, and has the time pass meanwhile: answers how long it took. */
+  async function passing(request: KitEngineRequest) {
+    const started = Date.now()
+    const id = next++
+    self.onmessage!.call(self, new MessageEvent('message', { data: { id, request } }))
+    while (!posted.some((message) => message.id === id)) await vi.advanceTimersByTimeAsync(10)
+    expect(posted.find((message) => message.id === id)!.ok).toBe(true)
+    return Date.now() - started
+  }
+  const insert = (text: string, fonts: string[] = []): KitEngineRequest => ({ method: 'execute', command: 'text.insert', params: { text, fonts } })
+
+  // regressions/issue-host-fonts-behind-downloads
+  it('has commands wait once for a font the host was asked for and does not lend, and asks for others at once', async () => {
+    let lend = () => {}
+    let askedOther = 0
+    const { host, asked, answer } = await openByHost('kit.interimHostSilent', 'A', (families) => {
+      if (families.includes('Host Song')) return new Promise((resolve) => (lend = resolve))
+      askedOther = Date.now()
+      return Promise.resolve()
+    })
+    expect((await answer).ok).toBe(true)
+    vi.useFakeTimers()
+    expect(await passing(insert('\u4e8c'))).toBeLessThan(300)
+    expect([asked, host.lent]).toEqual([['Host Song'], []])
+    const before = Date.now()
+    const first = await passing(insert('\u4e09', ['Host Song', 'Host Kai']))
+    expect(askedOther - before, 'not after the one it waits for').toBeLessThan(300)
+    expect(first, 'what is left of three seconds').toBeGreaterThan(2000)
+    expect(first).toBeLessThanOrEqual(3010)
+    expect([asked, host.lent], 'it had the other font').toEqual([['Host Song', 'Host Kai'], [0]])
+    for (let at = 0; at < 5; at++) expect(await passing(insert('\u56db', ['Host Song'])), 'not once more').toBeLessThan(300)
+    lend()
+    arrive()
+    await vi.advanceTimersByTimeAsync(100)
+  })
+
+  // regressions/issue-host-fonts-behind-downloads
+  it.each([1, 5])('asks a host again that failed while a file was on its way, once that came to nothing, and not for each letter (%i)', async (letters) => {
+    let fails = true
+    const { host, asked, answer } = await openByHost(`kit.interimHostFails${letters}`, 'A', async () => {
+      if (fails) throw new Error('the host is starting')
+    })
+    expect((await answer).ok).toBe(true)
+    vi.useFakeTimers()
+    for (let at = 0; at < letters; at++) await passing(insert('\u4e8c'))
+    expect(asked).toEqual(['Host Song'])
+    fails = false
+    lost.add('fonts/Latin.ttf')
+    arrive()
+    await vi.advanceTimersByTimeAsync(100)
+    expect(asked.slice(1)).toContain('Host Song')
+    expect(host.lent, 'nothing else was changed').toEqual([0])
   })
 })

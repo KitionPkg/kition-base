@@ -46,6 +46,31 @@ describe('lent fonts', () => {
     expect(ask).toHaveBeenLastCalledWith({ list: false, fontFamilies: [{ fontFamily: 'Test Song', weight: 700 }] })
   })
 
+  // regressions/issue-host-fonts-behind-downloads
+  it('says which fonts were asked for ahead of time and have not come', async () => {
+    let answer = () => {}
+    const ready = new Promise<void>((resolve) => (answer = resolve))
+    const ask = vi.fn<KitFontAsk>(async ({ fontFamilies }) => {
+      await ready
+      return { fontFamilies: [], faces: fontFamilies.map(() => face([1])) }
+    })
+    const fonts = new LentFonts(ask)
+    const { hooks, added } = engine()
+    const [song, other] = [{ fontFamily: 'Test Song' }, { fontFamily: 'Other' }]
+    const before = Date.now()
+    const calls = [fonts.lend([song], hooks, true), fonts.lend([other], hooks)]
+    const [ahead, ...more] = fonts.askedAhead([song, other, { fontFamily: 'Third' }])
+    expect([ahead.font, more], 'the other is asked for when it is needed').toEqual([song, []])
+    expect(ahead.since).toBeGreaterThanOrEqual(before)
+    expect(await fonts.lend([song], hooks), 'nobody asks twice').toBe(0)
+    answer()
+    await ahead.lent
+    expect(added.length).toBeGreaterThan(0)
+    await Promise.all(calls)
+    expect(fonts.askedAhead([song])).toEqual([])
+    expect(ask).toHaveBeenCalledTimes(2)
+  })
+
   it('keeps the kit fonts when the page or the host fails', async () => {
     const fonts = new LentFonts(async () => {
       throw new Error('the host is gone')
@@ -78,6 +103,21 @@ describe('lent fonts', () => {
     const never = new LentFonts(broken)
     for (let i = 0; i < 6; i++) await never.lend([song], { ...hooks, setFontFamilies: null })
     expect(broken, 'a host that keeps failing is left alone').toHaveBeenCalledTimes(3)
+  })
+
+  // regressions/issue-host-fonts-behind-downloads
+  it('does not count a host that failed when it was asked ahead of time', async () => {
+    let fails = true
+    const ask = vi.fn<KitFontAsk>(async ({ fontFamilies }) => (fails ? { faces: [], failed: true } : { fontFamilies: [], faces: fontFamilies.map(() => face([1])) }))
+    const fonts = new LentFonts(ask)
+    const { hooks } = engine()
+    const song = [{ fontFamily: 'Test Song' }]
+    for (let i = 0; i < 5; i++) expect(await fonts.lend(song, hooks, true)).toBe(0)
+    for (let i = 0; i < 2; i++) expect(await fonts.lend(song, hooks)).toBe(0)
+    fails = false
+    expect(await fonts.lend(song, hooks), 'the third time that counts').toBe(1)
+    expect(ask).toHaveBeenCalledTimes(8)
+    expect([fonts.answered, fonts.unanswered]).toEqual([1, 7])
   })
 
   it('reads only well-formed uses from the engine', () => {
@@ -179,5 +219,35 @@ describe('a worker with an engine that takes lent fonts', () => {
     expect(asked.at(-1)?.fontFamilies).toEqual([{ fontFamily: 'YouYuan' }])
     await beforeRequest({ method: 'premiseRead', name: 'plan', params: { action: 'begin', steps: [{ command: 'page.addText', params: { fontFamily: 'LiSu' } }] } })
     expect(asked.at(-1)?.fontFamilies, 'the steps of a plan, which run on a copy').toEqual([{ fontFamily: 'LiSu' }])
+  })
+
+  // regressions/issue-host-fonts-behind-downloads
+  it('misses no change, whenever it comes while the fonts of the one before are settled', async () => {
+    const manifest: KitModuleManifest = {
+      kitId: 'kit.lentFontsEachChange',
+      base: pathToFileURL(path.join(import.meta.dirname, 'fixtures') + '/').href,
+      module: 'lent_fonts_engine',
+      documentClass: 'FontedDocument',
+      runtime: 'ts-worker',
+    }
+    const { afterRequest, askFontsWith, handle } = await import('./kitEngine.worker')
+    const asked: string[] = []
+    askFontsWith(async ({ fontFamilies }) => {
+      asked.push(...fontFamilies.map(({ fontFamily }) => fontFamily))
+      return { fontFamilies: [], faces: [] }
+    })
+    const open = { method: 'open', manifest, name: 'a.notes', bytes: new TextEncoder().encode('SimSun').buffer as ArrayBuffer, lent: null, lendsFonts: true } as const
+    await handle(open)
+    const { lent } = (await loadKitModule(manifest)) as unknown as { lent: { opened: { title: string } } }
+    const change = { method: 'execute', command: 'notes.anything', params: {} } as const
+    // As many turns later as settling takes, and more: the last ones are after its end.
+    for (let turns = 0; turns < 40; turns++) {
+      lent.opened.title = `First ${turns}`
+      const first = afterRequest(change)
+      for (let turn = 0; turn < turns; turn++) await null
+      lent.opened.title = `Second ${turns}`
+      await Promise.all([first, afterRequest(change)])
+      expect(asked, `after ${turns} turns`).toContain(`Second ${turns}`)
+    }
   })
 })

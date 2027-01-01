@@ -78,9 +78,22 @@ export const nameOf = (file: { path: string; sha256: string }) =>
 const RETRY_MS = 1000
 const RETRY_MAX_MS = 30_000
 
+/**
+ * How long files asked for together wait for each other (milliseconds), from when the first of them is in: those on this
+ * machine come together so, and an engine that lays its text out again each time does so less
+ * often: twice as long after each time it got some.
+ */
+const TOGETHER_MS = 50
+const TOGETHER_MAX_MS = 400
+
+/** What the engine was given: how many files it took, and whether it was told anything new. */
+export type Given = { added: number; settled: boolean }
+
 export class PackageResources {
   /** The files that could not be had, by their paths: why, how often in a row, and when to ask again. */
   private readonly failed = new Map<string, { why: string; times: number; again: number }>()
+  /** The files {@link giveEach} has on their way, until the engine has them. */
+  private readonly coming = new Set<string>()
 
   /** `folder`: the URL of the folder of resources, its files named by {@link nameOf}. */
   constructor(
@@ -95,9 +108,9 @@ export class PackageResources {
     return [...paths].flatMap((path) => (this.failed.has(path) ? [{ path, why: this.failed.get(path)!.why }] : []))
   }
 
-  /** In how many milliseconds the first of `paths` that could not be had may be asked for again; null when all were had. */
+  /** In how many milliseconds the first of `paths` that could not be had may be asked for again; null when all were had or are on their way. */
   again(paths: Iterable<string>): number | null {
-    const times = [...paths].flatMap((path) => this.failed.get(path)?.again ?? [])
+    const times = [...paths].flatMap((path) => (this.coming.has(path) ? [] : (this.failed.get(path)?.again ?? [])))
     return times.length ? Math.max(0, Math.min(...times) - Date.now()) : null
   }
 
@@ -112,21 +125,72 @@ export class PackageResources {
    * took, and whether it was told anything new: it hears nothing of a file that cannot be had for now
    * ({@link missing}), and one the kit does not list is empty.
    */
-  async give(paths: readonly string[], now = false): Promise<{ added: number; settled: boolean }> {
+  async give(paths: readonly string[], now = false): Promise<Given> {
     const asked = paths.filter((path) => now || (this.failed.get(path)?.again ?? 0) <= Date.now())
     const answers = await Promise.all(asked.map((path) => this.answer(path)))
+    return this.hand(asked.map((path, at) => [path, answers[at]]))
+  }
+
+  /**
+   * Has the files at `paths` read that are not on their way and could not be had a moment ago, and gives
+   * the engine each one soon after it is in, so none waits for a slow one; those that are in by then go
+   * together, in the order it listed them. `came` hears what the engine was given each time, also when a
+   * file could not be had. Answers whether it began to read any.
+   */
+  giveEach(paths: readonly string[], came: (given: Given) => void): boolean {
+    const asked = paths.filter((path) => !this.coming.has(path) && (this.failed.get(path)?.again ?? 0) <= Date.now())
+    const here = new Map<string, ResourceAnswer>()
+    const hand = () => {
+      const those = asked.flatMap((path): [string, ResourceAnswer][] => (here.has(path) ? [[path, here.get(path)!]] : []))
+      here.clear()
+      for (const [path] of those) this.coming.delete(path)
+      came(this.hand(those))
+    }
+    let left = asked.length
+    let wait = TOGETHER_MS
+    let together: ReturnType<typeof setTimeout> | undefined
+    for (const path of asked) {
+      this.coming.add(path)
+      void this.answer(path).then((answer) => {
+        here.set(path, answer)
+        if (--left === 0) {
+          clearTimeout(together)
+          hand()
+        } else {
+          together ??= setTimeout(() => {
+            together = undefined
+            wait = Math.min(wait * 2, TOGETHER_MAX_MS)
+            hand()
+          }, wait)
+        }
+      })
+    }
+    return asked.length > 0
+  }
+
+  /** Whether any file is on its way ({@link giveEach}), needed still or not. */
+  get busy(): boolean {
+    return this.coming.size > 0
+  }
+
+  /** Whether one of `paths` is on its way ({@link giveEach}). */
+  isComing(paths: Iterable<string>): boolean {
+    return [...paths].some((path) => this.coming.has(path))
+  }
+
+  /** Gives the engine what became of files, but nothing of one that cannot be had for now. */
+  private hand(answers: readonly [string, ResourceAnswer][]): Given {
     let added = 0
     let settled = false
-    asked.forEach((path, at) => {
-      const answer = answers[at]
-      if (!('bytes' in answer) && !answer.gone) return
+    for (const [path, answer] of answers) {
+      if (!('bytes' in answer) && !answer.gone) continue
       settled = true
       try {
         if (this.add(path, 'bytes' in answer ? answer.bytes : new Uint8Array(0))) added++
       } catch {
         // A file the engine cannot take: it goes on with what it has.
       }
-    })
+    }
     return { added, settled }
   }
 

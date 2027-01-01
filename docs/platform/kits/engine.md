@@ -165,12 +165,15 @@ The engine contract is specified member by member in
   batch or the steps of a plan run, they do the same with `command_fonts`; a
   batch with operations that are no command is asked about as `model.batch`,
   its request being the parameters. A host that does not answer in its time
-  counts as one that lends nothing, so what waits runs.
+  counts as one that lends nothing, so what waits runs; commands that need the
+  same font of a host that is slow wait for it once, not one after another.
   kition-headless passes the list before it asks for the first family, the
   page with it: an engine that picks its stand-ins among the families the host
   has MAY answer nothing until it got the list, and is asked again then. What a
   host failed to answer is asked for again the next time it is used, three
-  times in all; until then the text is drawn with the fonts the engine has. So
+  times in all; until then the text is drawn with the fonts the engine has. The
+  page asks the host for what the document uses also while it reads a file of the
+  package (E9c), ahead of time: when that fails it is none of the three. So
   a page and an agent's headless kit served by the same host lay a document out
   with the same faces (KHP A26). A host that lends no fonts (a
   server, the conformance checks, CI) leaves the engine with its own, and
@@ -245,17 +248,23 @@ The engine contract is specified member by member in
   The page's editor reads them from the folder its host names (`resources` of
   `ui/initialize`), or without one from the `resources/` beside the engine's own
   folder (`engine/`). It asks for what the host lends first (E9b): with a family
-  the host has, no stand-in is read. It settles both before the document is
-  first shown, and waits three seconds at most, as it does before a save, an
-  export and an agent's call; any other request holds back the next one a fifth
-  of a second at most. With an engine that has `interim_text` the first showing
-  waits no longer than that either: the text is drawn with the system's fonts
-  then. What comes later is drawn with then. A command that waits
-  and changes the document keeps its place: the commands and tool calls after it
-  wait behind it, while the page goes on drawing, reading and saving; only a
-  person's work does not wait for an agent's. The files of
-  `background_resources()` it reads without holding anything back, and tells the
-  page which are on their way and which could not be read
+  the host has, no stand-in is read, unless the host takes longer than three
+  seconds to answer, or than a fifth of a second while files are on their way,
+  or one of those comes before its answer. It gives the engine each file soon
+  after it is in, with those that come within a moment (four tenths of a second
+  at most), so a file that takes longer holds up no other file and no ask of the
+  host. It settles both before the document is first shown, and waits three
+  seconds at most, as it does before a save, an export and an agent's call; any
+  other request holds back the next one a fifth of a second at most. With an
+  engine that has `interim_text` the first showing waits no longer than that
+  either when the text can be read: the text without a font is drawn with the
+  system's fonts then, and once a font of the text came, a file that only the
+  height of a line needs is not waited for. What comes later is drawn with then.
+  A command that waits and changes the document keeps its place: the commands
+  and tool calls after it wait behind it, while the page goes on drawing,
+  reading and saving; only a person's work does not wait for an agent's. The
+  files of `background_resources()` it reads without holding anything back, and
+  tells the page which are on their way and which could not be read
   (`KitEngine.background`). Those it reads again after a while, for as long as
   the document needs them, and the engine is not told that they failed. An export
   that needs them waits for `KitEngine.backgroundSettled()`.

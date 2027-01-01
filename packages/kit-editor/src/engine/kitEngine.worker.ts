@@ -10,8 +10,8 @@ import type { KitCallContext, KitEngineEvent, KitEngineInfo, KitEngineRequest, K
 import { KITION_COMMENTS_FORMAT, checkAxisMoves, fitComments, parseKitionComments, sha256Hex, type KitDiagnostic, type KitionCommentThread, type KitionComments } from '@kition/kit-ui-protocol'
 import { mergeComments, sameComments, wording, type CommentsOfOthers } from './commentMerge'
 import { LentFonts, parseFontUses, type KitFontAsk, type KitFontHooks } from './lentFonts'
-import { parseResources, type PackageResources } from './packageResources'
-import type { DrawInterim, InterimFonts } from './interimFont'
+import { parseResources, type Given, type PackageResources } from './packageResources'
+import { parseInterimText, type DrawInterim, type InterimFonts } from './interimFont'
 import { lendFiles, lendHandle } from './lentFiles'
 import { KitModelError, batchWrites, modelSupport } from './kitModel'
 import { READ_ONLY_RULES, ReadOnlyError, commentCommands, commentObjectsOf, commenterHistory, editsDocument } from './readOnly'
@@ -110,7 +110,7 @@ function resourcesCame(open: KitModuleDocument, took: boolean) {
  * Lends the engine the fonts `uses` names on the open document that it was not lent yet (E9b); the
  * page hears when it added any, to draw again.
  */
-async function lendFonts(uses: (open: KitModuleDocument) => ReturnType<typeof parseFontUses> | null) {
+async function lendFonts(uses: (open: KitModuleDocument) => ReturnType<typeof parseFontUses> | null, ahead = false) {
   const open = doc
   if (!open) return
   let wanted: ReturnType<typeof uses>
@@ -121,23 +121,69 @@ async function lendFonts(uses: (open: KitModuleDocument) => ReturnType<typeof pa
     return
   }
   if (!wanted || !lendsFonts || !fontHooks) return
-  const added = await lentFonts.lend(wanted, fontHooks)
-  if (added > 0) resourcesCame(open, true)
+  const answered = lentFonts.answered
+  const added = await lentFonts.lend(wanted, fontHooks, ahead)
+  // With what the host lends, the document may use another family.
+  if (lentFonts.answered !== answered) look.host = look.families
+  if (added > 0) {
+    first.lent = true
+    resourcesCame(open, true)
+  }
+}
+
+/** The files the text of `open` is to be drawn with; none when the engine cannot say. */
+function textWaitsFor(open: KitModuleDocument): string[] {
+  try {
+    return parseInterimText(open.interimText?.()).map(({ path }) => path)
+  } catch {
+    return []
+  }
+}
+
+/** What a document that is opening has to show: the files its text is to be drawn with, whether the host lent it a font, and who waits to hear that more came. */
+const first = { files: new Set<string>(), lent: false, came: () => {} }
+
+/**
+ * Whether a document that is opening can be read already though fonts are on their way: text of it is drawn
+ * meanwhile, or its font came, and what it waits for draws no text the page could draw (it has the height of a line).
+ */
+function canBeRead(): boolean {
+  if (drawMeanwhile()) return true
+  const wanted = wantedResources()
+  return wanted.length > 0 && (first.lent || [...first.files].some((path) => !wanted.includes(path)))
 }
 
 /**
- * Gives the engine the files of its package that what it draws needs (E9c); the page hears when it
- * took any, to draw again. Answers whether the engine was told anything new.
+ * Has the files of its package read that what the engine draws needs (E9c), each given to it when it is in;
+ * the page hears when it took any, to draw again. Answers whether any is on its way.
  */
-async function readResources(now = false): Promise<boolean> {
+function readResources(): boolean {
   const open = doc
   const from = resources
   const paths = wantedResources()
   if (!from || !open || !paths.length) return false
-  const { added, settled } = await from.give(paths, now)
-  if (settled) resourcesCame(open, added > 0)
-  readAgainLater(open, from)
-  return settled
+  const came = ({ added, settled }: Given) => {
+    // Another document may be open by then, and wait for the same file.
+    const open = doc
+    if (settled) {
+      look.host = look.families
+      look.failedAt = 0
+      if (open) resourcesCame(open, added > 0)
+    }
+    if (open) readAgainLater(open, from)
+    first.came()
+    // Nobody waited for one the document had stopped needing: with it, it may need something else.
+    if (open && settled && !settling) void settleFonts()
+    heard()
+  }
+  if (look.reads < FONT_ROUNDS && from.giveEach(paths, came)) {
+    look.reads++
+    look.readAt = Date.now()
+  }
+  // While they are read: an engine may have to lay a long text out to say it.
+  if (opening && interim) for (const path of textWaitsFor(open)) first.files.add(path)
+  readAgainLater(open, from, paths)
+  return from.isComing(paths)
 }
 
 /** The files of its package that what the open document draws needs, and that the engine has not got. */
@@ -158,10 +204,9 @@ let toldMissing = '[]'
  * Has the files of the open document that could not be had read again after a while, for as long as it
  * needs them, and tells the page which those are: the text is drawn with the nearest font until then.
  */
-function readAgainLater(open: KitModuleDocument, from: PackageResources) {
+function readAgainLater(open: KitModuleDocument, from: PackageResources, paths = wantedResources()) {
   if (doc !== open) return
   clearTimeout(readAgain)
-  const paths = wantedResources()
   const wait = from.again(paths)
   if (wait !== null) readAgain = setTimeout(() => void (doc === open && settleFonts(false)), wait)
   const missing = from.missing(paths)
@@ -252,50 +297,125 @@ function drawMeanwhile(): boolean {
 /** How often one document is asked again which fonts it needs: more than the stand-ins an engine tries for one family. */
 const FONT_ROUNDS = 16
 
+/** How long a file that is on this machine takes: the host is asked meanwhile when one takes longer. */
+const FILES_AT_HAND_MS = 50
+
+/** What is looked for while fonts are on their way (`settleFonts`). */
+const look = {
+  /** The families too, or the files of the package alone. */
+  families: false,
+  /** Whether the document may use a family the host was not asked for. */
+  host: false,
+  /** Whether it changed since the host was asked, and answered. */
+  changed: false,
+  /** When the host failed, asked ahead (0: it did not): it is asked so again for a change after a while, or once a file came. */
+  failedAt: 0,
+  /** How often the host was asked, and files were read, since somebody last asked for them. */
+  asks: 0,
+  reads: 0,
+  /** When files were last begun to be read. */
+  readAt: 0,
+}
+
+/** The host being asked for what the open document uses, null while it is not, and until when files wait for its answer. */
+let asking: { filesFrom: number } | null = null
+
+/** Tells `fontRounds` that something came, or that something else is needed. */
+let heard = () => {}
+
 /**
- * Gets the engine the fonts the open document uses: what the host lends (E9b), then the files of its
- * own package (E9c); again, until it needs nothing new (the stand-in of a family nobody has, a font
- * for characters the first ones lack).
+ * Asks the host for the fonts the open document uses (E9b), one time at a time: a document asked again before
+ * the host has answered takes the font it waits for as one it cannot have, and names the next. Files wait for
+ * its answer, so none is read to stand in for a font about to be lent; but only a moment when it is asked
+ * ahead of time, while others are on their way.
  */
-async function fontRounds(families: boolean) {
-  const open = doc
-  for (let round = 0; round < FONT_ROUNDS && doc === open; round++) {
-    const answered = lentFonts.answered
-    if (families) await lendFonts((open) => (typeof open.fontFamilies === 'function' ? parseFontUses(open.fontFamilies()) : null))
-    const settled = await readResources()
-    if (!settled && (!families || lentFonts.answered === answered)) return
+function askHost() {
+  const ahead = resources?.busy ?? false
+  const own = (asking = { filesFrom: Date.now() + (ahead ? FONTS_NEXT_MS : FONTS_WAIT_MS) })
+  Object.assign(look, { host: false, changed: false, asks: look.asks + 1 })
+  const { unanswered } = lentFonts
+  void lendFonts((open) => (typeof open.fontFamilies === 'function' ? parseFontUses(open.fontFamilies()) : null), ahead).finally(() => {
+    if (asking === own) asking = null
+    look.failedAt = ahead && lentFonts.unanswered !== unanswered ? Date.now() : 0
+    // It is still to be asked, once the files are in at the latest.
+    if (look.failedAt) look.host = look.families
+    // With its answer the document may need files; what else it may use is asked for after those.
+    else look.changed = false
+    first.came()
+    heard()
+  })
+}
+
+/** Whether the host is still to be asked for what the open document uses. */
+const hostToAsk = () => look.host && look.asks < FONT_ROUNDS
+
+/** In how many milliseconds that is; null when it is not, or not before a file on its way came. */
+function hostIn(): number | null {
+  if (!hostToAsk() || asking) return null
+  if (!resources?.busy) return 0
+  if (look.failedAt) return look.changed ? Math.max(0, look.failedAt + RETRY_MS - Date.now()) : null
+  // What its answer or a file needs beyond a change waits for the files at hand: one may do instead.
+  return look.changed ? 0 : Math.max(0, look.readAt + FILES_AT_HAND_MS - Date.now())
+}
+
+/**
+ * Gets the engine the fonts the open document uses, until it needs nothing new (the stand-in of a family
+ * nobody has, a font for characters the first ones lack): what the host lends, then the files of its own
+ * package. Neither waits long for the other: a file may take minutes to download, and a host may not answer.
+ */
+async function fontRounds() {
+  try {
+    // `settling` is set before the document is asked: nothing may be on its way.
+    await null
+    let coming = false
+    for (;;) {
+      let isHeard = false
+      let wake = () => {}
+      heard = () => {
+        isHeard = true
+        wake()
+      }
+      // What a change needs the host is asked for first.
+      if (look.changed && hostIn() === 0) askHost()
+      const filesIn = asking ? asking.filesFrom - Date.now() : 0
+      if (filesIn <= 0) coming = readResources()
+      const wait = hostIn()
+      if (wait === 0) {
+        askHost()
+        continue
+      }
+      if (!coming && !asking && !hostToAsk()) return
+      const waits = [filesIn, wait ?? 0].filter((ms) => ms > 0)
+      if (!isHeard) await within(new Promise<void>((resolve) => (wake = resolve)), waits.length ? Math.min(...waits) : null)
+    }
+  } finally {
+    // At once: what is asked for from now on begins anew.
+    settling = null
+    heard = () => {}
   }
 }
 
 /** The fonts on their way to the engine, null while there are none, and since when. */
 let settling: Promise<void> | null = null
 let settlingSince = 0
-/** What to look at once more when those are in: the families too (`true`), or the package's files alone. */
-let settleAgain: boolean | null = null
 
 /**
- * Settles the open document's fonts (`fontRounds`), one time at a time: asked while fonts are on
- * their way, it looks once more when they are in, so no font is asked for twice.
+ * Settles the open document's fonts (`fontRounds`), one time at a time: asked while fonts are on their way,
+ * it looks at once for what else is needed now, and nothing is asked for twice. `families`: the document
+ * changed and may use others; without it only the files of the package are looked for.
  */
 function settleFonts(families = true): Promise<void> {
+  look.reads = 0
+  if (!settling) Object.assign(look, { families: false, host: false, changed: false, failedAt: 0 })
+  if (families) {
+    Object.assign(look, { families: true, host: true, changed: true, asks: 0 })
+  }
   if (settling) {
-    settleAgain = families || settleAgain === true
+    heard()
     return settling
   }
   settlingSince = Date.now()
-  settling = (async () => {
-    try {
-      await fontRounds(families)
-      while (settleAgain !== null) {
-        const again = settleAgain
-        settleAgain = null
-        await fontRounds(again)
-      }
-    } finally {
-      settling = null
-    }
-  })()
-  return settling
+  return (settling = fontRounds())
 }
 
 /** How long opening a document, and writing a file, wait for the fonts on their way; those that come later are drawn with then. */
@@ -309,8 +429,9 @@ const FONTS_NEXT_MS = 200
 /** How long what may not be made without the kit's files waits for them; kition-headless waits as long. */
 const RESOURCES_WAIT_MS = 60_000
 
-/** Waits for `work`, `ms` at most; answers whether it was done in time. */
-async function within(work: Promise<unknown>, ms: number): Promise<boolean> {
+/** Waits for `work`, `ms` at most (null: for as long as it takes); answers whether it was done in time. */
+async function within(work: Promise<unknown>, ms: number | null): Promise<boolean> {
+  if (ms === null) return work.then(() => true)
   let timer: ReturnType<typeof setTimeout> | undefined
   const late = new Promise<boolean>((resolve) => (timer = setTimeout(() => resolve(false), ms)))
   try {
@@ -365,12 +486,15 @@ async function settleFontsOnOpen() {
   readInBackground()
   if (typeof doc?.fontFamilies !== 'function' && typeof doc?.packageResources !== 'function') return
   opening = true
+  Object.assign(first, { files: new Set(), lent: false })
   try {
     const fonts = settleFonts()
-    if ((await within(fonts, interim ? FONTS_NEXT_MS : FONTS_WAIT_MS)) || !interim || drawMeanwhile()) return
-    await fontsWithin(fonts, FONTS_WAIT_MS - FONTS_NEXT_MS)
+    if ((await within(fonts, interim ? FONTS_NEXT_MS : FONTS_WAIT_MS)) || !interim || canBeRead()) return
+    const read = new Promise<void>((resolve) => (first.came = () => void (canBeRead() && resolve())))
+    await within(Promise.race([fonts, read]), FONTS_WAIT_MS - FONTS_NEXT_MS)
   } finally {
     opening = false
+    first.came = () => {}
   }
 }
 
@@ -395,6 +519,18 @@ function restsOnFonts(request: KitEngineRequest): boolean {
 const waitsForFonts = (request: KitEngineRequest) => (settling && restsOnFonts(request) ? fontsWithin(settling, FONTS_WAIT_MS) : null)
 
 /**
+ * Has the host lend a command the fonts it needs. It may have been asked for some ahead of time, and not have answered:
+ * for those the command waits what is left of the time, so who types on while a host is slow waits once, not for each letter.
+ */
+async function lendToCommand(uses: ReturnType<typeof parseFontUses>) {
+  const before = lentFonts.askedAhead(uses)
+  const left = (since: number) => since + FONTS_WAIT_MS - Date.now()
+  await Promise.all([lendFonts(() => uses), ...before.filter(({ since }) => left(since) > 0).map(({ since, lent }) => within(lent, left(since)))])
+  // One that failed then is asked for again.
+  if (before.length) await lendFonts(() => before.map(({ font }) => font))
+}
+
+/**
  * Runs what comes before a request: the fonts its commands need while they run. `waited`: it waited
  * for the fonts its result rests on already. Exported for tests.
  */
@@ -415,7 +551,7 @@ export async function beforeRequest(request: KitEngineRequest, waited = false) {
   // again; whatever may not be made so waits by itself (`answer`), not everyone behind it.
   if (settling) await fontsSoon(settling)
   // A host that does not answer holds nobody up for longer than opening a document: its fonts are drawn with when they come.
-  await within(lendFonts(() => uses), FONTS_WAIT_MS)
+  await within(lendToCommand(uses), FONTS_WAIT_MS)
   await fontsSoon(settleFonts(false))
 }
 
