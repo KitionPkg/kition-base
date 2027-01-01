@@ -1,0 +1,19 @@
+format: 1
+id: regressions/issue-run-step-limit
+feature: sdk.agent.headless-runs
+intent: >-
+  A run of more than 50 steps is refused before anything runs, saying how many it was given and
+  how many a run takes; 50 steps run. 51 were run, though the tool's schema and the protocol say
+  1 to 50, so a client that checks the schema and one that does not were answered differently.
+layer: gate
+dimension: ai
+source: { kind: probe, from: "agents' calls of the published office kits, compared with the files they wrote", license: owned }
+input: []
+steps:
+  - exec: { cmd: [cargo, build, -q, -p, kition-kit-mock] }
+  - exec: { cmd: [cargo, test, -q, -p, kition-kits, --test, headless_runs, a_run_takes_the_steps_its_schema_says_and_no_more] }
+  - exec: { cmd: [cargo, test, -q, -p, kition-kits, --lib, a_run_of_more_steps_than_its_schema_takes_is_refused] }
+expected:
+  - { actual: "out:exec", compare: exit, value: 0 }
+timeout_s: 900
+since: "2027-01-01"

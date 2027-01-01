@@ -4463,7 +4463,9 @@ async fn a_raw_object_is_guarded_behind_any_number_of_objects() {
 
     let basis = refused["revision"].as_str().unwrap_or_default().to_owned();
     let steps: Vec<Value> = (1..=400).map(|shape| text_of(&format!("shape:7/{shape}"), "Theirs")).collect();
-    f.ok(OTHER, "run", json!({ "steps": steps })).await;
+    for steps in steps.chunks(50) {
+        f.ok(OTHER, "run", json!({ "steps": steps })).await;
+    }
     let refused =
         f.refused(ME, "batch", json!({ "basis": basis, "ops": [{ "op": "set", "target": paragraph, "field": "text", "value": "Mine" }] })).await;
     assert_conflict(&refused);

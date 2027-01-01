@@ -54,6 +54,8 @@ fn numeric_command_limits_reach_the_mcp_schema() {
 thread_local! {
     /// The saves [`Grid`] prepared, and how each ended.
     static SAVES: std::cell::RefCell<Vec<&'static str>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// The sizes [`Grid`] was asked to make new documents of.
+    static CREATED: std::cell::RefCell<Vec<(u32, u32)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// The reference grid kit, plus one command that would write a file wherever it is told.
@@ -63,8 +65,14 @@ impl KitDocument for Grid {
     fn open(name: &str, bytes: &[u8]) -> Result<Self, String> {
         GridDocument::open(name, bytes).map(Self)
     }
+    /// A grid of more columns than any has is refused, as a kit refuses a page no file can hold.
     fn create(name: &str, width: u32, height: u32) -> Result<Self, String> {
-        GridDocument::create(name, width, height).map(Self)
+        CREATED.with_borrow_mut(|sizes| sizes.push((width, height)));
+        if width > 10_000 {
+            Err(format!("a grid has at most 10000 columns, not {width}"))
+        } else {
+            GridDocument::create(name, width, height).map(Self)
+        }
     }
     fn width(&self) -> u32 {
         self.0.width()
@@ -544,6 +552,19 @@ fn a_new_document_has_the_size_the_manifest_gives_it() {
     assert_eq!(size("UPPER.GRID", Some(json!({}))), (6, 4));
     assert_eq!(size("named.grid", Some(json!({ "width": 3, "height": 5 }))), (3, 5));
     assert_eq!(size("wide.grid", Some(json!({ "width": 9 }))), (9, 4));
+
+    // A size the kit refuses is the call's mistake when the host named one, and says what the kit says.
+    let mut refused = |options: Value| {
+        let create = Some(("grid", options.as_object()));
+        kit.open(OpenRequest { file: &folder.file("large.grid").unwrap(), read_only: false, create }).err().unwrap()
+    };
+    let error = refused(json!({ "width": 10_001 }));
+    assert_eq!(error.reason(), Some(ErrorReason::InvalidParams), "{error:?}");
+    assert!(format!("{error:?}").contains("at most 10000 columns, not 10001"), "{error:?}");
+    // The document made only to list the commands has the size new ones have: a kit may refuse another.
+    CREATED.with_borrow_mut(Vec::clear);
+    kit.summaries(None, true).unwrap();
+    assert_eq!(CREATED.with_borrow(Clone::clone), [(6, 4)]);
     let _ = std::fs::remove_dir_all(root);
 }
 

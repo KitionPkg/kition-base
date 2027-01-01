@@ -1,0 +1,17 @@
+format: 1
+id: regressions/issue-new-file-like-a-deleted-one
+feature: sdk.agent.headless-runs
+intent: >-
+  A new file is a document of its own, also when a deleted one had the same content, as two blank
+  files have: the new one has neither the deleted one's id nor its comments.
+layer: gate
+dimension: ai
+source: { kind: probe, from: "a review of what a new file takes from a deleted one", license: owned }
+input: []
+steps:
+  - exec: { cmd: [cargo, build, -q, -p, kition-kit-mock] }
+  - exec: { cmd: [cargo, test, -q, -p, kition-kits, --test, document_data, a_new_file_is_not_taken_for_a_deleted_one_with_the_same_content] }
+expected:
+  - { actual: "out:exec", compare: exit, value: 0 }
+timeout_s: 900
+since: "2027-01-01"

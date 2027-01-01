@@ -509,6 +509,7 @@ describe('useKitSession', () => {
         ['view.zoomIn', true],
         ['edit.undo', false],
       ])
+      expect(listed.map((item) => item.refused)).toEqual(['read-only', 'read-only', 'read-only', undefined, 'read-only'])
       const failure = await hostPeer.request('ai/run', { steps: [{ command: 'view.zoomIn' }, { command: 'layer.new' }], save: false }).catch((error: unknown) => error)
       expect((failure as KitRpcError).data).toEqual({ reason: 'read-only', command: 'layer.new', step: 1 })
       expect(session.run).not.toHaveBeenCalled()

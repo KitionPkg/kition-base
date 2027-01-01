@@ -831,24 +831,23 @@ them yet.
   (`format` is the entry's extension). Both write new files only, through
   [`KitFiles 1.2`](files.md) grants with `create` access: the host turns
   `path` (for create) and `to` (for export) into `create` handles (A29), picks
-  an unused name when the file exists, and never replaces a file (FA7, H5).
-  Long exports run stepped (E8) and report `kit.progress`; the result lists
-  the files written (A30). Headless, `<prefix>_create` is `file.open`
-  with `create: { format }` on the `create` handle, or `file.open` of the
-  template and `file.saveAs` to the handle, followed by `file.save`;
-  `<prefix>_export` is `file.export`, whose bytes the engine hands back
-  as outputs (E16). The host takes them in chunks and writes each as a new
-  file: `file.takeOutput` headless, the bridge's `take_output` in an open
-  editor. One output is the file `to`. A picture for each of several pages is
-  `to`'s stem with the page (`Deck-2.png`); any other set of files is `to`'s
-  stem with what tells the outputs apart in their `suggestedName`s and their
-  own extensions (`mix - Drums.wav`), as CM-F11 names them. The host writes
-  nothing when an output is not whole. A `note` in the command's answer (for
-  example that the one sheet a CSV holds is empty) goes into the tool's answer,
-  and so do its `warnings`, texts that say what the file does not hold (an
-  expression a Lottie file does not take). A warning of one file, in the
-  `warnings` of an entry of `files` or `outputs`, comes after that file's name,
-  and one of a page exported on its own after the page. The tool's answer lists
+  an unused name when the file exists, and never replaces a file (FA7, H5). A name
+  whose deleted file left a draft (A12) is a used one, as a new file's answer says. Long
+  exports run stepped (E8) and report `kit.progress`; the result lists the files
+  written (A30). Headless, `<prefix>_create` is `file.open` with `create: { format }`
+  on the `create` handle, or `file.open` of the template and `file.saveAs` to the
+  handle, followed by `file.save`; `<prefix>_export` is `file.export`, whose bytes the
+  engine hands back as outputs (E16). The host takes them in chunks and writes each as
+  a new file: `file.takeOutput` headless, the bridge's `take_output` in an open
+  editor. One output is the file `to`. A picture for each of several pages is `to`'s
+  stem with the page (`Deck-2.png`); any other set of files is `to`'s stem with what
+  tells the outputs apart in their `suggestedName`s and their own extensions (`mix -
+  Drums.wav`), as CM-F11 names them. The host writes nothing when an output is not
+  whole. A `note` in the command's answer (for example that the one sheet a CSV holds
+  is empty) goes into the tool's answer, and so do its `warnings`, texts that say what
+  the file does not hold (an expression a Lottie file does not take). A warning of one
+  file, in the `warnings` of an entry of `files` or `outputs`, comes after that file's
+  name, and one of a page exported on its own after the page. The tool's answer lists
   the first 20 and says how many more there are.
   The Kition SDK's `kition-headless` implements both from
   `KitDocument::create` and `KitDocument::save`, so a kit declares its

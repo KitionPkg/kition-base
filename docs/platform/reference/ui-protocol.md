@@ -260,7 +260,7 @@ so an agent edits the live document the person sees:
 | Method | Params | Result |
 | --- | --- | --- |
 | `ai/inspect` | `{ draft?, context?, part?, origin?, times? }` | `{ path, kit, dirty, revision, summary, details, diagnostics? }`; `diagnostics`, for an agent and only when there are any, the stored values the schema does not allow (A21a) |
-| `ai/commands` | `{ query, origin?, times? }` | `[{ id, title, description, enabled, mutates, schema, shortcut?, moreShortcuts? }]` |
+| `ai/commands` | `{ query, origin?, times? }` | `[{ id, title, description, enabled, refused?, mutates, schema, shortcut?, moreShortcuts? }]` |
 | `ai/run` | `{ steps: [{ command, params, context?, as? }], save, draft?, origin?, originLabel?, form?, times? }` | `{ completed: [{ command, changed, result, as?, id? }], saved }` |
 | `ai/preview` | `{ maxSize, draft? }` | `{ png: <base64> }`, at most `maxSize` pixels on the longer side, up to 4096 |
 | `ai/takeOutput` | `{ output, max?, draft? }` | (capability `outputs`) `{ bytes }`, an ArrayBuffer: the next chunk of a file a run answered |
@@ -314,7 +314,10 @@ the person's editor, those the kit offers no agent too, each with `shortcut`
 (the key its menu shows, `null` for none) and `moreShortcuts` when it has more.
 `query` narrows it as it does an agent's (an empty one lists all), a command
 the host hides (`ui.hide`, UI-C2) is not in it, and one that cannot run now or
-that the host disables is, with `enabled: false`.
+that the host disables is, with `enabled: false`. In both lists `refused` says
+why the editor runs a command for nobody, whatever a step names: `read-only`
+(UI-K7) or `not-allowed` (UI-C2). An agent's tools mark those, and
+not a command that is disabled only while nothing is selected.
 A host that takes the keys a kit left alone (a shortcut of its own pressed in
 the kit's frame) reads there which keys are the kit's: a kit leaves the key of a
 command that cannot run now alone too, and the host MUST NOT take it. An
@@ -661,7 +664,7 @@ for the host's locales; it falls back to `en-US`.
   every path: menus, buttons, shortcuts, canvas tools, typed text, its own
   panels, and `ai/run` (`-32000`, `error.data` `{ reason: "read-only",
   command, step? }`). `ai/commands` lists the commands that edit with
-  `enabled: false`. Viewing still works: zooming, scrolling, moving between
+  `enabled: false` and `refused: "read-only"`. Viewing still works: zooming, scrolling, moving between
   pages, selecting, copying when permitted, and playback. The shell draws the
   engine’s selection outline in read-only mode, without editing handles. Canvas tools follow their role
   ([`KitPointer 1.0`](../sets/pointer.md) PT2): tools
@@ -2057,7 +2060,7 @@ host-hidden parent.
 - **UI-C2** A command the host hides or disables is refused on every path: menus, buttons,
   shortcuts, context menus, canvas tools, and `ai/run` (`-32000`, `error.data.reason`
   `not-allowed`). `ai/commands` omits host-hidden commands and lists host-disabled ones with
-  `enabled: false`. Hiding or disabling `action:save` also stops the kit's Save shortcut and
+  `enabled: false` and `refused: "not-allowed"`. Hiding or disabling `action:save` also stops the kit's Save shortcut and
   `ai/run`'s `save` (it answers `saved: false`); the host's `document/save` still works. A
   refusal's `error.data` is `{ reason, command, step? }`. A tool the host hides or disables is
   refused the same way: choosing it, its letter, the engine asking for it (`switchTool`), and the

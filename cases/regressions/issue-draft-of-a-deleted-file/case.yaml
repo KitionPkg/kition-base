@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-draft-of-a-deleted-file
+feature: sdk.agent.draft-objects
+intent: >-
+  A new file made at the name of a deleted file whose draft is still there takes the next free
+  name and says why: the draft is the person's to merge or discard. The new file took the old
+  draft for its own, and reading its draft answered another document's content. Once the draft
+  is gone the name is free, also in the program that had the deleted file open, which said the
+  file was still there.
+layer: gate
+dimension: ai
+source: { kind: probe, from: "agents' calls of the published office kits, compared with the files they wrote", license: owned }
+input: []
+steps:
+  - exec: { cmd: [cargo, build, -q, -p, kition-kit-mock] }
+  - exec: { cmd: [cargo, build, -q, -p, kition-kits, --bin, kition-kits-mcp] }
+  - exec: { cmd: [cargo, test, -q, -p, kition-kits, --test, drafts, a_new_file_does_not_take_the_draft_of_a_deleted_one] }
+expected:
+  - { actual: "out:exec", compare: exit, value: 0 }
+timeout_s: 900
+since: "2027-01-01"

@@ -220,6 +220,8 @@ describe('the agent', () => {
       ['image.crop', false],
       ['layer.select', true],
     ])
+    // Why, for an agent whose step names its objects: it is no menu that is grey for want of a selection.
+    expect(listed.map((command) => command.refused)).toEqual(['not-allowed', undefined])
   })
 
   it('refuses with the not-allowed reason', () => {

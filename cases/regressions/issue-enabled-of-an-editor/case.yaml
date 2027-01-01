@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-enabled-of-an-editor
+feature: sdk.agent.headless-runs
+intent: >-
+  The command list says `enabled: false` only of a command no step can run as the document is:
+  nothing to undo, no password to take off. A command that acts on what its step names was
+  marked too while nothing was selected in the editor, and ran when it was called. One the open
+  editor refuses whatever a step names (a file open read-only, a command the host disabled) is
+  marked, with why.
+layer: gate
+dimension: ai
+source: { kind: probe, from: "agents' calls of the published office kits, compared with the files they wrote", license: owned }
+input: []
+steps:
+  - exec: { cmd: [cargo, test, -q, -p, kition-kits, --lib, enabled_false_is_said_only_of_what_no_step_can_change] }
+  - exec: { cmd: [cargo, test, -q, -p, kition-kits, --test, live_editor, a_command_the_editor_refuses_is_marked_with_why_and_a_grey_menu_is_not] }
+  - exec: { cmd: [pnpm, exec, vitest, run, packages/kit-editor/src/useKitSession.test.tsx, packages/kit-editor/src/uiConfig.test.ts] }
+expected:
+  - { actual: "out:exec", compare: exit, value: 0 }
+timeout_s: 900
+since: "2027-01-01"

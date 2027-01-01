@@ -254,6 +254,12 @@ impl KitInfo {
         self.sizes.iter().find(|(made, _)| Some(made) == extension.as_ref()).map_or(DEFAULT_SIZE, |(_, size)| *size)
     }
 
+    /// The size of the document made only to list the commands of, which no file holds: that of the
+    /// kit's first new file, as the kit may refuse to make one of another.
+    fn listed_size(&self) -> (u32, u32) {
+        self.sizes.first().map_or((64, 64), |(_, size)| *size)
+    }
+
     fn native(&self) -> Option<&str> {
         self.formats.first().map(|(id, _)| id.as_str())
     }
@@ -1746,7 +1752,8 @@ impl<D: KitDocument + Send + 'static> Headless<D> {
             }
             None => {
                 self.lend_for(None);
-                scratch = D::create("untitled", 64, 64).map(hosted).map_err(RpcError::internal)?;
+                let (width, height) = self.kit.listed_size();
+                scratch = D::create("untitled", width, height).map(hosted).map_err(RpcError::internal)?;
                 (&scratch, false)
             }
         };
@@ -1974,7 +1981,9 @@ impl<D: KitDocument + Send + 'static> KitBackend for Headless<D> {
                 };
                 self.lend_for(Some(request.file));
                 let (width, height) = self.kit.new_size(&stat.name);
-                let doc = D::create(&stat.name, size("width", width), size("height", height)).map(hosted).map_err(RpcError::internal)?;
+                let named = options.is_some_and(|options| options.contains_key("width") || options.contains_key("height"));
+                let refused = |why: String| if named { params_refused(&why) } else { RpcError::internal(why) };
+                let doc = D::create(&stat.name, size("width", width), size("height", height)).map(hosted).map_err(refused)?;
                 (doc, true, None)
             }
             _ => {

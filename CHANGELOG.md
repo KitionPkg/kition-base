@@ -7,6 +7,17 @@ by revision; the commit a version was built from has the tag `v<version>`.
 
 - A fraction given as a guide value (`geometry: {preset: "roundRect", adjust: {adj: 0.2}}`, or a text warp's) is refused
   with the value to write (`20000`). It was answered as done and was 0 in the file, a rectangle with square corners.
+- `<prefix>_run` refuses more than 50 steps, as its schema says, before anything runs.
+- `<prefix>_commands` says `enabled: false` only of a command that cannot run whatever a step names (no step to undo).
+  Commands that act on what a step names were marked too while nothing was selected in the editor. One the open editor
+  refuses for everybody says why (`refused`: `read-only`, `not-allowed`), which `ai/commands` now answers.
+- `<prefix>_create` and `<prefix>_export` take the next free name where a deleted file of that name has left a draft,
+  and create says why. The new file took the old one's draft for its own. A new file is no longer taken for a deleted one
+  with the same content, with its comments, as two blank files have, and a program that had a deleted file open makes a
+  new one of its name; it said the file was there.
+- `<prefix>_create` refuses a `size` that is not whole numbers of `width` and `height`, which it dropped, and answers a
+  size the kit cannot make as `invalid-params`. kition-headless lists a kit's commands on a document of the size the kit
+  gives new files, not 64 x 64, which a kit may refuse.
 - `tools/engine-packs.mjs` cuts a kit's compiled engine into three packs: `core` opens and draws a document, `edit` is
   everyday editing, `rare` the rest. `record` makes the kit's list of what goes where by running its work on
   documents, with what that may reach next, and all that the kit's work script names as entries (`all`: opening,

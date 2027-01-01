@@ -1,0 +1,19 @@
+format: 1
+id: regressions/issue-size-of-a-new-file
+feature: sdk.agent.headless-runs
+intent: >-
+  A `size` for a new file that is not whole numbers of `width` and `height` is refused with the
+  form it takes, and one the kit cannot make is refused as the call's mistake in the kit's words.
+  The first was dropped and the file had the size new files have; the second was answered as a
+  failure of the program.
+layer: gate
+dimension: ai
+source: { kind: probe, from: "agents' calls of the published office kits, compared with the files they wrote", license: owned }
+input: []
+steps:
+  - exec: { cmd: [cargo, test, -q, -p, kition-kits, --lib, a_size_that_is_no_size_is_refused_and_never_dropped] }
+  - exec: { cmd: [cargo, test, -q, -p, kition-headless, --lib, a_new_document_has_the_size_the_manifest_gives_it] }
+expected:
+  - { actual: "out:exec", compare: exit, value: 0 }
+timeout_s: 900
+since: "2027-01-01"

@@ -510,6 +510,7 @@ features:
     cases:
       - sdk.agent.draft-objects/review
       - regressions/issue-mock-kdm-state-save
+      - regressions/issue-draft-of-a-deleted-file
     since: "2026-11-16"
   - id: sdk.host.call-deadline
     title: Every managed kit request has a bounded deadline and a typed timeout
@@ -1175,6 +1176,10 @@ features:
       - regressions/issue-run-reads-document-three-times
       - regressions/issue-check-lists-every-old-fault
       - regressions/issue-same-size-and-time
+      - regressions/issue-run-step-limit
+      - regressions/issue-enabled-of-an-editor
+      - regressions/issue-size-of-a-new-file
+      - regressions/issue-new-file-like-a-deleted-one
     since: "2026-11-16"
   - id: sdk.agent.call-context
     title: Every run step says what it acts on (`on`) and where (`at`, the run's `target`); the server sets the kit's editor state for the call and puts it back, so no call leaves hidden state behind

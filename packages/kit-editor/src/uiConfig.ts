@@ -264,11 +264,14 @@ export function refusedStep(config: UiConfig, steps: ReadonlyArray<{ command: st
   return steps.findIndex((step) => uiState(config, `command:${step.command}`, menuOf(step.command)).denied)
 }
 
+/** A command as `ai/commands` lists it: `refused` says why this editor runs it for nobody, whatever a step names. */
+export type ListedCommand = KitCommand & { refused?: 'read-only' | 'not-allowed' }
+
 /** The commands an agent may see: without host-hidden ones, host-disabled ones not enabled (UI-C2). */
-export function agentCommands(config: UiConfig, commands: readonly KitCommand[]): KitCommand[] {
+export function agentCommands(config: UiConfig, commands: readonly KitCommand[]): ListedCommand[] {
   return commands.flatMap((command) => {
     const state = uiState(config, `command:${command.id}`, command.menu)
     if (state.hostHidden) return []
-    return [state.hostDisabled ? { ...command, enabled: false } : command]
+    return [state.hostDisabled ? { ...command, enabled: false, refused: 'not-allowed' } : command]
   })
 }

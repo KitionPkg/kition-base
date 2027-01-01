@@ -14,7 +14,7 @@ import { type KitAgentState, type KitCallContext, KitEngine, type KitEngineInfo,
 import type { KitCommand, KitModuleManifest } from './engine/kitModule'
 import { isFileChangedError, useKitDocument, type KitDocumentOptions, type KitRunOptions } from './engine/useKitDocument'
 import type { RasterRect } from './engine/rasterViewport'
-import { agentCommands, notAllowed, refusedStep, uiState } from './uiConfig'
+import { agentCommands, notAllowed, refusedStep, uiState, type ListedCommand } from './uiConfig'
 import { READ_ONLY_REASON, commentCommands, commenterHistory, editsDocument, isReadOnlyError, refusedReadOnly } from './engine/readOnly'
 import { KitModelError, type ModelErrorData } from './engine/kitModel'
 import { KitCommandFailure, KitEngineRefusal, KitParamsError, KitPlanStepError, REVISION_REASON, UNSUPPORTED_REASON } from './engine/refusal'
@@ -232,7 +232,7 @@ function noAgentState(command: string, step: number) {
 }
 
 /** Commands whose id, title, or parameter notes hold every keyword, as Kition's runtime matches them; with their `keys`, when asked. */
-function matching(commands: readonly KitCommand[], query: string, keys = false) {
+function matching(commands: readonly ListedCommand[], query: string, keys = false) {
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean)
   return commands
     .filter((command) => {
@@ -244,6 +244,7 @@ function matching(commands: readonly KitCommand[], query: string, keys = false) 
       title: command.title,
       description: command.description,
       enabled: command.enabled,
+      ...(command.refused ? { refused: command.refused } : {}),
       mutates: command.mutates,
       schema: command.paramsSchema ?? command.schema ?? null,
       // The keys that run it, which only the person has (the host's own list).
@@ -733,7 +734,7 @@ export function useKitSession<T>(host: HostConnection, manifest: KitModuleManife
       const open = opened()
       const listed = agentCommands(host.ui.get(), !hostRead && open.info.agentFace === true ? await open.agentCommands() : await open.commands())
       // A read-only document lists its editing commands as not enabled.
-      const found = matching(readOnly ? listed.map((command) => (refusedReadOnly(command, comments) ? { ...command, enabled: false } : command)) : listed, params.query, hostRead)
+      const found = matching(readOnly ? listed.map((command) => (refusedReadOnly(command, comments) ? { ...command, enabled: false, refused: READ_ONLY_REASON } : command)) : listed, params.query, hostRead)
       // An agent that speaks seconds (`times: "seconds"`) is shown each time as it writes and reads it.
       return !hostRead && params.times === 'seconds' ? found.map((command) => ({ ...command, schema: asSeconds(command.schema) })) : found
     })
