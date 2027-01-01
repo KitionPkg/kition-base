@@ -166,7 +166,8 @@ or `"agent"`) and otherwise work in the scope of the origin they run as
 
 Prove the contract twice: `check_contract` in the kit's Rust tests, and the
 built WebAssembly with `tools/check-sdk.mjs` (`--dir`, `--module`, `--class`,
-`--name`, `--edit`, and `--files` for lent files). `--edit` is one
+`--name`, `--edit`, `--size` for a kit that refuses a new file of 64 x 40, and
+`--files` for lent files). `--edit` is one
 `{command, params}` step or a list of them; a string `"$0.item"` in params is
 step 0's result field (create a clip, then place it). In Kition, `kits/modules.json`
 lists the built-in kits and `pnpm check:kit-modules` checks them.

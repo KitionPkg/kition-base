@@ -3,9 +3,10 @@
 // through its JavaScript interface, the way Kition uses it.
 //
 //   node tools/check-sdk.mjs --dir <wasm-pack out dir> --module <module> --class <Class> \
-//     --name <file name> --edit '{"command":…,"params":…}' (or a list of steps) [--fixture <file>] [--files <dir>]
+//     --name <file name> --edit '{"command":…,"params":…}' (or a list of steps) [--fixture <file>] [--size <width>x<height>] [--files <dir>]
 //
-// --fixture opens a real file; without it the SDK's own create() and save() make one.
+// --fixture opens a real file; without it the SDK's own create() and save() make one, of --size
+// (64x40): a kit whose new files have sizes of their own is given one of them (`creates` in kit.json).
 // --files lends the files under <dir> to the document (globalThis.kitionHost), as Kition lends
 // a workspace, for documents that refer to other files.
 import fs from 'node:fs'
@@ -24,10 +25,11 @@ const moduleName = argument('module', '')
 const className = argument('class', '')
 const name = argument('name', 'fixture')
 const fixturePath = argument('fixture')
+const [newWidth, newHeight] = argument('size', '64x40').split('x').map(Number)
 const edit = argument('edit') ? JSON.parse(argument('edit')) : null
 const filesRoot = argument('files')
-if (!dir || !moduleName || !className || !(Array.isArray(edit) ? edit.length : edit?.command)) {
-  console.error('usage: check-sdk.mjs --dir <sdk dir> --module <module> --class <Class> --name <file name> --edit <{"command","params"}> [--fixture <file>] [--files <dir>]')
+if (!dir || !moduleName || !className || ![newWidth, newHeight].every(Number.isInteger) || !(Array.isArray(edit) ? edit.length : edit?.command)) {
+  console.error('usage: check-sdk.mjs --dir <sdk dir> --module <module> --class <Class> --name <file name> --edit <{"command","params"}> [--fixture <file> | --size <width>x<height>] [--files <dir>]')
   process.exit(2)
 }
 
@@ -93,7 +95,7 @@ check('bad bytes are an error, not a crash', () => {
 let fixture
 if (fixturePath) fixture = new Uint8Array(fs.readFileSync(fixturePath))
 else {
-  const made = Document.create(name, 64, 40)
+  const made = Document.create(name, newWidth, newHeight)
   fixture = made.save()
   made.free()
 }
