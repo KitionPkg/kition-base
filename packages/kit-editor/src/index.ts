@@ -256,7 +256,7 @@ export * as TesseraIcons from '@kition/tessera/icons/react'
 /** The type of an icon prop: Tessera's icons, or another set's with the same props. */
 export type { IconComponent, IconProps } from '@kition/tessera/icons/react'
 export { defineKitUi, type KitUiControl, type KitUiDeclaration, type KitUiItem, type KitUiPopup } from './uiCatalog'
-export { useKitActions, type KitAction, type KitActions } from './uiElements'
+export { createActionRegistry, useKitActions, type ActionRegistry, type KitAction, type KitActions } from './uiElements'
 export { KitPopup, usePopupRows, type KitPopupProps, type PopupOptions, type PopupRow } from './KitPopup'
 export { ElementButton } from './frame/MenuRibbon'
 export { KitElement, useUi } from './uiContext'

@@ -59,6 +59,7 @@ function sameDrawn(a: KitActions, b: KitActions) {
   return one.length === other.length && one.every((entry, index) => entry.every((value, at) => Object.is(value, other[index][at])))
 }
 
+/** An editor's `actions`; a kit makes one only for a spec that draws its menus around an editor of its own. */
 export function createActionRegistry(): ActionRegistry {
   const owners = new Map<object, KitActions>()
   const listeners = new Set<() => void>()

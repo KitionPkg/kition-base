@@ -13,7 +13,7 @@ import { EditorFrame } from './EditorFrame'
 import { exportFormatIcon } from './FileMenu'
 import { fileTab, type FileMenuRow } from '../fileMenu'
 import { createStrings } from '../strings'
-import { EMPTY_UI_CONFIG } from '../uiConfig'
+import { EMPTY_UI_CONFIG, type UiConfig } from '../uiConfig'
 import { createUiStore } from '../uiStore'
 import type { KitCommand } from '../engine/kitModule'
 import type { DisplayMode } from './modes'
@@ -89,10 +89,10 @@ function fakeEditor({ commands = ALL, services = FILE_SERVICES, exports = [{ ext
 
 const OWN: FileMenuRow[] = [{ label: 'Render Queue', command: 'render.queue' }]
 
-function frame(editor: KitEditor, own: readonly FileMenuRow[] = OWN) {
+function frame(editor: KitEditor, own: readonly FileMenuRow[] = OWN, onKitCommand?: (command: string) => void) {
   return (
     <KitEditorProvider editor={editor}>
-      <EditorFrame tabs={[fileTab(editor, { own }), { id: 'home', label: 'Home', ribbon: <span /> }]}>
+      <EditorFrame tabs={[fileTab(editor, { own, onKitCommand }), { id: 'home', label: 'Home', ribbon: <span /> }]}>
         <div />
       </EditorFrame>
     </KitEditorProvider>
@@ -158,6 +158,27 @@ describe('the File menu (CM-S1)', () => {
       ['menu:File/Render/More', '更多'],
       ['menu:File/Render/Plain', 'Plain'],
     ])
+  })
+
+  it('hides and disables a kit row with the command it ends in (UI-C10)', () => {
+    const own: FileMenuRow[] = [{ label: 'Make', command: 'kit:make', runs: 'render.queue' }, { menu: 'More', rows: [{ label: 'Again', command: 'kit:again', runs: 'render.queue' }] }, { label: 'Look', command: 'kit:look' }]
+    const pressed = vi.fn()
+    const open = (config: Partial<UiConfig>) => {
+      const { editor } = fakeEditor()
+      ;(editor.host as { ui: unknown }).ui = createUiStore({ ...EMPTY_UI_CONFIG, ...config }, null, () => undefined)
+      render(frame(editor, own, pressed))
+      click(byTestId('k-menu-File'))
+      return ['control:make', 'menu:File/More', 'control:look'].map((id) => document.querySelector<HTMLButtonElement>(`[data-kit-ui-id="${id}"]`))
+    }
+    const [make, more, look] = open({})
+    expect([make?.disabled, more !== null, look !== null]).toEqual([false, true, true])
+    click(make)
+    expect(pressed).toHaveBeenCalledWith('kit:make')
+    act(() => roots.pop()!.unmount())
+    expect(open({ disable: ['command:render.queue'] })[0]?.disabled).toBe(true)
+    act(() => roots.pop()!.unmount())
+    // Its submenu, left empty, goes as well.
+    expect(open({ hide: ['command:render.queue'] }).map((row) => row !== null)).toEqual([false, false, true])
   })
 
   it('gives every row an icon, the kit’s own rows included', () => {

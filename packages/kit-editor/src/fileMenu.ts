@@ -21,14 +21,15 @@ import type { FrameTab, MenuTree } from './frame/menus'
 /**
  * A row of the kit's own in the File menu's fourth group (a render queue, a package command), or a
  * submenu of such rows: `menu` is the submenu's English name, which makes its id in every language
- * (`menu:File/Render`, UI-C19), and `label` its name in the person's, when that is another.
+ * (`menu:File/Render`, UI-C19), and `label` its name in the person's, when that is another. `runs` is
+ * the engine command a `kit:` row ends in, as on any row of a menu (`MenuRow`).
  */
-export type FileMenuRow = { label: string; command: string; shortcut?: string | null } | { menu: string; label?: string; rows: readonly FileMenuRow[] }
+export type FileMenuRow = { label: string; command: string; shortcut?: string | null; runs?: string } | { menu: string; label?: string; rows: readonly FileMenuRow[] }
 
 /** A kit row's catalog rows under `path` (`labels`: those menus' names): a submenu's rows one level down. */
 function ownRows(row: FileMenuRow, path: readonly string[], labels: MenuRow['labels'] = []): MenuRow[] {
   if ('rows' in row) return row.rows.flatMap((inner) => ownRows(inner, [...path, row.menu], [...path.map((_, depth) => labels[depth]), row.label]))
-  return [{ path, label: row.label, command: row.command, ...(row.shortcut ? { shortcut: row.shortcut } : {}), ...(labels.some((label) => label !== undefined) ? { labels } : {}) }]
+  return [{ path, label: row.label, command: row.command, ...(row.shortcut ? { shortcut: row.shortcut } : {}), ...(row.runs ? { runs: row.runs } : {}), ...(labels.some((label) => label !== undefined) ? { labels } : {}) }]
 }
 
 export type FileMenuOptions = {
