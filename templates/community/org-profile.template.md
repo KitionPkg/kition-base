@@ -8,7 +8,7 @@
 
 </div>
 
-Kition is an open-source suite of {{count}} professional editors (documents, spreadsheets, slides, PDF, images, vector, CAD, video and more) that people and AI agents edit together through one open protocol. Built to be infrastructure for AI.
+Kition is an open-source suite of {{count}} professional editors (documents, spreadsheets, slides, PDF, images, posters, video, music, CAD and more) that people and AI agents edit together through one open protocol. Built to be infrastructure for AI.
 
 ## Where to start
 
@@ -21,7 +21,7 @@ Kition is an open-source suite of {{count}} professional editors (documents, spr
 
 All {{count}} editors in one free app, with an agent beside your file. Ask it to update a chart, rewrite a clause or move a layer, and watch the changes as you work. Your files stay in a folder on your computer.
 
-<a href="https://github.com/KitionAI/kition"><kbd><img src="https://raw.githubusercontent.com/KitionAI/kition/main/docs/readme/hero.webp" alt="Kition Desktop with a slide show called Introducing Kition open in the Slide editor: seven slides in the list and the cover, with Kition's mark and the line The open pro suite for AI, on the canvas. In the panel on the right the agent was asked to use the cover line from the speaker notes; it inspected the slides, ran one command, checked the result, and the cover shows the new line." width="100%" /></kbd></a>
+<a href="https://github.com/KitionAI/kition"><kbd><img src="https://raw.githubusercontent.com/KitionAI/kition/main/docs/readme/hero.webp" alt="Kition Desktop with a slide show called Introducing Kition open in the Slide editor: seven slides in the list and the cover, with Kition's mark and the line The open pro suite for AI, on the canvas. In the panel on the right the agent was asked to use the cover line from the speaker notes; it looked at the file, ran one Slide command, and the cover shows the new line." width="100%" /></kbd></a>
 
 [**Download**](https://kition.ai/download) for macOS, Windows or Linux · [Source](https://github.com/KitionAI/kition) · [Releases](https://github.com/KitionAI/kition/releases)
 
@@ -99,7 +99,7 @@ An editor in Kition is called a **kit**: one engine for one kind of file, in its
       <sub>Layered images<br /><code>.psd</code> <code>.psb</code></sub>
     </td>
     <td width="25%" valign="top">
-      <a href="https://github.com/KitionAI/kition-design"><img src="https://raw.githubusercontent.com/KitionAI/kition/main/docs/readme/kits/design.webp" alt="A jazz concert poster in Kition Design." width="100%" /></a><br />
+      <a href="https://github.com/KitionAI/kition-design"><img src="https://raw.githubusercontent.com/KitionAI/kition/main/docs/readme/kits/design.webp" alt="A poster of a sailing boat in front of a setting sun in Kition Design." width="100%" /></a><br />
       <a href="https://github.com/KitionAI/kition-design"><strong>Design</strong></a><br />
       <sub>Posters, covers and social posts<br /><code>.kdesign</code> <code>.svg</code></sub>
     </td>
@@ -121,7 +121,7 @@ An editor in Kition is called a **kit**: one engine for one kind of file, in its
       <sub>Motion graphics with keyframes and effects<br /><code>.kmotion</code></sub>
     </td>
     <td width="25%" valign="top">
-      <a href="https://github.com/KitionAI/kition-music"><img src="https://raw.githubusercontent.com/KitionAI/kition/main/docs/readme/kits/music.webp" alt="A song with its tracks and notes in Kition Music." width="100%" /></a><br />
+      <a href="https://github.com/KitionAI/kition-music"><img src="https://raw.githubusercontent.com/KitionAI/kition/main/docs/readme/kits/music.webp" alt="The five tracks of a song, with their notes, in Kition Music." width="100%" /></a><br />
       <a href="https://github.com/KitionAI/kition-music"><strong>Music</strong></a><br />
       <sub>Songs and backing tracks<br /><code>.kmusic</code></sub>
     </td>
@@ -203,7 +203,7 @@ kition agent add claude       # or codex, cursor
 - **It uses the editor's own commands.** Each call is checked before it runs, and the kit checks the result.
 - **You decide what stays.** Let it edit directly, or in a draft that only you can merge.
 
-<a href="https://kition.ai/showcase"><img src="https://raw.githubusercontent.com/KitionAI/kition-showcase/main/media/readme/replay.gif" alt="Six kits building real files at the same time, command by command: a concert poster as a .psd, a set of pitch slides as a .pptx, a quarterly workbook as a .xlsx, a resume as a .docx, a mountain lake illustration and an apartment plan as a .dxf." width="100%" /></a>
+<a href="https://kition.ai/showcase"><img src="https://raw.githubusercontent.com/KitionAI/kition-showcase/main/media/readme/replay.gif" alt="Six kits building real files at the same time, command by command: a concert poster as a .psd, a set of pitch slides as a .pptx, a quarterly workbook as a .xlsx, a resume as a .docx, an autumn market poster as a .kdesign and an apartment plan as a .dxf." width="100%" /></a>
 
 <p align="center"><sub>Six files from <a href="https://kition.ai/showcase">Kition Showcase</a> being built one command at a time.</sub></p>
 
