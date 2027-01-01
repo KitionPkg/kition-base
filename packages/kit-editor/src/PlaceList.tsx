@@ -71,7 +71,7 @@ export function PlaceList({ tabs }: { tabs: () => readonly FrameTab[] | null }) 
       [],
       arrangePlace(config, QUICK, []).filter((id) => {
         const found = id === SEPARATOR || item(id, QUICK)
-        return found === true || (found !== null && !found.render)
+        return found === true || (found !== null && !found.whole)
       }),
     )
     // Places that take a host's button at their end and no list: what the kit draws there is not listed.

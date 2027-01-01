@@ -136,5 +136,5 @@ export function usePopupRows(id: string, { hidden, ...run }: PopupOptions = {}):
     }),
     ...buttons(place).map((button) => listed(item(button, place))),
   ]
-  return state(id).hostHidden ? [] : flat(nodes, id).filter((row): row is PopupRow => row !== null && !row.render)
+  return state(id).hostHidden ? [] : flat(nodes, id).filter((row): row is PopupRow => row !== null && !row.whole)
 }

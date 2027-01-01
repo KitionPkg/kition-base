@@ -12,7 +12,7 @@ import { useHistoryState, useKitEditor } from '../editor'
 import { commandIcon } from '../toolIcons'
 import { RibbonButton, RibbonGroup, type RibbonButtonProps } from '@kition/tessera/ui'
 import { useUi } from '../uiContext'
-import { useElementItems, useElementMenu, type ElementSource } from '../uiElements'
+import { ActionPart, useElementItems, useElementMenu, type ElementSource } from '../uiElements'
 import { placeOf } from '../uiLayout'
 import { ArrangedMenu } from '../HostButtons'
 import { KIT_COMMAND_PREFIX, catalogRowId, type MenuRow } from '../uiCatalog'
@@ -32,7 +32,7 @@ export function ElementButton({ id, place, source, ...props }: { id: string; pla
   const item = useElementItems().item(id, place, source)
   const onContextMenu = useElementMenu()(id, place)
   if (!item) return null
-  if (item.render) return <>{item.render(item)}</>
+  if (item.whole) return <ActionPart id={id} disabled={item.disabled} />
   return <RibbonButton icon={item.icon} label={item.label} pressed={item.checked} {...props} disabled={item.disabled || props.disabled} onClick={item.run} onContextMenu={onContextMenu ?? props.onContextMenu} data-testid={`${testId}-${id.replace(':', '-')}`} data-kit-ui-id={id} />
 }
 

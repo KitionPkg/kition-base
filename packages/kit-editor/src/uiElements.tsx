@@ -7,7 +7,7 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react'
 import type { IconComponent } from '@kition/tessera/icons/react'
 import { needsParams } from './CommandDialog'
-import { KitEditorContext, type KitEditor } from './editor'
+import { KitEditorContext, useKitEditor, type KitEditor } from './editor'
 import { refusedReadOnly } from './engine/readOnly'
 import type { FrameTab, MenuTree } from './frame/menus'
 import { hostIcon } from './hostIcons'
@@ -45,13 +45,15 @@ export type ActionRegistry = {
   /** Replaces what `owner` registered; `null` removes it. */
   set: (owner: object, actions: KitActions | null) => void
   subscribe: (listener: () => void) => () => void
-  /** Moves when what is drawn of an action changes, and not when only its `run` does. */
+  /** Moves when what is drawn of an action changes, and not when only its `run` or `render` does. */
   version: () => number
+  /** Tells of every registration: for a part drawn by an action's `render`, which is another function each time. */
+  watch: (listener: () => void) => () => void
 }
 
 const drawnOf = (actions: KitActions) => Object.entries(actions).map(([id, { enabled, checked, hidden, label, title, icon, render }]) => [id, enabled, checked, hidden, label, title, icon, render !== undefined] as const)
 
-/** Whether two sets of actions draw the same (their `run` and `render` are read when they are used). */
+/** Whether two sets of actions draw the same (their `run` is read when it is used, their `render` by `ActionPart`). */
 function sameDrawn(a: KitActions, b: KitActions) {
   const [one, other] = [drawnOf(a), drawnOf(b)]
   return one.length === other.length && one.every((entry, index) => entry.every((value, at) => Object.is(value, other[index][at])))
@@ -60,6 +62,7 @@ function sameDrawn(a: KitActions, b: KitActions) {
 export function createActionRegistry(): ActionRegistry {
   const owners = new Map<object, KitActions>()
   const listeners = new Set<() => void>()
+  const watchers = new Set<() => void>()
   let version = 0
   return {
     get: (id) => {
@@ -70,16 +73,33 @@ export function createActionRegistry(): ActionRegistry {
       const before = owners.get(owner) ?? {}
       if (actions) owners.set(owner, actions)
       else owners.delete(owner)
-      if (sameDrawn(before, actions ?? {})) return
-      version += 1
-      for (const listener of listeners) listener()
+      if (!sameDrawn(before, actions ?? {})) {
+        version += 1
+        for (const listener of listeners) listener()
+      }
+      for (const watcher of watchers) watcher()
     },
     subscribe: (listener) => {
       listeners.add(listener)
       return () => void listeners.delete(listener)
     },
     version: () => version,
+    watch: (listener) => {
+      watchers.add(listener)
+      return () => void watchers.delete(listener)
+    },
   }
+}
+
+/**
+ * What the action of `id` draws whole in a menu. A kit registers its actions after it draws, the
+ * menu inside it included, so this is drawn again with the `render` registered then: the one of the
+ * object the menu was opened on.
+ */
+export function ActionPart({ id, disabled }: { id: string; disabled: boolean }) {
+  const registry = useKitEditor().actions
+  const render = useSyncExternalStore(registry.watch, () => registry.get(id)?.render)
+  return <>{render?.({ disabled })}</>
 }
 
 /**
@@ -109,7 +129,8 @@ export type ElementItem = {
   tone?: MenuRow['tone']
   /** Presses it; what it answers settles once a command ran (`null`: refused, failed, or its dialog opened). */
   run: () => unknown
-  render?: KitAction['render']
+  /** A menu draws it whole (`ActionPart`). */
+  whole?: boolean
 }
 
 /** A menu row of the kit and how its menu runs it; no tree for a row known only from the declaration. */
@@ -255,7 +276,7 @@ export function useElementItems(): ElementItems {
       ...(action?.title ? { title: action.title } : {}),
       ...(row?.tone ? { tone: row.tone } : {}),
       run: () => press?.(),
-      ...(action?.render ? { render: (drawn) => registry?.get(id)?.render?.(drawn) } : {}),
+      ...(action?.render ? { whole: true } : {}),
     }
   }
 

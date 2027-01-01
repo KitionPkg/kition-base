@@ -36,7 +36,7 @@ export function CustomizeInterface({ catalog, page, onSave, onClose }: { catalog
     const choices: QuickChoice[] = []
     const add = (id: string, where?: string) => {
       const found = item(id, QUICK)
-      if (found && !found.render) choices.push({ id, label: found.label, icon: found.icon, where })
+      if (found && !found.whole) choices.push({ id, label: found.label, icon: found.icon, where })
     }
     const offered = offeredIn(catalog)
     for (const element of catalog) {

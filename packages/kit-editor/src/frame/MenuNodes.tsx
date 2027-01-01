@@ -9,7 +9,7 @@ import { CommandItem, SubMenu, useKitEditor } from '../editor'
 import type { KitCommand } from '../engine/kitModule'
 import { useUi, warnUndeclared } from '../uiContext'
 import { uiState, type UiConfig } from '../uiConfig'
-import { useElementItems, useElementMenu, type ElementItems, type ElementSource } from '../uiElements'
+import { ActionPart, useElementItems, useElementMenu, type ElementItems, type ElementSource } from '../uiElements'
 import { HOST_PREFIX, placeOf } from '../uiLayout'
 import { arrangePlace, isArranged } from '../uiPlaces'
 import { ArrangedMenu } from '../HostButtons'
@@ -30,10 +30,9 @@ export function ElementMenuItem({ id, place, icons = true, source }: { id: strin
   const item = useElementItems().item(id, place, source)
   const onContextMenu = useElementMenu()(id, place)
   if (!item) return null
-  if (item.render) return <>{item.render(item)}</>
   return (
     <div onContextMenu={onContextMenu} style={{ display: 'contents' }}>
-      <MenuItem icon={icons ? item.icon : undefined} label={item.label} shortcut={item.shortcut} disabled={item.disabled} title={item.title} checked={item.checked} tone={item.tone} onSelect={item.run} testId={`${testId}-${id.replace(':', '-')}`} uiId={id} />
+      {item.whole ? <ActionPart id={id} disabled={item.disabled} /> : <MenuItem icon={icons ? item.icon : undefined} label={item.label} shortcut={item.shortcut} disabled={item.disabled} title={item.title} checked={item.checked} tone={item.tone} onSelect={item.run} testId={`${testId}-${id.replace(':', '-')}`} uiId={id} />}
     </div>
   )
 }

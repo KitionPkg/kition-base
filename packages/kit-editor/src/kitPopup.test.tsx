@@ -210,6 +210,26 @@ describe('a pop-up menu', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
+  it('draws a part whole for the object it is opened on, in the menu that opens with it', async () => {
+    const cleared: number[] = []
+    let press: (row: number | null) => void = () => undefined
+    function Cell() {
+      const [row, setRow] = useState<number | null>(null)
+      press = setRow
+      const clear = () => void cleared.push(row ?? 0)
+      useKitActions(useKitEditor(), { 'control:cell-clear': { run: clear, render: () => <button type="button" data-testid="part" onClick={clear}>{`Clear ${row}`}</button> } })
+      return <KitPopup id="popup:cell" at={row === null ? null : POINT} onClose={() => undefined} hidden={(item) => item.command !== 'kit:cell-clear'} />
+    }
+    open({ ui: CELLS }, <Cell />)
+    const part = () => document.querySelector('[data-testid="part"]')!
+    for (const row of [1, 3]) {
+      act(() => press(row))
+      expect(part().textContent).toBe(`Clear ${row}`)
+      await click(part())
+    }
+    expect(cleared).toEqual([1, 3])
+  })
+
   it('holds no edit in a read-only document', () => {
     expect(context({ readOnly: true, popup: { hidden: (item) => item.command.startsWith('kit:') } }).held).toEqual(['command:edit.selectAll'])
   })

@@ -42,7 +42,7 @@ export function ElementMenu({ at, label, onClose }: { at: ElementMenuState; labe
   const inBar = quickIds(ui.config).includes(id)
   const { changePersonal, openCustomize } = ui
   // A control drawn whole in its menu (a colour grid) is no button for the bar.
-  const canAdd = !inBar && at.quick !== false && found !== null && !found.render
+  const canAdd = !inBar && at.quick !== false && found !== null && !found.whole
   const canRemove = inBar && quickRemovable(ui.config, id)
   // The host's own buttons stay (UI-C13): a person moves them, and takes off a copy they made.
   // A kit's own row it did not declare stays too: it is not in Customize, which could not bring it back.

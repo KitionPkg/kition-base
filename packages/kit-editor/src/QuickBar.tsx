@@ -133,7 +133,7 @@ export function QuickBar() {
   const items = new Map<string, ElementItem>()
   for (const id of ids) {
     const found = id === SEPARATOR ? null : item(id, QUICK)
-    if (found && !found.render) items.set(id, found)
+    if (found && !found.whole) items.set(id, found)
   }
   const shown = tidy(ids.filter((id) => id === SEPARATOR || items.has(id)))
   const { changePersonal } = ui
