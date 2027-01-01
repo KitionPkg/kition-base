@@ -46,7 +46,10 @@ export type KitTheme = { colorScheme: 'light' | 'dark'; tokens: Record<string, s
 export type KitUiHostButton = {
   /** The host's own name for it; `ui/action` reports it. */
   id: string
-  /** `menu:<path>` (end of that menu), `group:<tab>/<group>` (end of that ribbon group), or `action`. */
+  /**
+   * `menu:<path>` (end of that menu), `popup:<name>` (end of that pop-up menu), `quick` (the quick
+   * access bar), `group:<tab>/<group>` (end of that ribbon group), or `action`.
+   */
   place: string
   /** The label per locale; `en-US` is the fallback. */
   label: Record<string, string>
@@ -56,6 +59,10 @@ export type KitUiHostButton = {
   shortcut?: string
   disabled?: boolean
   pressed?: boolean
+  /** Runs this command of the kit, as its menu row does (UI-C15); without it a press is told to the host (`ui/action`). */
+  command?: string
+  /** The command's parameters; only with `command`. */
+  params?: Record<string, unknown>
 }
 
 /**
@@ -64,15 +71,36 @@ export type KitUiHostButton = {
  */
 export type KitDisplayMode = 'menus' | 'classic'
 
-/** What the host hides, disables, and adds, and what the person hid (protocol section 9). */
+/**
+ * How places are arranged (section 9): by a place's id (`menu:Insert`, `popup:context`, `quick`),
+ * its list of element ids, `---`, `*`, `-<id>`, `-<prefix>*` and `-*`.
+ */
+export type KitUiLayout = Record<string, string[]>
+
+/** What a person chose for themselves (section 9). A host keeps it per person and kit, whole and unread (UI-C17). */
+export type KitUiPersonal = { hide?: string[]; layout?: KitUiLayout; mode?: KitDisplayMode }
+
+/** The most a host keeps of a person's choices, as JSON; a larger one is refused with the reason `too-large`. */
+export const UI_PERSONAL_JSON_LIMIT = 64 * 1024
+
+/** What the host hides, disables, adds, and arranges, and what the person chose (protocol section 9). */
 export type KitUiConfig = {
   hide?: string[]
   disable?: string[]
   add?: KitUiHostButton[]
-  personal?: { hide?: string[] }
+  /** The names, by locale, of the menus that only `add` makes (`menu:Tickets`). */
+  menuLabels?: Record<string, Record<string, string>>
+  layout?: KitUiLayout
+  personal?: KitUiPersonal
   /** The display modes the person may choose (absent or empty: all) and the one the editor opens in. */
   modes?: { allowed?: KitDisplayMode[]; default?: KitDisplayMode }
 }
+
+/** A place of a kit's editor, as `ui/places` lists it: `defaults` is the kit's own list, `shown` what is drawn now. */
+export type KitUiPlace = { id: string; label: string; arrangeable: boolean; defaults: string[]; shown: string[] }
+
+/** What `ui/places` answers: the display modes the kit supports, and its places. */
+export type KitUiPlaces = { modes: KitDisplayMode[]; places: KitUiPlace[] }
 
 /** One element of a kit's editor, as `ui/elements` lists it. */
 export type KitUiElement = { id: string; kind: string; label: string; parent: string | null; hidden: boolean; disabled: boolean }
@@ -1633,6 +1661,8 @@ export type HostToKit = {
   'draft/discard': [Record<string, never>, DraftInfo]
   /** The editor's elements and their state (section 9). */
   'ui/elements': [Record<string, never>, KitUiElement[]]
+  /** The display modes the kit supports and the places a host can fill or arrange (section 9). */
+  'ui/places': [Record<string, never>, KitUiPlaces]
   'history/showAuthors': [KitHistoryAuthor[], Record<string, never>]
   'history/clearAuthors': [Record<string, never>, Record<string, never>]
   'kdmState/touchedObjects': [{ batches: ArrayBuffer[] }, { objects: string[][] }]
@@ -1714,8 +1744,8 @@ export type KitToHost = {
   'host/viewStateRead': [{ path: string }, KitViewState]
   /** Replaces the view state whole (last write wins); `state: null` deletes it. */
   'host/viewStateWrite': [{ path: string } & KitViewState, Record<string, never>]
-  /** Keeps what the person hid (capability `customize`, section 9). */
-  'host/customize': [{ personal: { hide: string[] } }, Record<string, never>]
+  /** Keeps what the person chose, whole (capability `customize`, section 9). */
+  'host/customize': [{ personal: KitUiPersonal }, Record<string, never>]
   /**
    * Takes (or renews) the lease on `scope` and keeps it until `host/leaseRelease` or the kit
    * closes (capability `lease`, section 7b). `lease` is `null` when there is nobody to coordinate
@@ -1802,7 +1832,7 @@ export type KitNotifications = {
   'host/shortcut': { key: string; code: string; meta: boolean; ctrl: boolean; shift: boolean; alt: boolean }
   'kdmState/changed': { version: ArrayBuffer }
   /** A host button was pressed (section 9). */
-  'ui/action': { id: string; document: { path: string; dirty: boolean; revision: number } }
+  'ui/action': { id: string; /** Where it was pressed; absent from a kit without `ui-layout`. */ place?: string; document: { path: string; dirty: boolean; revision: number } }
   /** A newer kit edited the document (section 7f): the host shows a notice that never blocks. */
   'document/schema': KitSchemaReport
   /** The file is encrypted, and the kit asks the person for its password before `ui/initialize` is answered (UI-K12). */

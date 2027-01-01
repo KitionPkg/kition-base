@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { KitRpcError } from '@kition/kit-ui-protocol'
-import { EMPTY_UI_CONFIG, agentCommands, buttonLabel, buttonsAt, idsFor, matches, notAllowed, parseUiConfig, refusedStep, uiState, type UiConfig } from './uiConfig'
+import { EMPTY_UI_CONFIG, agentCommands, buttonLabel, buttonsAt, idsFor, matches, notAllowed, parseUiConfig, personalOf, refusedStep, uiState, type UiConfig } from './uiConfig'
 
 const config = (partial: Partial<UiConfig>): UiConfig => ({ ...EMPTY_UI_CONFIG, ...partial })
 
@@ -82,6 +82,53 @@ describe('parseUiConfig', () => {
     const parsed = parseUiConfig({ hide: ['command:file.*', 'command:file.*.png'] }, (message) => warnings.push(message))
     expect(parsed.hide).toEqual(['command:file.*'])
     expect(warnings).toEqual(['ui.hide: "command:file.*.png" is not an element id'])
+  })
+
+  it('reads the arranged places, the names of the host\'s menus and what the person chose', () => {
+    const warnings: string[] = []
+    const parsed = parseUiConfig(
+      {
+        layout: { 'menu:Insert': ['command:table.insert', '*'] },
+        menuLabels: { 'menu:Tickets': { 'zh-CN': '工单' }, Tickets: { 'en-US': 'No menu' }, 'menu:Empty': {} },
+        personal: { hide: ['popup:slash'], layout: { quick: ['command:format.bold'], 'tab:insert': ['group:insert/images'] }, mode: 'menus' },
+      },
+      (message) => warnings.push(message),
+    )
+    expect(parsed).toMatchObject({
+      layout: { 'menu:Insert': ['command:table.insert', '*'] },
+      menuLabels: { 'menu:Tickets': { 'zh-CN': '工单' } },
+      personal: ['popup:slash'],
+      // A place this editor does not arrange stays in what the person keeps (UI-C14).
+      personalLayout: { quick: ['command:format.bold'], 'tab:insert': ['group:insert/images'] },
+      personalMode: 'menus',
+    })
+    expect(Object.keys(parsed.menuLabels)).toEqual(['menu:Tickets'])
+    expect(warnings).toEqual(['ui.menuLabels["Tickets"] is not a menu\'s names', 'ui.menuLabels["menu:Empty"] is not a menu\'s names'])
+  })
+
+  it('drops a mode the person cannot have chosen', () => {
+    const warnings: string[] = []
+    expect(parseUiConfig({ personal: { mode: 'ribbon' } }, (message) => warnings.push(message)).personalMode).toBeNull()
+    expect(warnings).toEqual(['ui.personal.mode: "ribbon" is not a display mode'])
+  })
+
+  it('takes a button that runs a command, at any place buttons go', () => {
+    const label = { 'en-US': 'Warning' }
+    const add = [
+      { id: 'a', place: 'popup:slash', label, command: 'callout.insert', params: { kind: 'warning' } },
+      { id: 'b', place: 'quick', label, command: 'format.bold' },
+      { id: 'c', place: 'quick', label, params: { kind: 'warning' } },
+      { id: 'd', place: 'quick', label, command: 'x', params: [] },
+      { id: 'e', place: 'tabs', label },
+    ]
+    const parsed = parseUiConfig({ add } as never, () => undefined)
+    expect(parsed.add).toEqual(add.slice(0, 2))
+  })
+
+  it('keeps the choice of a person as the host sent it, without empty members', () => {
+    const personal = { hide: ['menu:Help'], layout: { quick: ['command:x'] }, mode: 'classic' as const }
+    expect(personalOf(parseUiConfig({ personal }))).toEqual(personal)
+    expect(personalOf(EMPTY_UI_CONFIG)).toEqual({ hide: [] })
   })
 
   it('warns when personal is present but not an object', () => {

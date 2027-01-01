@@ -477,7 +477,8 @@ it; `prefix`, `suffix` and `occurrence` are read only to find the place.
   A row runs the common command (`edit.cut`, ...) or the editor's own
   clipboard (a canvas that copies by itself, a page's selected text); either
   way it is the same row in the same place. `clipboardItems()` of
-  `@kition/base/editor` draws the rows.
+  `@kition/base/editor` draws the rows. No host's or person's list moves them or
+  takes one away ([Kit UI protocol](../reference/ui-protocol.md) section 9a).
 - **CM-S5** Dialogs are the `Dialog` of `@kition/tessera/ui`. Buttons are
   right-aligned, Cancel before the primary button, which is last. A row that
   opens a dialog ends in "…".
@@ -523,7 +524,9 @@ it; `prefix`, `suffix` and `occurrence` are read only to find the place.
   and the metadata a person may change, from `file.properties`.
 - **CM-S11** The top bar is one quiet tool surface on the document's own
   surface (white), so a host's active tab above it runs into it. After the
-  menus or tabs, its right end holds, in order: the kit's actions (Comments),
+  menus or tabs comes the quick access bar, when it holds a button
+  ([Kit UI protocol](../reference/ui-protocol.md) section 9a); then the right end
+  holds, in order: the kit's actions (Comments),
   the host's buttons, the save state, Ask Agent (when the host has an agent),
   and More. Every control there is 28 px. The save state is "Saved" or
   "Saving…" in quiet text; while there are unsaved changes, Save shows in its
@@ -663,10 +666,12 @@ A kit conforms to `KitCommon 1.0` when:
    of the kit's own in its editor source (CM3). Its warnings name the titles,
    names and translations that are not yet those of CM-T5 to CM-T8, and the
    context menus of a kit that has clipboard commands and draws none with
-   `clipboardItems()` (CM-S4). CM-S9 is not checked.
+   `clipboardItems()` (CM-S4), and a kit whose menus do not follow lists yet
+   ([Kit UI protocol](../reference/ui-protocol.md) UI-C20). CM-S9 is not checked.
 3. The shared editor test of `@kition/base/editor` passes on the kit's sample
    document: the entries, rows, order, buttons, notices and keys of CM-F,
    CM-C and CM-S. For a kit with exports, it types a file name and checks the host's request.
+   For a kit that lists `ui-layout`, it arranges a menu and the quick access bar, and hides a command.
 4. For each format, `file.export` called headless with the dialog's values
    writes the bytes the editor wrote.
 5. For a kit with comments, `kition_headless::comments_ready::check` passes in

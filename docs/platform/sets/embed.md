@@ -83,15 +83,16 @@ unchanged with a newer embed.
   comments (`document.comments`) whenever the page names the person; what
   they may do with others' comments follows from the mode ([`KitCommon`](common.md) CM-C12).
 - **EM10** (1.1) The `ui` option is the UI protocol's configuration
-  ([Kit UI protocol](../reference/ui-protocol.md) section 9: `hide`, `disable`, `add`, `personal`) with `toolbar: 'none'`
+  ([Kit UI protocol](../reference/ui-protocol.md) sections 9 and 9a) with `toolbar: 'none'`
   (hides `tab:*`: the ribbon tabs, and the menu tabs a kit draws in their place,
   without refusing the commands in them), `panels` (the only panels shown, the others hidden from
   the kit's `ui/elements`), and `customize` (serves `host/customize` and hands
-  the person's hides to the page); `editor.configure(ui)` replaces it with
-  `ui/configure`.
+  the page all the person chose, `{ hide, layout?, mode? }`, to keep and give back as `personal`);
+  `editor.configure(ui)` replaces it with `ui/configure`.
 - **EM11** (1.1) The editor also emits `comments` (the comment threads read
   from the kit's KDM state, authors named by `users`), `draft` (`draft/changed`),
-  `action` (`ui/action`), and `customize`. It also has `configure`, `mode`, and `document(kit)`.
+  `action` (`ui/action`), and `customize`. It also has `configure`, `places` (`ui/places`; the kit's
+  menus and what they hold), `mode`, and `document(kit)`.
 - **EM12** (1.1) `editor.document(kit)` opens the document as the object
   model ([`KitObjectModel 1.0`](object-model.md)) over `modelPort` in one call, with the kit's typings
   (its id and schema); typings of another kit are refused.

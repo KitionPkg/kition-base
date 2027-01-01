@@ -30,6 +30,14 @@ describe('display modes', () => {
     expect(chosenMode({ ...base, readOnly: true, rules: { allowed: ['classic'], default: null } })).toBe('classic')
   })
 
+  it('offers and opens only the modes the kit draws, whatever the host allows', () => {
+    expect(allowedModes(NO_MODE_RULES, ['menus'])).toEqual(['menus'])
+    expect(allowedModes({ allowed: ['classic'], default: null }, ['menus'])).toEqual(['menus'])
+    const base = { stored: null, rules: NO_MODE_RULES, kit: null, readOnly: false, supported: ['menus'] as const }
+    expect(chosenMode({ ...base, rules: { allowed: null, default: 'classic' } })).toBe('menus')
+    expect(chosenMode({ ...base, stored: 'classic', kit: 'classic' })).toBe('menus')
+  })
+
   it('stores Menus or Classic per kit, and reads nothing else', () => {
     expect(modeStorageKey('kit.doc')).toBe('kui.mode.kit.doc')
     writeStoredMode('kit.doc', 'classic')

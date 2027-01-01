@@ -449,6 +449,23 @@ function menusWithoutClipboard(repo) {
   return shared ? [] : menus.sort()
 }
 
+/**
+ * What the kit's sources say of its menus (Kit UI protocol section 9, UI-C20): whether it lists the
+ * capability `ui-layout`, declares a context menu, and names an element with translated text.
+ */
+function menuLists(repo) {
+  const said = { listed: false, context: false, translated: [] }
+  // An id written with the text of a translation, or made of one: `menu:${t('insert')}`.
+  const translated = /(['"`])(?:command|menu|tool|panel|tab|group|control|popup):(?=\S)(?:(?!\1)[^\n])*?(?:[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]|\$\{\s*(?:t|phrase)\()/g
+  walk(path.join(repo, 'web', 'src'), (file, relative) => {
+    const text = fs.readFileSync(file, 'utf8').replace(/^\s*(?:\/\/|\*|\/\*).*$/gm, '')
+    if (/['"`]ui-layout['"`]/.test(text)) said.listed = true
+    if (/\bid:\s*['"`]popup:context['"`]/.test(text)) said.context = true
+    for (const match of text.matchAll(translated)) said.translated.push(`web/src/${relative} (${match[0].slice(1)}…)`)
+  })
+  return said
+}
+
 /** CM-T4 counts the palette opener the kit wires in editor source, including one forwarded to a menu by ref. */
 function hasPaletteEntry(repo) {
   let found = false
@@ -734,6 +751,15 @@ export async function checkCommon(repo, options = {}) {
   const unshared = !ownRows.length && ['edit.cut', 'edit.copy', 'edit.paste'].some(has) ? menusWithoutClipboard(repo) : []
   if (unshared.length) note('CM-S4', 'warn', `no context menu starts with clipboardItems() (${some(unshared)})`)
   note('CM-S4', ownRows.length ? 'warn' : 'pass', ownRows.length ? `${ownRows.join(', ')} draw clipboard rows of their own: start the menu with clipboardItems()` : undefined)
+
+  // UI-C19, UI-C20: the menus follow a host's lists and a person's. A warning until the kit says they
+  // do (`ui-layout`); then what that needs must be there. No exemption covers it (CM2).
+  const lists = menuLists(repo)
+  if (!lists.listed) note('UI-C20', 'warn', "the kit does not list `ui-layout`: a host and a person cannot arrange its menus yet")
+  else if (!lists.context) note('UI-C20', 'fail', 'the kit lists `ui-layout` and declares no context menu: defineKitUi({ popups: [{ id: "popup:context", … }] })')
+  else note('UI-C20', 'pass')
+  const words = lists.translated
+  note('UI-C19', words.length ? (lists.listed ? 'fail' : 'warn') : 'pass', words.length ? `${plural(words.length, 'element id is', 'element ids are')} made of translated text: ${some(words)}` : undefined)
 
   // CM-S3: every editor has the frame's status bar (a person may hide it; the kit does not).
   const off = statusBarOff(repo)

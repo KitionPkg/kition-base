@@ -143,6 +143,60 @@ async function checkExportName(frame, dialog) {
   return { ok, detail: `typed ${expected}, host received ${names.join(', ') || 'no file name'}` }
 }
 
+/** The page whose `window.devHost` mounted the editor in `frame`. */
+const hostPage = (frame) => frame.page?.() ?? frame
+
+/** Gives the editor `ui` over the configuration it has (none: that one again) and answers its places. */
+const placesWith = (frame, ui) =>
+  hostPage(frame).evaluate(async (over) => {
+    const { devHost } = window
+    if (over) devHost.connection().configure({ ...devHost.uiConfig(), ...over })
+    else devHost.connection().configure(devHost.uiConfig())
+    return devHost.connection().places()
+  }, ui)
+
+/** Text of a Chinese, Japanese or Korean page (an id in English may hold a "…"). */
+const EAST_ASIAN = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/
+const BUTTON = { id: 'common-check', label: { 'en-US': 'Common check' } }
+
+/**
+ * The menus follow a host's lists (protocol section 9, UI-C20), in a kit that says so (capability
+ * `ui-layout`): its places have ids that are the same in every language, a context menu and the
+ * quick access bar among them; and a menu and the bar are drawn as a list says, without what the
+ * host hides. The configuration is as it was afterwards.
+ */
+async function checkLayout(frame, step) {
+  const { places } = await placesWith(frame, null)
+  const translated = places.flatMap((place) => [place.id, ...place.defaults]).filter((id) => EAST_ASIAN.test(id))
+  const missing = ['popup:context', 'quick'].filter((id) => !places.some((place) => place.id === id))
+  step('places', !translated.length && !missing.length, translated.length ? `UI-C19: ids in the language of the page: ${translated.slice(0, 3).join(', ')}` : missing.length ? `UI-C20: no ${missing.join(', ')} among the places` : `UI-C19, UI-C20: ${places.length} places, with ids that hold in every language`)
+
+  const commands = (place) => place.shown.filter((id) => id.startsWith('command:'))
+  const menu = places.find((place) => place.arrangeable && /^menu:[^/]+$/.test(place.id) && commands(place).length > 1)
+  if (!menu) return step('layout', false, 'UI-C20: no menu with two commands to arrange')
+  const moved = commands(menu).at(-1)
+  const layout = { [menu.id]: [moved, `host:${BUTTON.id}`, '---', '*'], quick: [moved] }
+  const add = [{ ...BUTTON, place: menu.id }]
+  try {
+    const arranged = (await placesWith(frame, { add, layout })).places
+    const held = arranged.find((place) => place.id === menu.id).shown
+    const bar = await shows(frame, `.kui-quick-bar [data-kit-ui-id="${moved}"]`)
+    await frame.locator(`.kui-frame-top [data-kit-ui-id="${menu.id}"]`).first().click()
+    const drawn = await frame.locator('.kui-popover [data-kit-ui-id]').evaluateAll((items) => items.slice(0, 2).map((item) => item.getAttribute('data-kit-ui-id')))
+    await closeMenu(frame)
+    const first = [moved, `host:${BUTTON.id}`]
+    const same = (list) => first.every((id, index) => list[index] === id)
+    step('layout', same(held) && same(drawn), `UI-C9: ${menu.id} starts with ${drawn.join(', ') || 'nothing'}; the list starts with ${first.join(', ')}`)
+    step('quick-access', bar, `UI-C9: ${moved} is ${bar ? '' : 'not '}in the quick access bar`)
+    const hidden = (await placesWith(frame, { add, layout, hide: [moved] })).places
+    const left = hidden.filter((place) => (place.id === menu.id || place.id === 'quick') && place.shown.includes(moved)).map((place) => place.id)
+    const gone = (await frame.locator(`.kui-quick-bar [data-kit-ui-id="${moved}"]`).count()) === 0
+    step('layout-hidden', !left.length && gone, left.length || !gone ? `UI-C10: ${moved}, which the host hides, is still in ${left.join(', ') || 'the quick access bar'}` : 'UI-C10: what the host hides is drawn nowhere, whatever a list says')
+  } finally {
+    await placesWith(frame, null)
+  }
+}
+
 /**
  * Runs the checks on the editor in `frame` (a Playwright Frame or Page); answers each step.
  * @param {any} frame
@@ -240,6 +294,9 @@ export async function checkCommonEditor(frame, expect = {}) {
     const zoom = frame.locator('.kui-status-bar .kui-zoom')
     step('zoom', (await zoom.count()) > 0 && (await zoom.locator('input').count()) > 0, 'CM-S2: the zoom control, with its typed percentage, is in the status bar')
   }
+
+  const lists = await hostPage(frame).evaluate(() => window.devHost?.connection?.()?.capabilities.includes('ui-layout') === true)
+  if (lists) await checkLayout(frame, step)
   return results
 }
 

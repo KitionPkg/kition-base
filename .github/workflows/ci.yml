@@ -151,6 +151,8 @@ jobs:
       # Open, type, save, reopen with the stored snapshot, a draft merged and a checkpoint restored
       # through kit-dev-host (the release of @kition/sdk runs the same on that package).
       - run: pnpm test:editor:session
+      # Menus that follow a host's lists and a person's: the quick access bar, Customize, pop-ups.
+      - run: pnpm test:editor:layout
       # @kition/base, what a kit's editor is built on, packed and used from a project outside the
       # workspace, as the release checks it. Its Tessera is the checkout, built.
       - run: cd "$GITHUB_WORKSPACE/../kition-tessera" && pnpm build:packages

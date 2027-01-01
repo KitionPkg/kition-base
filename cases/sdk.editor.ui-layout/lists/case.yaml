@@ -1,0 +1,18 @@
+format: 1
+id: sdk.editor.ui-layout/lists
+feature: sdk.editor.ui-layout
+intent: >-
+  A menu holds the kit's default arranged by the host's list and then the person's, as the table of the
+  protocol says entry by entry, in Menus and in Classic, and ui/places answers both the kit's list and
+  what is drawn. What the host hides is drawn nowhere whatever a list names, and an element does the
+  same wherever a list puts it. Without this a host's menus differ from what it configured.
+layer: gate
+dimension: function
+source: { kind: synthetic, from: packages/kit-editor/src/uiLayout.test.ts, license: owned }
+input: []
+steps:
+  - exec: { cmd: [pnpm, exec, vitest, run, packages/kit-editor/src/uiLayout.test.ts, packages/kit-editor/src/arrangedMenus.test.tsx, packages/kit-editor/src/placeList.test.tsx] }
+expected:
+  - { actual: out:exit, compare: exit, value: 0 }
+since: "2026-12-31"
+timeout_s: 60

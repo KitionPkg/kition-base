@@ -7,7 +7,8 @@ import { createContext, useContext, useMemo, useSyncExternalStore, type ReactNod
 import type { KitUiHostButton } from '@kition/kit-ui-protocol'
 import { ElementsProvider, type Elements } from '@kition/tessera/ui'
 import { EMPTY_UI_CONFIG, buttonsAt, uiState } from './uiConfig'
-import { createUiStore, type UiStore } from './uiStore'
+import { createUiStore, type PersonalChange, type UiStore } from './uiStore'
+import type { CustomizePage } from './CustomizeDialog'
 
 export type UiContextValue = {
   store: UiStore
@@ -16,14 +17,20 @@ export type UiContextValue = {
   menuOf: (command: string) => readonly string[]
   /** The kit's declared ids (development warnings); null when it declared none. */
   declared: ReadonlySet<string> | null
-  /** A host button was pressed. */
-  press: (id: string) => void
-  /** Offers "Hide" for an element at a screen point; null without the `customize` capability. */
-  offerHide: ((id: string, x: number, y: number) => void) | null
+  /** A host button was pressed, at `place` (where the host put it, when absent). */
+  press: (id: string, place?: string) => void
+  /**
+   * Offers what the person can do with an element, at a screen point: Hide, and quick access for
+   * one that can be pressed there (`quick`, true when absent); `place` is where it is drawn. Null
+   * without the `customize` capability.
+   */
+  offerHide: ((id: string, x: number, y: number, options?: { place?: string; quick?: boolean }) => void) | null
   /** Opens the customize dialog; null without the `customize` capability. */
-  openCustomize: (() => void) | null
+  openCustomize: ((page?: CustomizePage) => void) | null
   /** Hides an element for the person at once; null without the `customize` capability. */
   hide: ((id: string) => void) | null
+  /** Changes what the person chose, at once; null (or absent) without the `customize` capability. */
+  changePersonal?: ((change: PersonalChange) => void) | null
   /** Draws the host's buttons at a place (the editor gives `HostButtons`; `ui.tsx` cannot import it). */
   renderButtons: (place: string, as: 'menu' | 'ribbon' | 'action') => ReactNode
   /**
@@ -65,6 +72,7 @@ export function useUi() {
     offerHide: context?.offerHide ?? null,
     openCustomize: context?.openCustomize ?? null,
     hide: context?.hide ?? null,
+    changePersonal: context?.changePersonal ?? null,
     renderButtons: context?.renderButtons ?? (() => null),
   }
 }

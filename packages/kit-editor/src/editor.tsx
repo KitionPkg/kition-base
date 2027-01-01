@@ -32,7 +32,14 @@ import { commenterHistory, hiddenInReadOnly, isReadOnlyError, refusedReadOnly } 
 import { buildCatalog, declaredIds, readOnlyElements } from './uiCatalog'
 import { UiContext, UiProvider, useUi, warnUndeclared, type UiContextValue } from './uiContext'
 import { HostButtons } from './HostButtons'
-import { CustomizeDialog } from './CustomizeDialog'
+import { createActionRegistry, useElementItems, useElementMenu } from './uiElements'
+import { HOST_PREFIX, placeOf } from './uiLayout'
+import { ElementMenu, type ElementMenuState } from './ElementMenu'
+import type { PersonalChange } from './uiStore'
+import type { FrameTab } from './frame/menus'
+import { CustomizeInterface } from './CustomizeInterface'
+import { PlaceList } from './PlaceList'
+import type { CustomizePage } from './CustomizeDialog'
 import { PasswordDialog } from './PasswordDialog'
 import { RenderFailure } from './RenderFailure'
 import { KitEngineRefusal, RESOURCES_REASON } from './engine/refusal'
@@ -105,7 +112,19 @@ export const KIT_UI_CATALOGS: Record<string, Catalog> = {
     customizeRestore: 'Restore defaults',
     customizeSave: 'Save',
     customizeFailed: 'Could not keep your customization',
+    customizeShow: 'Show',
+    customizeQuickEmpty: 'Nothing yet. Choose below what you use most.',
+    customizeSeparator: 'Separator',
     hideElement: 'Hide',
+    hideElementNamed: 'Hide “{name}”',
+    elementHidden: 'Hidden',
+    elementHiddenNamed: '“{name}” is hidden',
+    quickAccess: 'Quick access',
+    documentActions: 'Document actions',
+    quickAdd: 'Add to quick access',
+    quickRemove: 'Remove from quick access',
+    moveUp: 'Move up',
+    moveDown: 'Move down',
     expandPanelGroup: 'Expand panel group',
     collapsePanelGroup: 'Collapse panel group',
     closePanel: 'Close Panel',
@@ -473,7 +492,19 @@ export const KIT_UI_CATALOGS: Record<string, Catalog> = {
     customizeRestore: '恢复默认',
     customizeSave: '保存',
     customizeFailed: '无法保存你的自定义设置',
+    customizeShow: '显示',
+    customizeQuickEmpty: '还没有内容。在下面选择你常用的命令。',
+    customizeSeparator: '分隔线',
     hideElement: '隐藏',
+    hideElementNamed: '隐藏“{name}”',
+    elementHidden: '已隐藏',
+    elementHiddenNamed: '已隐藏“{name}”',
+    quickAccess: '快速访问栏',
+    documentActions: '文档操作',
+    quickAdd: '添加到快速访问栏',
+    quickRemove: '从快速访问栏移除',
+    moveUp: '上移',
+    moveDown: '下移',
     expandPanelGroup: '展开面板组',
     collapsePanelGroup: '折叠面板组',
     closePanel: '关闭面板',
@@ -898,11 +929,29 @@ export function useKitEditorState<T>(
   const [dialog, setDialogState] = useState<{ command: KitCommand; values: Record<string, unknown> } | null>(null)
   const latestDefaults = useRef(defaults)
   latestDefaults.current = defaults
+  /** What the open dialog comes to, for those who wait for it. */
+  const awaited = useRef<{ answer: Promise<string | null>; settle: (answer: string | null) => void } | null>(null)
+  /** Closes the parameters dialog, and answers how to say what became of its command. */
+  const closeDialog = useCallback(() => {
+    const settle = awaited.current?.settle
+    awaited.current = null
+    setDialogState(null)
+    return (answer: string | null) => settle?.(answer)
+  }, [])
   /** Opens `command`'s parameters dialog, started from the editor's defaults (or closes it). */
   const setDialog = useCallback(
-    (command: KitCommand | null, values: Record<string, unknown> = {}) => setDialogState(command ? { command, values: { ...latestDefaults.current?.(command), ...values } } : null),
-    [],
+    (command: KitCommand | null, values: Record<string, unknown> = {}) => {
+      closeDialog()(null)
+      if (!command) return
+      let settle: (answer: string | null) => void = () => undefined
+      const answer = new Promise<string | null>((resolve) => (settle = resolve))
+      awaited.current = { answer, settle }
+      setDialogState({ command, values: { ...latestDefaults.current?.(command), ...values } })
+    },
+    [closeDialog],
   )
+  /** What the parameters dialog open now comes to: its command's answer, `null` when the person cancels it or the command fails; `null` itself while none is open. */
+  const dialogAnswer = useCallback(() => awaited.current?.answer ?? null, [])
   const latest = useRef(session)
   latest.current = session
   const ui = useSyncExternalStore(host.ui.subscribe, host.ui.get)
@@ -1004,6 +1053,8 @@ export function useKitEditorState<T>(
   const byId = useMemo(() => new Map(commands.map((command) => [command.id, command])), [commands])
   const latestById = useRef(byId)
   latestById.current = byId
+  /** What the kit's own controls do (`useKitActions`). */
+  const [actions] = useState(createActionRegistry)
 
   /**
    * The editor's own dialogs for commands (KitCommon CM-F7, CM-S10): a command run without
@@ -1176,13 +1227,17 @@ export function useKitEditorState<T>(
 
   /** Whether `id` run without parameters opens the editor's own dialog (`opens`). */
   const opensFor = useCallback((id: string) => openers.current.has(id), [])
-  return { session, host, t, phrase, testId, commands, byId, enabled, enabledByEngine, listBehind, runWhenEnabled, run, ask, query, save, report, dialog, setDialog, comments, canUndo, canRedo, opens, opensFor }
+  return { session, host, t, phrase, testId, commands, byId, enabled, enabledByEngine, listBehind, runWhenEnabled, run, ask, query, save, report, dialog, setDialog, closeDialog, dialogAnswer, comments, canUndo, canRedo, opens, opensFor, actions }
 }
 
 export type KitEditor = ReturnType<typeof useKitEditorState<unknown>>
 
-type EditorContext = { editor: KitEditor; tools: KitTools | null }
-const KitEditorContext = createContext<EditorContext | null>(null)
+/** What the frame tells the elements around it: its tabs, whose menus say how a row runs, and the commands the kit never shows. @internal */
+export type FrameParts = { tabs: readonly FrameTab[]; hidden?: (command: string) => boolean }
+
+type EditorContext = { editor: KitEditor; tools: KitTools | null; frame: { current: FrameParts | null } }
+/** @internal */
+export const KitEditorContext = createContext<EditorContext | null>(null)
 
 /**
  * Gives the shared controls below the editor (and the engine's tools, if it has any), and the UI
@@ -1190,7 +1245,8 @@ const KitEditorContext = createContext<EditorContext | null>(null)
  * never active, whichever path chose it.
  */
 export function KitEditorProvider({ editor, tools = null, children }: { editor: KitEditor; tools?: KitTools | null; children: ReactNode }) {
-  const value = useMemo(() => ({ editor, tools }), [editor, tools])
+  const frame = useRef<FrameParts | null>(null)
+  const value = useMemo(() => ({ editor, tools, frame }), [editor, tools])
   const { host, byId, session } = editor
   const config = useSyncExternalStore(host.ui.subscribe, host.ui.get)
   const setDenied = tools?.setDenied
@@ -1211,7 +1267,7 @@ export function KitEditorProvider({ editor, tools = null, children }: { editor: 
       // O(1): `useUi().state` calls it for every command on every render.
       menuOf: (id) => byId.get(id)?.menu ?? [],
       declared,
-      press: (id) => host.ui.action({ id, document: { path: host.init.document.path, dirty: doc.current?.info.dirty ?? false, revision: doc.current?.info.revision ?? 0 } }),
+      press: (id, place = host.ui.get().add.find((item) => item.id === id)?.place) => host.ui.action({ id, ...(place ? { place } : {}), document: { path: host.init.document.path, dirty: doc.current?.info.dirty ?? false, revision: doc.current?.info.revision ?? 0 } }),
       offerHide: null,
       openCustomize: null,
       hide: null,
@@ -1236,7 +1292,10 @@ export function KitEditorProvider({ editor, tools = null, children }: { editor: 
   return (
     <KitEditorContext.Provider value={value}>
       <StringsProvider strings={editor.t} locale={host.init?.locale}>
-        <UiProvider value={ui}>{children}</UiProvider>
+        <UiProvider value={ui}>
+          {children}
+          {editor.host.declaration ? <PlaceList tabs={() => frame.current?.tabs ?? null} /> : null}
+        </UiProvider>
         {session.passwordAsked ? <FilePassword session={session} asked={session.passwordAsked} name={host.init.document.name} t={editor.t} /> : null}
       </StringsProvider>
     </KitEditorContext.Provider>
@@ -1274,15 +1333,9 @@ export function useKitTools() {
   return useContext(KitEditorContext)?.tools ?? null
 }
 
-/** "Hide" on an element's context menu, when the host keeps personal hides. */
-function useHideOnContextMenu(id: string) {
-  const { offerHide } = useUi()
-  return offerHide
-    ? (event: MouseEvent<HTMLElement>) => {
-        event.preventDefault()
-        offerHide(id, event.clientX, event.clientY)
-      }
-    : undefined
+/** A command's right-click menu; `quick`: the quick access bar can hold it (`command:<id>` is the command run without parameters). */
+function useHideOnContextMenu(id: string, quick: boolean, place?: string) {
+  return useElementMenu()(id, place, quick)
 }
 
 /**
@@ -1295,7 +1348,7 @@ export function CommandButton({ command, params, ask, onRun, ...props }: Omit<Ri
   const editor = useKitEditor()
   const { enabled, byId, testId, phrase } = editor
   const ui = useUi()
-  const onContextMenu = useHideOnContextMenu(`command:${command}`)
+  const onContextMenu = useHideOnContextMenu(`command:${command}`, params === undefined)
   if (ui.state(`command:${command}`).hidden) return null
   const known = byId.get(command)
   return (
@@ -1388,7 +1441,7 @@ export function CommandItem({
   const editor = useKitEditor()
   const { enabled, byId, testId, phrase } = editor
   const ui = useUi()
-  const onContextMenu = useHideOnContextMenu(`command:${command}`)
+  const onContextMenu = useHideOnContextMenu(`command:${command}`, params === undefined, path ? placeOf(path.join('/')) : undefined)
   const drawnUnder = path ? ui.state(`command:${command}`, path) : null
   if (ui.state(`command:${command}`).hidden || drawnUnder?.hidden) return null
   const known = byId.get(command)
@@ -1863,42 +1916,13 @@ export function HistoryGroup() {
   )
 }
 
-/** "Hide" at a screen point (an element's right-click), kept inside the window; Escape or a press elsewhere closes it. */
-function HideMenu({ x, y, label, testId, onHide, onClose }: { x: number; y: number; label: string; testId: string; onHide: () => void; onClose: () => void }) {
-  const popover = useRef<HTMLDivElement>(null)
-  const [position, setPosition] = useState<{ left: number; top: number } | null>(null)
-  useLayoutEffect(() => {
-    const width = popover.current?.offsetWidth ?? 160
-    const height = popover.current?.offsetHeight ?? 40
-    setPosition({ left: Math.max(4, Math.min(x, window.innerWidth - width - 4)), top: Math.max(4, Math.min(y, window.innerHeight - height - 4)) })
-  }, [x, y])
-  useEffect(() => {
-    const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        event.stopPropagation()
-        onClose()
-      }
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [onClose])
-  return (
-    <div className="kui-dialog-backdrop kui-hide-menu-backdrop" onPointerDown={onClose}>
-      <div ref={popover} className="kui-popover kui-hide-menu" role="menu" style={position ?? { left: x, top: y, visibility: 'hidden' }} onPointerDown={(event) => event.stopPropagation()}>
-        <MenuItem label={label} onSelect={onHide} testId={testId} />
-      </div>
-    </div>
-  )
-}
-
 /** What `EditorFrame` gives the shell: its root (for the step-down's width), its modes, and its density. @internal */
 export type ShellFrameState = { ref: RefObject<HTMLDivElement | null>; mode: string; chosen: string; touch: boolean; viewOnly: boolean; ceded?: string }
 
 /**
  * What both shells share: keys, the body, the status bar with zoom, the parameters dialog, the
- * customize dialog and the Hide menu (when the host keeps personal hides and the kit declares its
- * UI), and notices. Keys go,
+ * customize dialog and an element's menu (when the host keeps what the person chooses and the kit
+ * declares its UI), and notices. Keys go,
  * in order, to the engine's tool, the editor's own handler, the host buttons' shortcuts (so a
  * host can bind Cmd+S), Cmd+S (unless the host denies Save), zoom, the engine's command
  * shortcuts (except `hiddenCommands`'), and tool letters; none of them fire while typing in a field.
@@ -1974,14 +1998,14 @@ export function ShellFrame({ top, status, statusEnd, onStatusClick, canvas, zoom
    * every render). A `ui/configure` that arrives while the dialog is open shows the next time it
    * opens.
    */
-  const [customizing, setCustomizing] = useState<KitUiElement[] | null>(null)
-  const [hideAt, setHideAt] = useState<{ id: string; x: number; y: number } | null>(null)
-  const closeHide = useCallback(() => setHideAt(null), [])
+  const [customizing, setCustomizing] = useState<{ elements: KitUiElement[]; page?: CustomizePage } | null>(null)
+  const [elementAt, setElementAt] = useState<ElementMenuState | null>(null)
+  const closeElement = useCallback(() => setElementAt(null), [])
   // Refs, so the context below stays the same object while strings and the catalog change.
-  const keep = useRef<(hide: string[]) => Promise<void>>(async () => undefined)
-  keep.current = async (hide) => {
+  const keep = useRef<(change: PersonalChange) => Promise<void>>(async () => undefined)
+  keep.current = async (change) => {
     try {
-      await ui.store.setPersonal(hide)
+      await ui.store.changePersonal(change)
     } catch (error) {
       reportFailure(editor, t('customizeFailed'), error)
     }
@@ -1998,7 +2022,10 @@ export function ShellFrame({ top, status, statusEnd, onStatusClick, canvas, zoom
     }
     return readOnlyElements(elements, offered, comments.size > 0)
   }
+  /** An element's name in the catalog: a panel, a tool of a rail, anything a menu does not hold. */
+  const nameOf = (id: string) => catalog.current().find((element) => element.id === id)?.label ?? null
   const { store } = ui
+  const { item: hostItem } = useElementItems()
   // Customize and Hide need the host to keep personal hides and the kit to declare its UI.
   const customizable = store.customizable && editor.host.declaration !== null
   const inner = useMemo<UiContextValue | null>(
@@ -2006,9 +2033,10 @@ export function ShellFrame({ top, status, statusEnd, onStatusClick, canvas, zoom
       outer && customizable
         ? {
             ...outer,
-            offerHide: (id, x, y) => setHideAt({ id, x, y }),
-            openCustomize: () => setCustomizing(catalog.current()),
-            hide: (id) => void keep.current([...store.get().personal, id]),
+            offerHide: (id, x, y, options) => setElementAt({ id, x, y, ...options }),
+            openCustomize: (page) => setCustomizing({ elements: catalog.current(), page }),
+            hide: (id) => void keep.current({ hide: [...store.get().personal, id] }),
+            changePersonal: (change) => void keep.current(change),
           }
         : outer,
     [customizable, outer, store],
@@ -2046,10 +2074,10 @@ export function ShellFrame({ top, status, statusEnd, onStatusClick, canvas, zoom
       event.preventDefault()
       return
     }
-    const hostButton = ui.config.add.find((item) => item.shortcut && !item.disabled && matchesShortcut(item.shortcut, event, isMac()))
+    const hostButton = ui.config.add.find((item) => item.shortcut && hostItem(`${HOST_PREFIX}${item.id}`)?.disabled === false && matchesShortcut(item.shortcut, event, isMac()))
     if (hostButton) {
       event.preventDefault()
-      ui.press(hostButton.id)
+      hostItem(`${HOST_PREFIX}${hostButton.id}`)?.run()
       return
     }
     const command = event.metaKey || event.ctrlKey
@@ -2198,38 +2226,28 @@ export function ShellFrame({ top, status, statusEnd, onStatusClick, canvas, zoom
             onClose={() => editor.setDialog(null)}
             onRun={(params) => {
               const command = editor.dialog!.command
-              editor.setDialog(null)
+              const settle = editor.closeDialog()
               // The handles the dialog's picker granted go back once the command ran.
               const handles = fileParams(command).flatMap((file) => [params[file.name]].flat().filter((value): value is string => typeof value === 'string'))
-              void editor.run(command.id, params).finally(() => void (handles.length && editor.host.kitFiles.release(handles).catch(() => undefined)))
+              void editor
+                .run(command.id, params)
+                .then(settle)
+                .finally(() => void (handles.length && editor.host.kitFiles.release(handles).catch(() => undefined)))
             }}
           />
         ) : null}
         {customizing ? (
-          <CustomizeDialog
-            catalog={customizing}
-            personal={ui.config.personal}
-            labels={{ title: t('customizeTitle'), search: t('customizeSearch'), restore: t('customizeRestore'), cancel: t('cancel'), save: t('customizeSave') }}
-            onSave={(hide) => {
+          <CustomizeInterface
+            catalog={customizing.elements}
+            page={customizing.page}
+            onSave={(change) => {
               setCustomizing(null)
-              void keep.current(hide)
+              void keep.current(change)
             }}
             onClose={() => setCustomizing(null)}
           />
         ) : null}
-        {hideAt ? (
-          <HideMenu
-            x={hideAt.x}
-            y={hideAt.y}
-            label={t('hideElement')}
-            testId={`${testId}-hide-element`}
-            onHide={() => {
-              setHideAt(null)
-              void keep.current([...ui.store.get().personal, hideAt.id])
-            }}
-            onClose={closeHide}
-          />
-        ) : null}
+        {elementAt ? <ElementMenu key={`${elementAt.id}@${elementAt.x},${elementAt.y}`} at={elementAt} label={nameOf(elementAt.id)} onClose={closeElement} /> : null}
         <Toaster />
       </div>
     </UiProvider>

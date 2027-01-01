@@ -45,6 +45,9 @@ import {
   type KitToHost,
   type KitUiConfig,
   type KitUiElement,
+  type KitUiPersonal,
+  type KitUiPlace,
+  type KitUiPlaces,
   type KitView,
   type DraftComparison,
   type DraftInfo,
@@ -63,6 +66,7 @@ import {
   CHECKPOINT_LIST_LIMIT,
   KIT_CHECKPOINT_ORIGIN,
   VIEW_STATE_BYTES_LIMIT,
+  UI_PERSONAL_JSON_LIMIT,
   VIEW_STATE_JSON_LIMIT,
   isArrayBuffer,
   parseViewStateValue,
@@ -113,7 +117,7 @@ export type { KitFetchImageErrorReason, KitFetchImageResult, KitFetchImageType }
 export { FETCH_IMAGE_ERROR_REASONS, FETCH_IMAGE_TYPES, fetchImageErrorReason, isFetchableUrl } from '@kition/kit-ui-protocol'
 export type { KitCheckpoint, KitCheckpointErrorReason, KitCheckpointRequest, KitViewState, KitViewStateErrorReason } from '@kition/kit-ui-protocol'
 export { CHECKPOINT_DESCRIPTION_LIMIT, CHECKPOINT_ERROR_REASONS, CHECKPOINT_LABEL_LIMIT, CHECKPOINT_LIST_LIMIT, KIT_CHECKPOINT_ORIGIN, VIEW_STATE_BYTES_LIMIT, VIEW_STATE_ERROR_REASONS, VIEW_STATE_JSON_LIMIT, historyErrorReason } from '@kition/kit-ui-protocol'
-export type { DocumentState, DraftComparison, DraftInfo, DraftOrigin, DraftSummary, InitializeResult, KitDocumentInit, KitLease, KitPeerPresence, KitPresence, KitPresenceCaret, KitSchemaReport, KitTheme, KitUiConfig, KitUiElement, ModelBatchParams, ModelBatchResult, RestoreOrigin, KdmStateAndComments, KitionComments, StoredKdmState, WrittenKdmState }
+export type { DocumentState, DraftComparison, DraftInfo, DraftOrigin, DraftSummary, InitializeResult, KitDocumentInit, KitLease, KitPeerPresence, KitPresence, KitPresenceCaret, KitSchemaReport, KitTheme, KitUiConfig, KitUiElement, KitUiPersonal, KitUiPlace, KitUiPlaces, ModelBatchParams, ModelBatchResult, RestoreOrigin, KdmStateAndComments, KitionComments, StoredKdmState, WrittenKdmState }
 
 type Params<M extends keyof KitToHost> = KitToHost[M][0]
 type Result<M extends keyof KitToHost> = KitToHost[M][1] | Promise<KitToHost[M][1]>
@@ -189,7 +193,11 @@ export type KitHostHandlers = {
   notify?: (notice: KitNotifications['host/notify']) => void
   /** A host shortcut pressed inside the kit (UI-K5). */
   shortcut?: (key: KitNotifications['host/shortcut']) => void
-  /** `host/customize`: keep the person's hides for this kit (capability `customize`, section 9). */
+  /**
+   * `host/customize`: keep what the person chose, for this person and this kit (capability
+   * `customize`, section 9): store `personal` whole, unread (UI-C17), and give it back as the
+   * configuration's `personal`. It is an object of at most `UI_PERSONAL_JSON_LIMIT` bytes of JSON.
+   */
   customize?: (params: Params<'host/customize'>) => void | Promise<void>
   /** `ui/action`: one of the host's buttons was pressed. */
   action?: (params: KitNotifications['ui/action']) => void
@@ -414,6 +422,11 @@ export type KitConnection = {
   onPresence: (listener: (presence: KitPresence) => void) => () => void
   /** The editor's elements (`ui/elements`). Rejects with -32601 when the kit did not declare its UI. */
   elements: () => Promise<KitUiElement[]>
+  /**
+   * The display modes the kit supports, and the places a host's buttons and `ui.layout` name
+   * (`ui/places`). Rejects with -32601 from a kit without `ui-layout`.
+   */
+  places: () => Promise<KitUiPlaces>
   /**
    * The engine's diagnostics on the document (`document/check`, capability `check`), errors first;
    * `draft` checks the agent's draft. A kit without the capability answers no diagnostics here.
@@ -699,6 +712,9 @@ export function mountKit(frame: HTMLIFrameElement, given: MountOptions): Promise
     })
     peer.handle('host/customize', async (params) => {
       if (!handlers.customize) unsupported('host/customize')
+      const personal: unknown = params?.personal
+      if (personal === null || typeof personal !== 'object' || Array.isArray(personal)) throw new KitRpcError(-32602, 'host/customize needs the choices of the person (`personal`)')
+      if (new TextEncoder().encode(JSON.stringify(personal)).byteLength > UI_PERSONAL_JSON_LIMIT) refuse('too-large', `the choices of a person are at most ${UI_PERSONAL_JSON_LIMIT} bytes of JSON`)
       await handlers.customize(params)
       return {}
     })
@@ -946,6 +962,7 @@ function connection(peer: HostPeer, info: { kit: KitConnection['kit']; capabilit
         if (presence) listener(presence)
       }),
     elements: () => peer.request('ui/elements', {}),
+    places: () => peer.request('ui/places', {}),
     check: async (options) => (info.capabilities.includes('check') ? (await peer.request('document/check', { ...(options?.draft ? { draft: true } : {}), ...(options?.origin ? { origin: options.origin } : {}), ...(options?.times ? { times: options.times } : {}) })).diagnostics : []),
     ai: {
       inspect: (options) => peer.request('ai/inspect', options ?? {}),

@@ -1,0 +1,18 @@
+format: 1
+id: sdk.editor.ui-layout/a-persons-choices
+feature: sdk.editor.ui-layout
+intent: >-
+  A person puts elements in the quick access bar, drags them along it, takes them off, hides an element
+  and takes that back, and does the same in Customize; the host is handed the whole choice each time,
+  one call after the other, and what it gives back is drawn. A host's own button stays. A choice that
+  was lost, or that an older one replaced, would have to be made again.
+layer: gate
+dimension: function
+source: { kind: synthetic, from: packages/kit-editor/src/quickBar.test.tsx, license: owned }
+input: []
+steps:
+  - exec: { cmd: [pnpm, exec, vitest, run, packages/kit-editor/src/quickBar.test.tsx, packages/kit-editor/src/uiStore.test.ts] }
+expected:
+  - { actual: out:exit, compare: exit, value: 0 }
+since: "2026-12-31"
+timeout_s: 60
