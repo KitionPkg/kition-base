@@ -58,6 +58,7 @@
     "prefix": "music",
     "tools": "document",
     "drafts": true,
+    "createSize": false,
     "objectModel": true,
     "on": "none",
     "layout": false,
