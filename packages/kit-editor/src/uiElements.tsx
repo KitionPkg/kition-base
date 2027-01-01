@@ -227,12 +227,14 @@ export function useElementItems(): ElementItems {
     // A control that runs a command is that command to the host: hidden, disabled and refused with it.
     const runs = declared?.command ? command(declared.command, declared.params ?? {}) : undefined
     const row = source?.row
-    // So is a row that ends in one, which only its own menu can run.
-    const ends = row?.runs ? command(row.runs, {}, source) : undefined
+    const inPopup = row ? undefined : popupRow(declaration, id)
+    // So is a row that ends in one, which only its own menu or its action can run.
+    const ending = (row ?? inPopup)?.runs
+    const ends = ending ? command(ending, {}, source) : undefined
     if (runs === null || ends === null) return null
     const action = registry?.get(id)
     if (action?.hidden) return null
-    const label = action?.label ?? (row ? editor.phrase(row.label) : declared ? editor.t(declared.label) : editor.phrase(popupRow(declaration, id)?.label ?? id))
+    const label = action?.label ?? (row ? editor.phrase(row.label) : declared ? editor.t(declared.label) : editor.phrase(inPopup?.label ?? id))
     const kitRow = `${KIT_COMMAND_PREFIX}${id.slice('control:'.length)}`
     const onKitCommand = source?.tree?.onKitCommand
     const press = action ? () => registry?.get(id)?.run() : onKitCommand ? () => onKitCommand(kitRow) : runs?.run

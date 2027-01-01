@@ -125,6 +125,27 @@ describe('the quick access bar', () => {
     expect(pressed).toHaveBeenCalledWith(expect.objectContaining({ id: 't', place: 'quick' }))
   })
 
+  describe('with a row that only a pop-up menu names', () => {
+    const declaration = { popups: [{ id: 'popup:cell', label: 'cell', rows: [{ path: [], label: 'Delete row', command: 'kit:delete-row', runs: 'format.bold' }] }] }
+    const added = (config: Partial<UiConfig> = {}, disabled: string[] = []) => open({ config: { layout: { quick: ['control:delete-row'] }, ...config }, actions: { 'control:delete-row': { run: () => undefined } }, declaration, disabled })
+
+    it('draws it under its name there', () => {
+      added()
+      expect(quick('control:delete-row')!.getAttribute('aria-label')).toBe('Delete row')
+      expect(quick('control:delete-row')!.disabled).toBe(false)
+    })
+
+    it('greys it while the command it ends in cannot run', () => {
+      added({}, ['format.bold'])
+      expect(quick('control:delete-row')!.disabled).toBe(true)
+    })
+
+    it('leaves it out when the host hides that command', () => {
+      added({ hide: ['command:format.bold'] })
+      expect(bar()).toBeNull()
+    })
+  })
+
   it('leaves out a control that a menu draws whole', () => {
     open({ config: { layout: { quick: ['control:colors', 'command:format.bold'] } }, actions: { 'control:colors': { run: () => undefined, render: () => 'grid' } } })
     expect(inBar()).toEqual(['command:format.bold'])
