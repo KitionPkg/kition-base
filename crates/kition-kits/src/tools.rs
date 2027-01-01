@@ -3163,6 +3163,13 @@ async fn call_as_inner(
                     history::capture(kits, key, &view).await;
                     derived::capture(kits, key, &view).await;
                 }
+                if !closed
+                    && writes
+                    && !in_editor
+                    && let Some(path) = &path
+                {
+                    settle_state(kits, kit, key, path, draft).await;
+                }
                 // The agent's write is in the journal: the editor's KDM state is followed from after it.
                 if !closed
                     && writes
@@ -3239,6 +3246,12 @@ async fn call_as_inner(
                 && (output["completed"].as_array().is_some_and(|completed| !completed.is_empty()) || output["saved"] == true)
             {
                 journal_write(kits, kit, key, action, input, output, Some(receipts::Recorded::Unknown), agent, options.system.is_none());
+                if !closed
+                    && !in_editor
+                    && let Some(path) = &path
+                {
+                    settle_state(kits, kit, key, path, draft).await;
+                }
             }
             if let Some(told) = told {
                 let mut output = match failure.output.take() {
@@ -3252,6 +3265,20 @@ async fn call_as_inner(
             Err(failure)
         }
     })
+}
+
+/// Notes the editor state the agent's write left in the headless kit as its own doing. A run puts the
+/// state back, but the caret in a paragraph the run deleted cannot be where it was: the next call
+/// would take the difference for the person's change, and refuse what reads the caret.
+async fn settle_state(kits: &KitManager, kit: &'static KitDefinition, key: &str, path: &str, draft: bool) {
+    let document =
+        if draft { drafts::document(kits, kit, path, false).await.ok() } else { kits.held_id(Caller::Agent, path).await.map(|(_, id)| id) };
+    let Some(document) = document else { return };
+    let state = match context::save(kits, kit.id, &document).await {
+        Ok(context::Saved::State(state)) => state,
+        _ => Value::Null,
+    };
+    kits.inner.journals.settle_state(key, state);
 }
 
 /// What others changed since the call's `basis` (`others`): their entries merged, a shift of

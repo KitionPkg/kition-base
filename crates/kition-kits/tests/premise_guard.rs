@@ -49,6 +49,10 @@ fn kit(name: &str) -> &'static KitDefinition {
     if name.starts_with("pid") {
         manifest["agent"]["partIds"] = json!("slide");
     }
+    // One named `draft…` keeps drafts (`agent.drafts`).
+    if name.starts_with("draft") {
+        manifest["agent"]["drafts"] = json!(true);
+    }
     KitDefinition::from_manifest(&manifest).unwrap_or_else(|error| panic!("{error}"))
 }
 
@@ -4165,6 +4169,36 @@ async fn a_failed_run_tells_the_later_steps_that_are_wrong_too() {
     let refused = f.refused(ME, "run", json!({ "basis": f.revision(ME).await, "steps": steps })).await;
     assert_eq!(refused["error"]["index"], 1, "{refused}");
     assert!(!refused["error"]["message"].as_str().is_some_and(|said| said.contains("Premise plan unavailable")), "{refused}");
+    f.shutdown().await;
+}
+
+/// regressions/issue-own-caret-taken-for-the-persons: a run without an editor deletes the shape the caret
+/// is in and saves nothing. The caret stands elsewhere then, which is the agent's doing: no later call says
+/// that the person changed something, and the run is undone on the revision it answered.
+#[tokio::test]
+async fn the_caret_an_unsaved_run_moved_is_the_agents_own() {
+    let env = "KITION_KIT_MOCK_PARTS=deck KITION_KIT_MOCK_CARET=1";
+    let Some(f) = Fixture::with("draftcaret", env, DECK, |kits| kits.with_headless_drafts()) else { return };
+    let delete = |id: &str| json!({ "command": "shape.delete", "on": [id] });
+    for draft in [false, true] {
+        let basis = f.ok(ME, "inspect", json!({})).await["revision"].clone();
+        let mut input = json!({ "steps": [delete("shape:1")], "save": false });
+        if draft {
+            input["draft"] = json!(true);
+        } else {
+            input["basis"] = basis;
+        }
+        let ran = f.ok(ME, "run", input).await;
+        assert_eq!(ids(&ran["changes"]["deleted"]), ["shape:1"], "{ran}");
+        let checked = f.ok(ME, "check", json!({ "basis": ran["revision"], "draft": draft })).await;
+        assert!(checked.get("others").is_none(), "draft {draft}: nobody else changed anything: {checked}");
+        let undo = json!({ "basis": ran["revision"], "steps": [{ "command": "edit.undo" }], "save": false, "draft": draft });
+        let undone = f.ok(ME, "run", undo).await;
+        assert!(undone.get("others").is_none(), "draft {draft}: {undone}");
+        let next = json!({ "basis": undone["revision"], "steps": [text_of("shape:1", "Mine")], "save": false, "draft": draft });
+        let ran = f.ok(ME, "run", next).await;
+        assert!(ran.get("others").is_none(), "draft {draft}: {ran}");
+    }
     f.shutdown().await;
 }
 

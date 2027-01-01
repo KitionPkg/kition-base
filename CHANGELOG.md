@@ -13,6 +13,8 @@ by revision; the commit a version was built from has the tag `v<version>`.
   refuses for everybody says why (`refused`: `read-only`, `not-allowed`), which `ai/commands` now answers.
 - An agent's run of several steps in the open editor may edit and delete the agent's own comments. The copy that the
   steps are planned on took them for somebody else's, so the run was refused.
+- The caret that an agent's unsaved run moves without an editor, as by deleting the paragraph it was in, is the agent's
+  doing. The next answer said that the person had changed something, and `edit.undo` on the run's revision was refused.
 - `<prefix>_create` and `<prefix>_export` take the next free name where a deleted file of that name has left a draft,
   and create says why. The new file took the old one's draft for its own. A new file is no longer taken for a deleted one
   with the same content, with its comments, as two blank files have, and a program that had a deleted file open makes a

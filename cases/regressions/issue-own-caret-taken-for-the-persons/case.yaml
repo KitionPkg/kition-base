@@ -1,0 +1,18 @@
+format: 1
+id: regressions/issue-own-caret-taken-for-the-persons
+feature: sdk.agent.premise-guard
+intent: >-
+  A run without an editor that saves nothing deletes what the caret is in, so the caret stands
+  elsewhere afterwards. That is the agent's doing: the next answer names no change of the person's
+  (`others`), and a write or `edit.undo` on the revision the run answered is not refused for it, on
+  the file and on a draft.
+layer: gate
+source: { kind: issue, from: "a check of a document after an envelope was made of it (2027-01-01)", license: owned }
+input: []
+steps:
+  - exec: { cmd: [cargo, build, -q, -p, kition-kit-mock] }
+  - exec: { cmd: [cargo, test, -q, -p, kition-kits, --test, premise_guard, the_caret_an_unsaved_run_moved] }
+expected:
+  - { actual: out:exec, compare: exit, value: 0 }
+since: "2027-01-01"
+timeout_s: 600
