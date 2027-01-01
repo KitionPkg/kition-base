@@ -722,7 +722,11 @@ function planChanges(scratch: KitModuleDocument, before: Uint8Array): unknown {
   return answer.changes
 }
 
-export async function premisePlan(params: Record<string, unknown>, source?: KitModuleDocument): Promise<unknown> {
+/**
+ * A premise plan: the agent's operations and steps on a copy of the document. The steps run as
+ * `origin`, who the run itself runs them as: a comment of the agent's own is theirs on the copy too.
+ */
+export async function premisePlan(params: Record<string, unknown>, source?: KitModuleDocument, origin: Origin = { kind: 'agent', principal: 'agent' }): Promise<unknown> {
   if (params.action === 'begin' || params.action === 'advance') {
     const steps = params.steps
     const ops = params.ops
@@ -782,7 +786,7 @@ export async function premisePlan(params: Record<string, unknown>, source?: KitM
         if (!scratch.executeAs) throw new Error('the kit cannot execute premise plans as the agent')
         let result: string
         try {
-          result = scratch.executeAs(step.command, JSON.stringify(step.params ?? {}), encodeOrigin({ kind: 'agent', principal: 'premise-plan' }))
+          result = scratch.executeAs(step.command, JSON.stringify(step.params ?? {}), encodeOrigin(origin))
         } catch (error) {
           // The step fails as running it would: its own error, which names the step.
           throw new KitPlanStepError(firstStep + index, step.command, paramsRefusal(error) ?? commandFailure(error) ?? error)
@@ -1697,7 +1701,7 @@ export async function handle(request: KitEngineRequest): Promise<{ value: unknow
       return { value: kitModuleCommands(typeof open.agentCommands === 'function' ? open.agentCommands() : open.commands()) }
     }
     case 'premiseRead': {
-      if (request.name === 'plan') return { value: await premisePlan(request.params) }
+      if (request.name === 'plan') return { value: await premisePlan(request.params, undefined, request.origin) }
       const open = opened()
       if (typeof open.premiseRead !== 'function') throw new KitEngineRefusal(UNSUPPORTED_REASON, 'the kit cannot answer premise reads in its editor')
       const read = () => JSON.parse(open.premiseRead!(request.name, JSON.stringify(request.params))) as unknown

@@ -1,0 +1,14 @@
+format: 1
+id: regressions/issue-plan-own-comment
+feature: sdk.agent.live-editor
+intent: >-
+  A run of several steps in the open editor edits a comment the agent wrote: the copy the steps are
+  planned on runs them as the agent the run is for, not as somebody else.
+layer: gate
+source: { kind: issue, from: "found while the comment rights of a run without an editor were checked (2027-01-01)", license: owned }
+input: []
+steps:
+  - exec: { cmd: [pnpm, exec, vitest, run, packages/kit-editor/src/engine/kitEngine.plan.test.ts, packages/kit-editor/src/useKitSession.test.tsx, -t, "plan"] }
+expected:
+  - { actual: out:exec, compare: exit, value: 0 }
+since: "2027-01-01"

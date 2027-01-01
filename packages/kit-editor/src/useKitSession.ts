@@ -1285,7 +1285,7 @@ export function useKitSession<T>(host: HostConnection, manifest: KitModuleManife
         const open = opened()
         // A plan runs the agent's operations and steps on a copy, so it runs what the engine will run.
         const planned = method === 'plan' && latestOptions.current.agentAttachments ? await keptPlan(params, open) : params
-        return await open.premiseRead(method, planned)
+        return await (method === 'plan' ? open.premiseRead(method, planned, agentOrigin()) : open.premiseRead(method, planned))
       } catch (error) {
         throw error instanceof KitPlanStepError ? planStepFailure(error) : error
       }

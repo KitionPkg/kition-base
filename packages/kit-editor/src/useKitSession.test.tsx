@@ -1619,7 +1619,7 @@ describe('useKitSession', () => {
         await hostPeer.request('ai/premise', { method: 'plan', params: { action: 'begin', ops: [op], steps: [given], step: 1 } })
       })
       expect(batch).toHaveBeenCalledWith({ ops: [{ ...op, params: engineParams }] })
-      expect(premiseRead).toHaveBeenCalledWith('plan', { action: 'begin', ops: [{ ...op, params: engineParams }], steps: [{ ...given, params: engineParams }], step: 1 })
+      expect(premiseRead).toHaveBeenCalledWith('plan', { action: 'begin', ops: [{ ...op, params: engineParams }], steps: [{ ...given, params: engineParams }], step: 1 }, expect.objectContaining({ kind: 'agent' }))
     })
 
     it("does the same on the agent's draft", async () => {
@@ -2137,6 +2137,22 @@ describe('useKitSession', () => {
    * error with the step it names (`data.step`), as `ai/run` answers a failed step, so the host
    * answers it rather than a failure to plan; the plan's own failure names no step.
    */
+  describe('a premise plan', () => {
+    it("runs its steps as the run does, so a comment of the agent's own is its own there too", async () => {
+      const { hostPeer, doc, session } = await mount(undefined, false, false, {}, { canComment: true, commentCommands: ['layer.new'] })
+      const premiseRead = vi.fn(async () => ({}))
+      Object.assign(doc, { premiseRead })
+      const steps = [{ command: 'layer.new', params: {} }]
+      await act(async () => {
+        await hostPeer.request('ai/premise', { method: 'plan', params: { action: 'begin', steps } })
+        await hostPeer.request('ai/run', { steps, save: false })
+      })
+      const origin = { kind: 'agent', principal: 'carol', label: 'ai/run' }
+      expect(premiseRead).toHaveBeenCalledWith('plan', { action: 'begin', steps }, origin)
+      expect(session.run.mock.calls).toEqual([['layer.new', {}, null, expect.objectContaining({ origin })]])
+    })
+  })
+
   describe("a premise plan's failed step", () => {
     it('answers the step, its reason or code, and the engine\'s errors', async () => {
       const { hostPeer, doc } = await mount()

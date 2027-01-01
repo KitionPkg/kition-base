@@ -40,8 +40,10 @@ it.each([
     inspect() { return '{}' }
     commands() { return '[]' }
     applied: unknown[] = []
-    executeAs(command: string, params: string) {
+    ranAs: unknown[] = []
+    executeAs(command: string, params: string, origin: string) {
       this.applied.push({ command, params: JSON.parse(params) })
+      this.ranAs.push(JSON.parse(origin))
       this.value += this.part
       return '{}'
     }
@@ -59,7 +61,9 @@ it.each([
   await handle({ method: 'open', manifest, name: 'a.counter', bytes: new ArrayBuffer(0), lent: null })
   live.part = 3
   await handle({ method: 'execute', command: 'increment', params: {}, origin: { kind: 'agent', principal: 'test' } })
-  const plan = async (params: Record<string, unknown>) => (await handle({ method: 'premiseRead', name: 'plan', params })).value
+  // The steps run as the agent's run does: a comment of its own is its own on the copy too.
+  const origin = { kind: 'agent', principal: 'user:me', label: 'ai/run' } as const
+  const plan = async (params: Record<string, unknown>) => (await handle({ method: 'premiseRead', name: 'plan', params, origin })).value
   const first = await plan({ action: 'begin', steps: [steps[0]] }) as { token: string }
   try {
     expect(first).toMatchObject({ token: expect.any(String), changes: { delta: 3 }, beforeState: { part: 3 }, state: { part: 3 } })
@@ -69,6 +73,7 @@ it.each([
       })
     }
     expect(copy.applied).toEqual(steps)
+    expect(copy.ranAs).toEqual(steps.map(() => ['agent', 'user:me', 'ai/run']))
     expect(copy.value).toBe(3 * (1 + steps.length))
     expect(live.value).toBe(3)
   } finally {

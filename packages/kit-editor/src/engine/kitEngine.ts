@@ -167,7 +167,7 @@ export type KitEngineRequest =
   | { method: 'modelDescribe' }
   | { method: 'modelBatch'; request: Record<string, unknown> }
   | { method: 'modelReply'; value: unknown }
-  | { method: 'premiseRead'; name: string; params: Record<string, unknown> }
+  | { method: 'premiseRead'; name: string; params: Record<string, unknown>; origin?: Origin }
   | { method: 'inspectAt'; context: KitCallContext; part?: number; agent?: boolean }
 
 /** The engine-tools capability's methods (kit editors U8b), each answering JSON. */
@@ -682,8 +682,9 @@ export class KitEngine {
     return (await this.call({ method: 'modelVersion' })) as string
   }
 
-  async premiseRead(name: string, params: Record<string, unknown>) {
-    return this.call({ method: 'premiseRead', name, params })
+  /** A premise read; a `plan` runs the agent's steps on a copy as `origin`, the origin the run itself has. */
+  async premiseRead(name: string, params: Record<string, unknown>, origin?: Origin) {
+    return this.call({ method: 'premiseRead', name, params, ...(origin ? { origin } : {}) })
   }
 
   /**
