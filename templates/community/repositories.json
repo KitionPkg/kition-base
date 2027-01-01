@@ -64,6 +64,11 @@
       "profile": "kit",
       "title": "Kition Design",
       "github": "KitionAI/kition-design",
+      "build": [
+        "cargo test --workspace",
+        "cargo build --release -p {{repo}}",
+        "cd web && pnpm install && pnpm engine && pnpm test:make && pnpm test:sizes"
+      ],
       "description": "Kition Design: a graphic design editor for posters, covers and social posts, for people and AI agents",
       "fonts": true
     },
