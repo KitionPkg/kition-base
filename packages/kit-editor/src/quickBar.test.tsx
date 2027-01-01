@@ -342,6 +342,7 @@ describe('the customize dialog\'s quick access page', () => {
 
   it('restores the host\'s configuration: hides, every arranged place, and the display mode', async () => {
     const { customize: kept, ui } = open({ config: { layout, personal: ['command:image.insert'], personalLayout: { quick: ['-command:format.bold'], 'menu:Insert': ['command:image.insert'] }, personalMode: 'menus' } })
+    localStorage.setItem('kui.mode.kit.test', 'menus')
     await customize()
     expect(listed()).toEqual(['command:table.insert'])
     await click(document.querySelector('.kui-dialog [data-action="restore"]'))
@@ -350,6 +351,7 @@ describe('the customize dialog\'s quick access page', () => {
     await save()
     expect(kept).toHaveBeenLastCalledWith({ hide: [] })
     expect(ui.get()).toMatchObject({ personal: [], personalLayout: {}, personalMode: null })
+    expect(localStorage.getItem('kui.mode.kit.test')).toBeNull()
   })
 
   it('does not offer what is in something the host hides', async () => {

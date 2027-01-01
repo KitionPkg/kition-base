@@ -45,7 +45,8 @@ export function ElementMenu({ at, label, onClose }: { at: ElementMenuState; labe
   const canAdd = !inBar && at.quick !== false && found !== null && !found.render
   const canRemove = inBar && quickRemovable(ui.config, id)
   // The host's own buttons stay (UI-C13): a person moves them, and takes off a copy they made.
-  const canHide = !id.startsWith(HOST_PREFIX)
+  // A kit's own row it did not declare stays too: it is not in Customize, which could not bring it back.
+  const canHide = !id.startsWith(HOST_PREFIX) && !(id.startsWith('control:') && label === null)
   const act = (change: () => void) => () => {
     onClose()
     change()

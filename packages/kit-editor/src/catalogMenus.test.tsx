@@ -212,7 +212,9 @@ describe('catalog menu tabs', () => {
 
   it('offers a right-click Hide on a kit row as on an engine row (protocol section 9: every menu row)', () => {
     const catalog = [row(['Window'], 'Layers', 'kit:panel.layers'), row(['Window'], 'Open', 'file.open')]
-    render(app(fakeEditor(store({}, () => undefined, async () => undefined)), <Catalog catalog={catalog} />))
+    const editor = fakeEditor(store({}, () => undefined, async () => undefined))
+    Object.assign(editor.host, { declaration: { menus: catalog } })
+    render(app(editor, <Catalog catalog={catalog} />))
     click(byTestId('k-menu-Window'))
     contextMenu(byUiId('control:panel.layers'))
     expect(byTestId('k-hide-element')).not.toBeNull()
@@ -220,6 +222,15 @@ describe('catalog menu tabs', () => {
     expect(byTestId('k-hide-element')).toBeNull()
     contextMenu(byUiId('command:file.open'))
     expect(byTestId('k-hide-element')).not.toBeNull()
+  })
+
+  it('offers no Hide on a kit row the kit does not declare: Customize could not bring it back', () => {
+    const catalog = [row(['Window'], 'Layers', 'kit:panel.layers'), row(['Window'], 'Open', 'file.open')]
+    render(app(fakeEditor(store({}, () => undefined, async () => undefined)), <Catalog catalog={catalog} />))
+    click(byTestId('k-menu-Window'))
+    contextMenu(byUiId('control:panel.layers'))
+    expect(byTestId('k-hide-customize')).not.toBeNull()
+    expect(byTestId('k-hide-element')).toBeNull()
   })
 
   it('a kit row follows hides and disables of its catalog menu', () => {

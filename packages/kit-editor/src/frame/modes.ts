@@ -43,6 +43,15 @@ export function writeStoredMode(kit: string, mode: DisplayMode) {
   }
 }
 
+/** Forgets the person's mode for `kit`. */
+export function clearStoredMode(kit: string) {
+  try {
+    localStorage.removeItem(modeStorageKey(kit))
+  } catch {
+    // No storage: nothing was kept.
+  }
+}
+
 /** The host's `ui.modes`, parsed: null `allowed` allows every mode, null `default` presets none. */
 export type ModeRules = { allowed: readonly DisplayMode[] | null; default: DisplayMode | null }
 

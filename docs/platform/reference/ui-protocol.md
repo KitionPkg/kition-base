@@ -2072,7 +2072,7 @@ host-hidden parent.
   configuration changes during a run, the next refused step stops the run with the same
   refusal.
 - **UI-C7** The editor opens in the first of these that the kit draws and `modes.allowed` includes:
-  the person's mode (`personal.mode`, or the page's stored one when the host does not keep it),
+  the person's mode (`personal.mode`, or the page's stored one when the host has none),
   `modes.default`, Menus for a read-only document, the kit's `ui.display`, `classic`; else in the
   first mode that is allowed. When the host allows only modes the kit does not draw, the kit's own are
   allowed. Invalid entries of `modes` are dropped one by one (UI-C4).

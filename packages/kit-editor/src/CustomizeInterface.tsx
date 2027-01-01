@@ -4,6 +4,7 @@ import type { KitUiElement } from '@kition/kit-ui-protocol'
 import { CustomizeDialog, offeredIn, type CustomizePage, type QuickChoice, type QuickPage } from './CustomizeDialog'
 import { quickIds, quickLayout, quickRemovable } from './QuickBar'
 import { useKitEditor } from './editor'
+import { clearStoredMode } from './frame/modes'
 import { buttonLabel } from './uiConfig'
 import { useUi } from './uiContext'
 import { useElementItems } from './uiElements'
@@ -26,7 +27,7 @@ function whereOf(element: KitUiElement, byId: ReadonlyMap<string, KitUiElement>)
 }
 
 export function CustomizeInterface({ catalog, page, onSave, onClose }: { catalog: readonly KitUiElement[]; page?: CustomizePage; onSave: (change: PersonalChange) => void; onClose: () => void }) {
-  const { t } = useKitEditor()
+  const { t, host } = useKitEditor()
   const { config, locale } = useUi()
   const { item } = useElementItems()
   // As it opens: the lists stay still under the person's hands.
@@ -76,6 +77,7 @@ export function CustomizeInterface({ catalog, page, onSave, onClose }: { catalog
       }}
       onSave={(hide, bar) => {
         const changed = bar && (bar.restored || bar.ids.join('\n') !== quick.ids.join('\n'))
+        if (bar?.restored) clearStoredMode(host.kit.id)
         onSave({ hide, ...(changed ? { layout: quickLayout(bar.restored ? { ...config, personalLayout: {} } : config, bar.ids) } : {}), ...(bar?.restored ? { mode: null } : {}) })
       }}
       onClose={onClose}

@@ -15,29 +15,29 @@ export type DisplayModeState = {
 }
 
 /**
- * The person's display mode: one of their choices the host keeps (capability `customize`), else a
- * value in the page's storage (UI-C7); `failed` hears that the host could not keep it. `areas` is false for a frame without tabs, where Menus and Classic
- * draw the same: it then shows Menus, and offers no choice.
+ * The person's display mode: one of their choices the host keeps (capability `customize`), else the
+ * value in the page's storage (UI-C7), which is written either way: a host may not have a mode yet,
+ * or not keep it. `failed` hears that the host could not keep it. `areas` is false for a frame
+ * without tabs, where Menus and Classic draw the same: it then shows Menus, and offers no choice.
  */
 export function useDisplayMode(host: HostConnection, areas = true, failed?: (error: unknown) => void): DisplayModeState {
   const { modes, personalMode } = useSyncExternalStore(host.ui.subscribe, host.ui.get)
   const kit = host.kit.id
   const keeps = host.ui.customizable
   const [stored, setStored] = useState(() => readStoredMode(kit))
+  // Restore defaults clears the page's value as it changes the store.
+  const own = keeps ? (personalMode ?? readStoredMode(kit)) : stored
   const supported = host.declaration?.modes
   const allowed = areas ? allowedModes(modes, supported) : (['menus'] as const)
-  const chosen = areas ? chosenMode({ stored: keeps ? personalMode : stored, rules: modes, kit: host.display, readOnly: host.readOnly === true, ...(supported ? { supported } : {}) }) : 'menus'
+  const chosen = areas ? chosenMode({ stored: own, rules: modes, kit: host.display, readOnly: host.readOnly === true, ...(supported ? { supported } : {}) }) : 'menus'
   const { ui } = host
   const latest = useRef(failed)
   latest.current = failed
   const choose = useCallback(
     (mode: DisplayMode) => {
-      if (keeps) {
-        ui.changePersonal({ mode }).catch((error: unknown) => latest.current?.(error))
-        return
-      }
       writeStoredMode(kit, mode)
-      setStored(mode)
+      if (keeps) ui.changePersonal({ mode }).catch((error: unknown) => latest.current?.(error))
+      else setStored(mode)
     },
     [keeps, kit, ui],
   )
