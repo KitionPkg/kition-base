@@ -528,7 +528,8 @@ fn stand_in(c: C) -> Option<f32> {
 
 /// The box, in em of its size, of each letter of an equation's text set in a missing Cambria Math:
 /// a letter stands 0.99 em above the baseline and 0.21 em below whatever its ink. A digit stands
-/// at least 0.705 em above it; operators and other signs keep their ink.
+/// at least 0.705 em above it; operators and other signs keep their ink, and so does normal text,
+/// which has a font of its own.
 const STAND_IN_LETTER_BOX: (f32, f32) = (0.99, 0.21);
 const STAND_IN_DIGIT_HEIGHT: f32 = 0.705;
 
@@ -539,7 +540,8 @@ const STAND_IN_LIMITS: (f32, f32) = (1.27, 0.627);
 
 /// Scripts beside a big operator set in a missing Cambria Math, in em of the base size: the
 /// superscript's baseline over the baseline, the subscript's under it at least, and the highest the
-/// subscript's top may stand; in a display equation, then inline.
+/// subscript's top may stand; beside one in the size of a display equation or grown taller than its
+/// sign, then inline.
 const STAND_IN_OP_SCRIPTS: [(f32, f32, f32); 2] = [(0.793, 0.63, 0.16), (0.574, 0.405, 0.385)];
 
 /// The box of a big operator in a display equation set in a missing Cambria Math, in em of the
@@ -959,14 +961,25 @@ impl<F: MathFonts> Ctx<'_, F> {
     }
 
     /// A text atom with caret slots at its character boundaries (`k0`: the unit offset of its
-    /// first character).
+    /// first character). `normal`: of normal text, set in a font of its own.
     #[allow(clippy::too_many_arguments)]
-    fn text_atom(&self, face: Fi, text: &str, size: f32, level: u8, color: Rgb, synth: (bool, bool), path: &[(usize, usize)], k0: usize) -> Bx {
+    fn text_atom(
+        &self,
+        face: Fi,
+        text: &str,
+        size: f32,
+        level: u8,
+        color: Rgb,
+        synth: (bool, bool),
+        normal: bool,
+        path: &[(usize, usize)],
+        k0: usize,
+    ) -> Bx {
         let mut b = self.glyphs(face, text, size, level, color, synth);
-        if self.stand_in && text.chars().any(char::is_alphabetic) {
+        if self.stand_in && !normal && text.chars().any(char::is_alphabetic) {
             b.a = b.a.max(STAND_IN_LETTER_BOX.0 * size);
             b.d = b.d.max(STAND_IN_LETTER_BOX.1 * size);
-        } else if self.stand_in && text.chars().any(|c| c.is_ascii_digit()) {
+        } else if self.stand_in && !normal && text.chars().any(|c| c.is_ascii_digit()) {
             b.a = b.a.max(STAND_IN_DIGIT_HEIGHT * size);
         }
         let cuts = std::mem::take(&mut b.cuts);
@@ -1015,7 +1028,7 @@ impl<F: MathFonts> Ctx<'_, F> {
             for (k, text, face) in runs {
                 let synth =
                     if face == rs.face { (rs.synth_bold, rs.synth_italic) } else { (bold && self.fonts.weight(&self.f(face)) < 600.0, false) };
-                let mut b = self.text_atom(face, &text, size, 0, color, synth, path, u0 + k);
+                let mut b = self.text_atom(face, &text, size, 0, color, synth, true, path, u0 + k);
                 b.glyph = None;
                 out.push(RunPart::Atom(b.cls(Cls::Ord)));
             }
@@ -1029,7 +1042,7 @@ impl<F: MathFonts> Ctx<'_, F> {
         let flush = |cur: &mut String, k0: usize, face: Option<Fi>, synth: (bool, bool), out: &mut Vec<RunPart>| {
             if !cur.is_empty() {
                 let f = face.unwrap_or(self.face);
-                let b = self.text_atom(f, cur, size, st.level, color, synth, path, u0 + k0);
+                let b = self.text_atom(f, cur, size, st.level, color, synth, false, path, u0 + k0);
                 out.push(RunPart::Atom(b.cls(Cls::Ord)));
                 cur.clear();
             }
@@ -1092,7 +1105,7 @@ impl<F: MathFonts> Ctx<'_, F> {
             }
             if cls != Cls::Ord {
                 let f = face.unwrap_or(self.face);
-                let b = self.text_atom(f, &ch.to_string(), size, st.level, color, asked, path, u0 + k);
+                let b = self.text_atom(f, &ch.to_string(), size, st.level, color, asked, false, path, u0 + k);
                 out.push(RunPart::Atom(b.cls(cls)));
                 continue;
             }
@@ -1115,7 +1128,10 @@ impl<F: MathFonts> Ctx<'_, F> {
                 let loc = lim_loc.unwrap_or(if is_integral(*chr) { LimLoc::SubSup } else { LimLoc::UndOvr });
                 let loc = if st.display { loc } else { LimLoc::SubSup };
                 let size = self.size(st);
-                let content = if *grow { e.a + e.d } else { 0.0 };
+                // It grows over what is taller than the sign itself.
+                let plain = self.glyphs(self.face_of(*chr), &chr.to_string(), size, 0, self.color, (false, false));
+                let plain = plain.a + plain.d;
+                let content = if *grow && (st.display || e.a + e.d > plain) { e.a + e.d } else { 0.0 };
                 let op = self.big_operator(*chr, st.display, *grow, content, size).unwrap_or_else(|| {
                     let gid = self.fonts.glyph(&self.f(self.face), *chr);
                     if gid != 0 {
@@ -1126,6 +1142,7 @@ impl<F: MathFonts> Ctx<'_, F> {
                     }
                 });
                 let op = op.named(*chr);
+                let large = st.display || op.a + op.d > plain + 0.01 * size;
                 // Centre the operator on the math axis.
                 let dy = self.axis(st) - (op.a - op.d) / 2.0;
                 let mut ob = Bx { w: op.w, ..Default::default() };
@@ -1141,7 +1158,7 @@ impl<F: MathFonts> Ctx<'_, F> {
                     LimLoc::UndOvr => self.limits(ob, sub, sup, ic, st, true),
                     LimLoc::SubSup => {
                         ob.ic = ic;
-                        self.attach_op(ob, sub, sup, st)
+                        self.attach_op(ob, sub, sup, st, large)
                     }
                 };
                 vec![opb.cls(Cls::Op), e]
@@ -1214,15 +1231,15 @@ impl<F: MathFonts> Ctx<'_, F> {
         out
     }
 
-    /// Limits beside a big operator: the superscript at its advance, the subscript tucked left
-    /// under the slant by the italic correction.
-    fn attach_op(&self, base: Bx, sub: Option<Bx>, sup: Option<Bx>, st: St) -> Bx {
+    /// Limits beside a big operator, which is taller than its sign (`large`) or not: the superscript at
+    /// its advance, the subscript tucked left under the slant by the italic correction.
+    fn attach_op(&self, base: Bx, sub: Option<Bx>, sup: Option<Bx>, st: St, large: bool) -> Bx {
         let ic = base.ic;
         let mut b = base;
         b.ic = 0.0;
         let (bw, bd) = (b.w, b.d);
         if self.stand_in {
-            let (up, down, top) = STAND_IN_OP_SCRIPTS[usize::from(!st.display)];
+            let (up, down, top) = STAND_IN_OP_SCRIPTS[usize::from(!large)];
             let size = self.size(st);
             let space = self.k(C::SpaceAfterScript, st);
             let mut out = Bx { w: bw, first: b.first, last: b.last, ..Default::default() };
@@ -1252,7 +1269,8 @@ impl<F: MathFonts> Ctx<'_, F> {
         out
     }
 
-    /// Sub/superscripts after `base`. `char_base`: the base is a single character (no baseline drop).
+    /// Sub/superscripts after `base`. `char_base`: the base is a single character, or stands as one (no
+    /// baseline drop).
     fn attach(&self, base: Bx, sub: Option<Bx>, sup: Option<Bx>, st: St, char_base: bool) -> Bx {
         let (bw, ba, bd, ic) = (base.w, base.a, base.d, base.ic);
         let (first, last) = (base.first, base.last);
@@ -1453,7 +1471,9 @@ impl<F: MathFonts> Ctx<'_, F> {
             MNode::Frac { kind, num, den } => self.frac(*kind, num, den, st, d),
             MNode::Script { kind, base, sub, sup } => {
                 let b = self.sub(0, base, st, d);
-                let char_base = b.glyph.is_some();
+                // In a missing Cambria Math a script stands by a word as it does by a letter.
+                let word = self.stand_in && !base.is_empty() && base.iter().all(|node| matches!(node, MNode::Run(_)));
+                let char_base = b.glyph.is_some() || word;
                 let sub_b = if matches!(kind, ScriptKind::Sub | ScriptKind::SubSup | ScriptKind::Pre) {
                     Some(self.sub(1, sub, st.script().cramp(), d))
                 } else {
@@ -1689,7 +1709,8 @@ impl<F: MathFonts> Ctx<'_, F> {
                     }
                     (su, sd)
                 };
-                let pad = em * 0.08;
+                // In a missing Cambria Math the rule is as wide as the wider of the two.
+                let pad = if self.stand_in { 0.0 } else { em * 0.08 };
                 let w = n.w.max(dn.w) + 2.0 * pad;
                 let (nw, dw) = (n.w, dn.w);
                 let mut out = Bx { w, ..Default::default() };
@@ -2544,6 +2565,67 @@ mod tests {
         let baselines = |m: &MathLayout<u8>| runs(m).iter().map(|r| r.2).collect::<Vec<_>>();
         assert_eq!(baselines(&without), baselines(&with_rule));
         assert!(!without.items.iter().any(|i| matches!(i, MItem::Rect { .. })));
+    }
+
+    /// A run of normal text.
+    fn normal(text: &str) -> MNode {
+        MNode::Run(MRun { text: text.into(), nor: true, font: Some("Body".into()), size: Some(20.0), ..Default::default() })
+    }
+
+    #[test]
+    fn normal_text_keeps_its_ink_where_cambria_math_is_missing() {
+        // Its letters are in a font of their own, here 0.7 em tall: no taller than that font has them.
+        let letter = stand_in_nodes(vec![normal("a")], 20.0, false);
+        assert!((letter.ascent - 14.0).abs() < 1e-3 && letter.descent.abs() < 1e-3, "{} {}", letter.ascent, letter.descent);
+        // So a denominator of it stands closer under the rule than one of an equation's letters.
+        let frac = |num: MNode, den: MNode| {
+            let frac = MNode::Frac { kind: FracKind::Bar, num: vec![num], den: vec![den] };
+            runs(&stand_in_nodes(vec![frac], 20.0, true)).iter().map(|r| r.2).collect::<Vec<_>>()
+        };
+        let own = frac(normal("a"), normal("b"));
+        let letters = runs(&stand_in("a/b", 20.0, 20.0, true)).iter().map(|r| r.2).collect::<Vec<_>>();
+        assert!((own[0] - letters[0]).abs() < 1e-3 && (own[1] + 0.669 * 20.0).abs() < 1e-3 && letters[1] < own[1] - 3.0, "{own:?} {letters:?}");
+    }
+
+    #[test]
+    fn a_script_stands_by_a_word_as_by_a_letter_where_cambria_math_is_missing() {
+        let rise = |base: MNode| {
+            let script = MNode::Script { kind: ScriptKind::Sup, base: vec![base], sub: Vec::new(), sup: vec![normal("2")] };
+            let r = runs(&stand_in_nodes(vec![script], 20.0, false));
+            r[1].2 - r[0].2
+        };
+        let sized = |text: &str| MNode::Run(MRun { text: text.into(), size: Some(20.0), ..Default::default() });
+        for base in [normal("v"), normal("mv"), sized("v"), sized("mv")] {
+            let of = format!("{base:?}");
+            assert!((rise(base) - 0.368 * 20.0).abs() < 1e-3, "{of}");
+        }
+    }
+
+    #[test]
+    fn a_fraction_is_as_wide_as_its_wider_part_where_cambria_math_is_missing() {
+        let whole = stand_in("ab/c", 20.0, 20.0, false);
+        let part = stand_in("ab", 20.0, 20.0, false);
+        assert!((whole.width - part.width * 0.71).abs() < 1e-2, "{} {}", whole.width, part.width);
+    }
+
+    #[test]
+    fn an_operator_grown_over_tall_text_has_its_scripts_where_a_large_one_has_them() {
+        let lay = |e: MNode| {
+            let arg = |text: &str| vec![MNode::Run(MRun { text: text.into(), ..Default::default() })];
+            let (sub, sup, e) = (arg("1"), arg("2"), vec![e]);
+            let sum = MNode::Nary { chr: '∑', lim_loc: None, grow: true, sub_hide: false, sup_hide: false, sub, sup, e };
+            let text = Base { size: 20.0, color: Rgb(0, 0, 0), font: "Body".into() };
+            let math = Math { nodes: vec![sum], ..Default::default() };
+            let r = runs(&layout_equation(&Lent(true), &math, "", &text, false, 400.0, &MathProps::default(), &mut 0));
+            let at = |t: &str| r.iter().find(|r| r.0 == t).map(|r| r.2).unwrap_or_else(|| panic!("{t} in {r:?}"));
+            (at("2") - at("a"), at("a") - at("1"))
+        };
+        let close = |a: (f32, f32), b: (f32, f32)| (a.0 - b.0).abs() < 1e-3 && (a.1 - b.1).abs() < 1e-3;
+        // Normal text is 0.7 em tall here, no taller than the sign; a letter of the equation is 1.2 em.
+        let low = lay(normal("a"));
+        assert!(close(low, (0.574 * 20.0, 0.405 * 20.0)), "{low:?}");
+        let tall = lay(MNode::Run(MRun { text: "a".into(), ..Default::default() }));
+        assert!(close(tall, (0.793 * 20.0, 0.63 * 20.0)), "{tall:?}");
     }
 
     #[test]

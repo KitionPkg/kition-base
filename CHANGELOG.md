@@ -8,6 +8,9 @@ by revision; the commit a version was built from has the tag `v<version>`.
 - The transforms of a colour are worked out once, in `kition_office_core::display::transformed`: `tint` and
   `shade` mix it with white and black by the amount of light, so the outline a style gives a shape and the bands of a
   table style have the colours the Office formats mean, and the hue and saturation transforms turn and fade it.
+- Normal text in an equation for Cambria Math where that font is missing (`2 m/s`, the letters of a formula set in Times
+  New Roman) is as tall as its own font has it, so lines of such equations stand as close as the rest of the text; a
+  superscript stands by a word as it does by a letter.
 - A fraction given as a guide value (`geometry: {preset: "roundRect", adjust: {adj: 0.2}}`, or a text warp's) is refused
   with the value to write (`20000`). It was answered as done and was 0 in the file, a rectangle with square corners.
 - `<prefix>_run` refuses more than 50 steps, as its schema says, before anything runs.

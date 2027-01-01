@@ -1,0 +1,16 @@
+format: 1
+id: regressions/issue-math-normal-text
+feature: sdk.office.math-layout
+intent: >-
+  In an equation for Cambria Math where that font is missing, normal text keeps the heights of its own
+  font, a script stands by a word as it does by a letter, a fraction is as wide as its wider part, and an
+  operator grown over tall text has its scripts where a large operator has them.
+layer: gate
+source: { kind: synthetic, from: crates/kition-office-core/src/math/layout.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-office-core, filter: "math::layout::" }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2027-01-01"
+timeout_s: 120
