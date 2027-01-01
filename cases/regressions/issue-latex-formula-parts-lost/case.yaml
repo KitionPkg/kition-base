@@ -4,9 +4,10 @@ feature: sdk.office.math-latex
 intent: >-
   A formula given in LaTeX lost parts without a word: the blanks of \text, the lines parted by \\ outside an
   environment, the alignment of an array's columns (their letters stood in its first cell instead), and a
-  space in an operator's name, which became a comma. Now all of them are in the formula, what is not understood
-  is named, and every construct that is written reads back as the same formula, with braces only where they
-  say something.
+  space in an operator's name, which became a comma. Now all of them are in the formula, and so are an old
+  fraction or font switch (\over, {\bf x}) and the gap of a line (\\[2pt]), which stood in it as signs. A
+  script after \! or {} is that of what stands before. What is not understood is named, and every construct
+  that is written reads back as the same formula, with braces only where they say something.
 layer: gate
 dimension: conversion
 source: { kind: probe, from: a review of the LaTeX reader 2026-12-30, license: owned }

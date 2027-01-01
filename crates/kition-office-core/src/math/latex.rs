@@ -63,6 +63,11 @@ fn ends(t: &Tok) -> bool {
     }
 }
 
+/// An old command that says something of all that follows in its group, or of all before it too.
+fn is_switch(t: &Tok) -> bool {
+    matches!(t, Tok::Cmd(c) if matches!(c.as_str(), "rm" | "bf" | "over" | "atop"))
+}
+
 /// The style of the words a command takes, for the commands that take words.
 fn words_style(command: &str) -> Option<MSty> {
     Some(match command {
@@ -101,12 +106,21 @@ fn tokenize(s: &str, unread: &mut Vec<String>) -> Vec<Tok> {
                 let name = letters(&cs, i);
                 i += name.len();
                 if name.is_empty() {
-                    match cs.get(i) {
-                        Some('\\') => out.push(Tok::Row),
+                    let sign = cs.get(i);
+                    i += 1;
+                    match sign {
+                        Some('\\') => {
+                            out.push(Tok::Row);
+                            i += row_gap(&cs, i);
+                        }
+                        // It draws closer what stands beside it, and nothing stands between them.
+                        Some('!') => {}
                         Some(c) => out.push(Tok::Cmd(c.to_string())),
                         None => note(unread, "\\"),
                     }
-                    i += 1;
+                    continue;
+                }
+                if name == "negthinspace" {
                     continue;
                 }
                 let words = words_style(&name).and_then(|_| words(&cs, &mut i, unread));
@@ -120,10 +134,34 @@ fn tokenize(s: &str, unread: &mut Vec<String>) -> Vec<Tok> {
             '&' => out.push(Tok::Amp),
             ' ' | '\t' | '\n' | '\r' => {}
             '~' => out.push(Tok::Ch('\u{A0}')),
-            c => out.push(Tok::Ch(c)),
+            c => {
+                // It starts a comment in LaTeX. Who types one means the sign, so the text stays and is named.
+                if c == '%' {
+                    note(unread, "%");
+                }
+                out.push(Tok::Ch(c));
+            }
         }
     }
     out
+}
+
+/// How many characters at `at`, behind `\\`, only say how far the next line is: `*`, and a length in brackets
+/// (`[2pt]`).
+fn row_gap(cs: &[char], at: usize) -> usize {
+    let star = usize::from(cs.get(at) == Some(&'*'));
+    let open = star + blanks(cs, at + star).len();
+    if cs.get(at + open) != Some(&'[') {
+        return star;
+    }
+    let inside: Vec<char> = cs.iter().skip(at + open + 1).take(20).take_while(|c| **c != ']').copied().collect();
+    let close = open + 1 + inside.len();
+    let length: String = inside.into_iter().filter(|c| !c.is_ascii_whitespace()).collect();
+    let is_length = length.split_at_checked(length.len().saturating_sub(2)).is_some_and(|(number, unit)| {
+        let units = ["pt", "mm", "cm", "in", "ex", "em", "bp", "pc", "dd", "cc", "sp", "mu"];
+        number.parse::<f32>().is_ok() && units.contains(&unit)
+    });
+    if is_length && cs.get(at + close) == Some(&']') { close + 1 } else { star }
 }
 
 /// The ASCII letters at `at`: a command's name.
@@ -156,10 +194,10 @@ fn words(cs: &[char], i: &mut usize, unread: &mut Vec<String>) -> Option<String>
             '{' => level += 1,
             '}' => level -= 1,
             '~' => out.push('\u{A0}'),
-            // A formula among the words.
-            '$' => {
+            // A formula among the words, and a comment.
+            '$' | '%' => {
                 out.push(c);
-                note(unread, "$");
+                note(unread, c);
             }
             '\\' => {
                 let name = letters(cs, at + 1);
@@ -224,7 +262,8 @@ pub struct LatexRead {
     /// What `nodes` has not as the text means it, each as it is written: a command or an environment that
     /// is not known, a sign out of place, a brace or a `\left` that nothing closes, `{}` for an argument
     /// that is not there, the first characters of what is left of a text too long, and where one is nested too
-    /// deep. Empty when all of it was understood.
+    /// deep. Empty when all of it was understood. What only says how large something is, or how far from the
+    /// next, has no place in `nodes` and is not named: `\displaystyle`, `\dfrac`, `\big`, `\!`, `\\[2pt]`.
     pub unread: Vec<String>,
 }
 
@@ -330,35 +369,75 @@ impl Lp {
         let mut out: Arg = Vec::new();
         // What a script after it stands at: the nodes of the last atom, and whether braces hold them together.
         let (mut last, mut braced) = (0, false);
+        // The scripts it has there already, the one below and the one above.
+        let mut has = (false, false);
+        // Whether an empty group stands before the next token.
+        let mut apart = false;
         // The big operators whose operand stands in braces.
         let mut given = Vec::new();
+        // The letters an old font switch sets, up to the end of the group (`{\bf a b}`).
+        let mut font = None;
+        // What stands above `\over`.
+        let mut over = None;
         while let Some(tok) = self.peek().cloned().filter(|t| !ends(t)) {
+            let after_empty = std::mem::take(&mut apart);
             match tok {
                 Tok::Sup | Tok::Sub => {
-                    self.i += 1;
-                    let s = self.arg();
+                    let sup = tok == Tok::Sup;
+                    if !after_empty && if sup { has.1 } else { has.0 } {
+                        // A second one at the same place (`x^a^b`) is none of LaTeX: it stands at all before it.
+                        self.note(source(&tok));
+                    }
+                    let s = self.script_arg(font);
+                    // The other one of a pair after an empty group.
+                    let other = if sup { Tok::Sub } else { Tok::Sup };
+                    let pair = (after_empty && self.peek() == Some(&other)).then(|| self.script_arg(font));
+                    let atom_braced = self.peek() == Some(&Tok::Open);
+                    let atom = if pair.is_some() && !self.peek().is_some_and(is_switch) { in_font(self.atom(), font) } else { Vec::new() };
+                    let before = !atom.is_empty() && (atom_braced || !atom.first().is_some_and(stops));
+                    if before && let Some(pair) = pair {
+                        // They stand before the atom after them (`{}_a^b X`).
+                        let (sub, sup) = if sup { (pair, s) } else { (s, pair) };
+                        out.push(MNode::Script { kind: ScriptKind::Pre, base: atom, sub, sup });
+                        (last, braced, has) = (1, false, (false, false));
+                        continue;
+                    }
+                    let both = pair.is_some();
+                    has = if after_empty { (!sup || both, sup || both) } else { (has.0 || !sup, has.1 || sup) };
                     let base = out.split_off(out.len().saturating_sub(last));
-                    let nothing = braced && base.is_empty();
-                    if nothing {
-                        let made = script(base, braced, tok == Tok::Sup, s);
-                        out.extend(self.scripts_before(made));
-                    } else {
-                        out.extend(self.scripted(base, braced, tok == Tok::Sup, s));
+                    let mut made = self.scripted(base, braced, sup, s);
+                    if let Some(pair) = pair {
+                        made = self.scripted(made, false, !sup, pair);
                     }
+                    out.extend(made);
                     (last, braced) = (1, false);
-                }
-                Tok::Cmd(ref c) if matches!(c.as_str(), "limits" | "nolimits" | "displaystyle" | "textstyle") => {
-                    self.i += 1;
-                    if let Some(MNode::Nary { lim_loc, .. }) = out.last_mut() {
-                        match c.as_str() {
-                            "limits" => *lim_loc = Some(crate::math::LimLoc::UndOvr),
-                            "nolimits" => *lim_loc = Some(crate::math::LimLoc::SubSup),
-                            _ => {}
-                        }
+                    if !atom.is_empty() {
+                        (last, braced, has) = (atom.len(), atom_braced, (false, false));
+                        out.extend(atom);
                     }
+                }
+                Tok::Cmd(ref c) if matches!(c.as_str(), "displaystyle" | "textstyle") => self.i += 1,
+                Tok::Cmd(ref c) if matches!(c.as_str(), "limits" | "nolimits") => {
+                    self.i += 1;
+                    match out.last_mut() {
+                        Some(MNode::Nary { lim_loc, .. }) => {
+                            *lim_loc = Some(if c == "limits" { crate::math::LimLoc::UndOvr } else { crate::math::LimLoc::SubSup });
+                        }
+                        _ => self.note(source(&tok)),
+                    }
+                }
+                Tok::Cmd(ref c) if matches!(c.as_str(), "rm" | "bf") => {
+                    self.i += 1;
+                    font = Some(if c == "rm" { MSty::Plain } else { MSty::Bold });
+                }
+                Tok::Cmd(ref c) if matches!(c.as_str(), "over" | "atop") && over.is_none() => {
+                    self.i += 1;
+                    let num = self.operands(std::mem::take(&mut out), &std::mem::take(&mut given));
+                    over = Some((if c == "over" { FracKind::Bar } else { FracKind::NoBar }, merge_runs(num)));
+                    (last, braced, has) = (0, false, (false, false));
                 }
                 _ => {
-                    let atom = self.atom();
+                    let atom = in_font(self.atom(), font);
                     let scripted = matches!(self.peek(), Some(Tok::Sup | Tok::Sub));
                     let at = out.len().saturating_sub(1);
                     if tok == Tok::Open
@@ -369,16 +448,31 @@ impl Lp {
                     {
                         *e = atom;
                         given.push(at);
-                        (last, braced) = (1, false);
+                        (last, braced, has) = (1, false, (false, false));
                         continue;
                     }
-                    (last, braced) = (atom.len(), tok == Tok::Open);
+                    if atom.is_empty() {
+                        // A script after nothing is that of what stands before it (`R^a{}_b`).
+                        apart = tok == Tok::Open;
+                        continue;
+                    }
+                    (last, braced, has) = (atom.len(), tok == Tok::Open, (false, false));
                     out.extend(atom);
                 }
             }
         }
         self.depth -= 1;
-        merge_runs(self.operands(out, &given))
+        let out = merge_runs(self.operands(out, &given));
+        match over {
+            Some((kind, num)) => vec![MNode::Frac { kind, num, den: out }],
+            None => out,
+        }
+    }
+
+    /// What stands at a `^` or `_`, which is taken.
+    fn script_arg(&mut self, font: Option<MSty>) -> Arg {
+        self.i += 1;
+        in_font(self.arg(), font)
     }
 
     /// `base` with the script `s` ([`script`]); beside it where that nests too often.
@@ -428,30 +522,6 @@ impl Lp {
         }
         out.reverse();
         out
-    }
-
-    /// `made` is the script of an empty group. With both scripts there they belong to the atom after them
-    /// (`{}_a^b X`), when one stands there.
-    fn scripts_before(&mut self, made: MNode) -> Arg {
-        let MNode::Script { kind, .. } = made else { return vec![made] };
-        let other = if kind == ScriptKind::Sup { Tok::Sub } else { Tok::Sup };
-        if self.peek() != Some(&other) {
-            return vec![made];
-        }
-        self.i += 1;
-        let s = self.arg();
-        let both = script(vec![made], false, other == Tok::Sup, s);
-        if self.peek().is_none_or(|t| ends(t) || matches!(t, Tok::Sup | Tok::Sub)) {
-            return vec![both];
-        }
-        let braced = self.peek() == Some(&Tok::Open);
-        let atom = self.atom();
-        match both {
-            MNode::Script { sub, sup, .. } if braced || !atom.first().is_some_and(stops) => {
-                vec![MNode::Script { kind: ScriptKind::Pre, base: atom, sub, sup }]
-            }
-            both => std::iter::once(both).chain(atom).collect(),
-        }
     }
 
     /// A command argument: a `{group}` or one token.
@@ -520,6 +590,17 @@ impl Lp {
         self.until(&Tok::Close).iter().map(source).collect()
     }
 
+    /// An option of one letter of `letters`, in its brackets (`[t]`).
+    fn choice(&mut self, letters: &str) -> Option<ColJc> {
+        let Some([Tok::Ch('['), Tok::Ch(c), Tok::Ch(']')]) = self.t.get(self.i..self.i + 3) else { return None };
+        let c = *c;
+        if !letters.contains(c) {
+            return None;
+        }
+        self.i += 3;
+        column(c)
+    }
+
     /// The columns an `array` names (`{l|cr}`); none when all are centred, as a matrix has them.
     fn columns(&mut self) -> Vec<ColJc> {
         if self.peek() != Some(&Tok::Open) {
@@ -541,9 +622,7 @@ impl Lp {
         while let Some(tok) = t.get(i).filter(|_| out.len() < MAX_COLUMNS) {
             i += 1;
             match tok {
-                Tok::Ch('l') => out.push(ColJc::Left),
-                Tok::Ch('c') => out.push(ColJc::Center),
-                Tok::Ch('r') => out.push(ColJc::Right),
+                Tok::Ch(c @ ('l' | 'c' | 'r')) => out.extend(column(*c)),
                 // A column of a width holds lines of words, which begin at its left.
                 Tok::Ch('p' | 'm' | 'b') => {
                     taken(t, &mut i);
@@ -569,6 +648,8 @@ impl Lp {
     fn delim(&mut self) -> Option<char> {
         let c = match self.peek() {
             Some(Tok::Ch('.')) => None,
+            Some(Tok::Ch('<')) => Some('⟨'),
+            Some(Tok::Ch('>')) => Some('⟩'),
             Some(Tok::Ch(c)) => Some(*c),
             Some(t @ Tok::Cmd(c)) if !ends(t) => match c.as_str() {
                 "|" => Some('‖'),
@@ -770,7 +851,13 @@ impl Lp {
             name => match symbol(name) {
                 Some(ch) if is_nary_char(ch) => one(big_operator(ch)),
                 Some(ch) if is_combining(ch) => one(MNode::Acc { chr: ch, e: self.arg() }),
-                Some(ch) => vec![run(&ch.to_string())],
+                Some(ch) => {
+                    // The linear format builds with it; to LaTeX it is none of its commands, or out of place.
+                    if is_linear_operator(name) && !matches!(name, "eqno" | "placeholder") {
+                        self.note(format!("\\{name}"));
+                    }
+                    vec![run(&ch.to_string())]
+                }
                 None => {
                     let unknown = format!("\\{name}");
                     self.note(unknown.clone());
@@ -824,14 +911,21 @@ impl Lp {
         let name = self.name();
         let env = name.trim_end_matches('*');
         let mut col_jc = Vec::new();
+        // How every column of a `matrix*` is aligned.
+        let mut every = None;
         match env {
             "array" => {
-                // Where it stands on the line.
-                let _ = self.opt();
+                self.choice("tbc");
                 col_jc = self.columns();
             }
+            // Where it stands on the line.
+            "aligned" | "gathered" => {
+                self.choice("tbc");
+            }
+            _ if env != name && env.ends_with("matrix") => every = self.choice("lcr"),
             // How many pairs of columns it has.
             "alignat" | "alignedat" => {
+                self.choice("tbc");
                 let _ = self.arg();
             }
             _ => {}
@@ -848,7 +942,10 @@ impl Lp {
                 Some(Tok::Row) => rows.push(vec![Vec::new()]),
                 Some(Tok::Cmd(k)) if k == "end" => {
                     self.i += 1;
-                    let _ = self.name();
+                    let ended = self.name();
+                    if ended != name {
+                        self.note(format!("\\end{{{ended}}}"));
+                    }
                     break;
                 }
                 Some(stray) => self.note(source(&stray)),
@@ -866,6 +963,9 @@ impl Lp {
         // `\\` at the end starts no row.
         if rows.len() > 1 && rows.last().is_some_and(|row| matches!(row.as_slice(), [cell] if cell.is_empty())) {
             rows.pop();
+        }
+        if let Some(jc @ (ColJc::Left | ColJc::Right)) = every {
+            col_jc = vec![jc; rows.iter().map(Vec::len).max().unwrap_or(0).min(MAX_COLUMNS)];
         }
         let matrix = |rows| MNode::Matrix { rows, col_jc };
         let lines = |rows: Vec<Vec<Arg>>| MNode::EqArr { rows: rows.into_iter().map(join_cells).collect() };
@@ -886,6 +986,16 @@ impl Lp {
             }
         }]
     }
+}
+
+/// The alignment a letter stands for.
+fn column(c: char) -> Option<ColJc> {
+    Some(match c {
+        'l' => ColJc::Left,
+        'c' => ColJc::Center,
+        'r' => ColJc::Right,
+        _ => return None,
+    })
 }
 
 /// The tokens of the group at `*i`, or the one token there.
@@ -943,7 +1053,7 @@ fn script(mut base: Arg, braced: bool, sup: bool, s: Arg) -> MNode {
         && let Some(only) = base.pop()
     {
         match only {
-            MNode::Nary { chr, lim_loc, grow, sub_hide, sup_hide, sub, sup: sp, e } if e.is_empty() => {
+            MNode::Nary { chr, lim_loc, grow, sub_hide, sup_hide, sub, sup: sp, e } if e.is_empty() && if sup { sup_hide } else { sub_hide } => {
                 return if sup {
                     MNode::Nary { chr, lim_loc, grow, sub_hide, sup_hide: false, sub, sup: s, e }
                 } else {
@@ -971,6 +1081,11 @@ fn stops(n: &MNode) -> bool {
 
 fn is_stop(c: char) -> bool {
     matches!(math_class(c), MClass::Rel | MClass::Bin | MClass::Punct) || c == '&'
+}
+
+/// `a` with the letters an old font switch sets.
+fn in_font(a: Arg, font: Option<MSty>) -> Arg {
+    if font.is_some() { restyle(a, font, MScr::Roman) } else { a }
 }
 
 /// Set a style on every run inside that has none of its own.
@@ -1008,8 +1123,19 @@ fn arg(a: &[MNode], next: Option<&MNode>, s: &mut String, depth: usize) {
         return;
     }
     for (i, n) in a.iter().enumerate() {
-        node(n, a.get(i + 1).or(next), s, depth + 1);
+        // Without braces of its own a script of nothing would be that of what stands before it, and a pair
+        // that of what stands after.
+        let pair = matches!(n, MNode::Script { kind: ScriptKind::SubSup, .. });
+        if is_script_of_nothing(n) && (i > 0 || pair && a.len() > 1) {
+            braced(std::slice::from_ref(n), s, depth);
+        } else {
+            node(n, a.get(i + 1).or(next), s, depth + 1);
+        }
     }
+}
+
+fn is_script_of_nothing(n: &MNode) -> bool {
+    matches!(n, MNode::Script { kind, base, .. } if *kind != ScriptKind::Pre && base.is_empty())
 }
 
 fn braced(a: &[MNode], s: &mut String, depth: usize) {
@@ -1034,41 +1160,43 @@ fn is_one_sign(a: &[MNode]) -> bool {
 
 /// The command for a sign, where it has one that reads back as the sign.
 fn sign_name(c: char) -> Option<&'static str> {
-    name_of(c).filter(|n| {
-        !is_combining(c)
-            && !matches!(
-                *n,
-                "sqrt"
-                    | "cbrt"
-                    | "qdrt"
-                    | "matrix"
-                    | "eqarray"
-                    | "above"
-                    | "below"
-                    | "of"
-                    | "naryand"
-                    | "funcapply"
-                    | "box"
-                    | "rect"
-                    | "overbar"
-                    | "underbar"
-                    | "phantom"
-                    | "overbrace"
-                    | "underbrace"
-                    | "overparen"
-                    | "underparen"
-                    | "atop"
-                    | "over"
-                    | "ldiv"
-                    | "sdiv"
-                    | "begin"
-                    | "end"
-                    | "left"
-                    | "right"
-                    | "eqno"
-                    | "placeholder"
-            )
-    })
+    name_of(c).filter(|n| !is_combining(c) && !is_linear_operator(n))
+}
+
+/// The names of what the linear format builds structures with. LaTeX has other commands for them, if any.
+fn is_linear_operator(name: &str) -> bool {
+    matches!(
+        name,
+        "sqrt"
+            | "cbrt"
+            | "qdrt"
+            | "matrix"
+            | "eqarray"
+            | "above"
+            | "below"
+            | "of"
+            | "naryand"
+            | "funcapply"
+            | "box"
+            | "rect"
+            | "overbar"
+            | "underbar"
+            | "phantom"
+            | "overbrace"
+            | "underbrace"
+            | "overparen"
+            | "underparen"
+            | "atop"
+            | "over"
+            | "ldiv"
+            | "sdiv"
+            | "begin"
+            | "end"
+            | "left"
+            | "right"
+            | "eqno"
+            | "placeholder"
+    )
 }
 
 fn chars(text: &str, s: &mut String) {
@@ -1314,7 +1442,7 @@ fn node(n: &MNode, next: Option<&MNode>, s: &mut String, depth: usize) {
                 MNode::Run(r) => !r.text.contains(is_stop),
                 MNode::Frac { kind, .. } => !matches!(kind, FracKind::Linear | FracKind::Skewed),
                 MNode::Boxed { .. } | MNode::Phant { show: true, .. } => false,
-                _ => true,
+                n => !is_script_of_nothing(n),
             });
             if ended && whole { arg(e, next, s, depth) } else { braced(e, s, depth) }
         }
@@ -1417,7 +1545,9 @@ fn node(n: &MNode, next: Option<&MNode>, s: &mut String, depth: usize) {
                 if i > 0 {
                     s.push_str("\\\\");
                 }
+                let at = s.len();
                 row_tex(r, s, depth);
+                no_option(s, at);
             }
             if rows.len() > 1 && rows.last().is_some_and(Vec::is_empty) {
                 s.push_str("\\\\");
@@ -1442,12 +1572,14 @@ fn node(n: &MNode, next: Option<&MNode>, s: &mut String, depth: usize) {
                 if i > 0 {
                     s.push_str("\\\\");
                 }
+                let at = s.len();
                 for (j, c) in r.iter().enumerate() {
                     if j > 0 {
                         s.push('&');
                     }
                     arg(c, None, s, depth);
                 }
+                no_option(s, at);
             }
             if rows.len() > 1 && rows.last().is_some_and(|r| matches!(r.as_slice(), [cell] if cell.is_empty())) {
                 s.push_str("\\\\");
@@ -1458,6 +1590,14 @@ fn node(n: &MNode, next: Option<&MNode>, s: &mut String, depth: usize) {
             s.push_str("\\phantom");
             braced(e, s, depth);
         }
+    }
+}
+
+/// A row that begins at `at` with a bracket or a star: an empty group keeps them from being read as what the
+/// command before it takes (`\\[2pt]`, `\\*`).
+fn no_option(s: &mut String, at: usize) {
+    if s.get(at..).is_some_and(|row| row.starts_with(['[', '*'])) {
+        s.insert_str(at, "{}");
     }
 }
 
@@ -1635,6 +1775,7 @@ mod tests {
     fn reads_back(nodes: &Arg) {
         let tex = to_latex(nodes);
         assert_eq!(said(parse_latex(&tex)), said(nodes.clone()), "{} → {tex}", crate::math::to_linear(nodes));
+        assert_eq!(read_latex(&tex).unread, Vec::<String>::new(), "{tex}");
     }
 
     #[test]
@@ -2075,5 +2216,105 @@ mod tests {
         }
         assert!(!read_latex(&"{".repeat(5000)).unread.is_empty());
         assert!(!read_latex(&"x".repeat(MAX_CHARS + 1)).unread.is_empty());
+    }
+
+    #[test]
+    fn a_script_after_nothing_is_that_of_what_stands_before() {
+        for (tex, same) in [
+            (r"x\!^2", r"x^2"),
+            (r"x\negthinspace^2", r"x^2"),
+            (r"\left(a\right)\!^2", r"\left(a\right)^2"),
+            (r"\sum\!_a x", r"\sum_a x"),
+            (r"\sin\!^2x", r"\sin^2x"),
+            (r"\log\!\left(x\right)", r"\log\left(x\right)"),
+            (r"x{}^2", r"x^2"),
+            (r"R^a{}_b", r"R^a_b"),
+            (r"R{}_a^b", r"R_a^b"),
+            (r"R{}_a^b+c", r"R_a^b+c"),
+            (r"R_a{}_b", r"{R_a}_b"),
+            (r"T^a{}_b{}^c", r"{T^a_b}^c"),
+            (r"\sum_a{}_b x", r"{\sum_a}_b x"),
+        ] {
+            assert_eq!(read_latex(tex), LatexRead { nodes: parse_latex(same), unread: Vec::new() }, "{tex}");
+        }
+        // Scripts of nothing, which are not written yet, and those before something stay apart from what is before them.
+        for (sub, sup) in [(run("a"), None), (run("a"), Some(run("b")))] {
+            let kind = if sup.is_some() { ScriptKind::SubSup } else { ScriptKind::Sub };
+            let (sub, sup) = (vec![sub], sup.into_iter().collect());
+            let nothing = MNode::Script { kind, base: Vec::new(), sub, sup };
+            reads_back(&vec![nothing.clone()]);
+            reads_back(&vec![nothing.clone(), run("x")]);
+            reads_back(&vec![run("z"), nothing.clone(), nothing.clone(), run("x")]);
+            reads_back(&vec![big_operator('∑'), nothing]);
+        }
+        assert_eq!(linear(r"z{}_a^bX"), "z_a^b▒X");
+    }
+
+    #[test]
+    fn what_reads_as_something_else_is_named_or_read_rightly() {
+        for (tex, same) in [
+            (r"{a+b\over c}", r"\frac{a+b}{c}"),
+            (r"x={a\over b}^2", r"x={\frac{a}{b}}^2"),
+            (r"{n\atop k}", r"\genfrac{}{}{0pt}{}{n}{k}"),
+            (r"{\bf x+y}z", r"\mathbf{x+y}z"),
+            (r"{\rm abc}", r"\mathrm{abc}"),
+            (r"x_{\rm max}", r"x_{\mathrm{max}}"),
+            (r"{\bf x_i \over y}", r"\frac{\mathbf{x}_{\mathbf{i}}}{\mathbf{y}}"),
+            (r"a \\* b", r"a \\ b"),
+            (r"a \\[2pt] b", r"a \\ b"),
+            (r"a \\*[ -.5 ex ] b", r"a \\ b"),
+            (r"\begin{matrix}a\\[1em]b\end{matrix}", r"\begin{matrix}a\\b\end{matrix}"),
+            (r"\begin{aligned}[t]a&=b\end{aligned}", r"\begin{aligned}a&=b\end{aligned}"),
+            (r"\begin{gathered}[b]a\end{gathered}", r"\begin{gathered}a\end{gathered}"),
+            (r"\begin{alignedat}[c]{1}a&=b\end{alignedat}", r"\begin{alignedat}{1}a&=b\end{alignedat}"),
+            (r"\begin{pmatrix*}[r]a&b\\c\end{pmatrix*}", r"\left(\begin{array}{rr}a&b\\c\end{array}\right)"),
+            (r"\left<a\right>", r"\left\langle a\right\rangle"),
+        ] {
+            assert_eq!(read_latex(tex), LatexRead { nodes: parse_latex(same), unread: Vec::new() }, "{tex}");
+        }
+        for (tex, unread) in [
+            (r"x % comment", "%"),
+            (r"\text{5% of}", "%"),
+            (r"a\over b\over c", r"\over"),
+            (r"\matrix{a & b \\ c & d}", r"\matrix"),
+            (r"x\limits_a", r"\limits"),
+            (r"x^a^b", "^"),
+            (r"x_a^b_c", "_"),
+            (r"\sum_a_b x", "_"),
+            (r"\begin{matrix}a\end{pmatrix}", r"\end{pmatrix}"),
+        ] {
+            assert_eq!(read_latex(tex).unread, [unread], "{tex}");
+        }
+        // All of it stays, and the sign: who types one means it.
+        assert_eq!(parse_latex(r"\sum_a_b x"), parse_latex(r"{\sum_a}_b x"));
+        assert_eq!(linear("x=5%"), "x=5%");
+        // A bracket or a star that begins a line is not what `\\` or `\begin` takes.
+        assert_eq!(linear(r"a \\[x] b"), "█(a@[x]b)");
+        for first in ["[2pt]a", "[t]", "*a", "a"] {
+            for second in ["[2pt]a", "*", "a"] {
+                let rows = vec![vec![run(first)], vec![run(second)]];
+                reads_back(&vec![MNode::EqArr { rows: rows.clone() }]);
+                for col_jc in [Vec::new(), vec![ColJc::Left]] {
+                    reads_back(&vec![MNode::Matrix { rows: rows.iter().map(|row| vec![row.clone()]).collect(), col_jc }]);
+                }
+            }
+        }
+        for part in [
+            r"\bf",
+            r"{\bf ",
+            r"\over",
+            r"{\over",
+            r"\atop a",
+            r"\\[",
+            r"\\[2pt]",
+            "\\\\[\u{e9}\u{4e0}]",
+            r"\\*",
+            "{}",
+            "{}_a",
+            r"\begin{matrix*}[r]",
+        ] {
+            let nodes = parse_latex(&format!("x{}", part.repeat(MAX_CHARS / part.len())));
+            let _ = (to_latex(&nodes), crate::math::to_linear(&nodes));
+        }
     }
 }
