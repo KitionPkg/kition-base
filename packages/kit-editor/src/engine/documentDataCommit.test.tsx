@@ -1261,6 +1261,108 @@ describe('document data a commit did not keep is unsaved work', () => {
   })
 })
 
+describe("a commenter's comment while the host has no version of the file (issue-comment-without-a-file-version)", () => {
+  /**
+   * A commenter's document opened from a file the host tells no version of, as of a new one that is not
+   * stored yet: `file.stamp` is what the host says of it from then on (an `Error`: it cannot be asked).
+   */
+  async function unversioned(stamp: string | null | Error = null) {
+    const open = engine(null)
+    const store = storeHost()
+    const file = { ...store.file, stamp }
+    store.host.read = async () => ({ bytes: encode('file').buffer as ArrayBuffer, stamp: null })
+    store.host.stamp = vi.fn(async () => {
+      if (file.stamp instanceof Error) throw file.stamp
+      return file.stamp
+    })
+    const current = await openDocument(store.host, { readOnly: true, canComment: true })
+    const comment = async (id: string) => {
+      await act(async () => void (await current.session.run('comment.write', { thread: { ...thread, id: `thread:${id}` } as KitionCommentThread })))
+      await act(async () => undefined)
+    }
+    /** What the editor asks every two seconds, and when the host tells of a change of the file. */
+    const check = async () => {
+      await act(async () => void (await current.session.checkFile()))
+      await act(async () => undefined)
+    }
+    const kept = () => store.writes.map((write) => [write.fileStamp, write.comments?.threads.map(({ id }) => id)])
+    return { ...store, open, file, current, comment, check, kept }
+  }
+
+  it.each([
+    { says: 'the host knows none', none: null },
+    { says: 'the host cannot be asked', none: new Error('the host is not reachable') },
+  ])('counts as not kept, the person hears of it, and it is written once there is one: $says', async ({ none }) => {
+    const { file, current, comment, check, kept, open } = await unversioned(none)
+    await comment('t1')
+    expect(kept()).toEqual([])
+    expect(current.session).toMatchObject({ dataUnkept: true, dataProblem: 'unkept' })
+    await comment('t2')
+    await check()
+    // Nobody can keep them yet, and a save says so.
+    await act(async () => void expect(await current.session.save()).toBe(false))
+    expect(kept()).toEqual([])
+    expect(current.session.dataUnkept).toBe(true)
+    const taken = open.kdmStateSnapshot.mock.calls.length
+    await check()
+    expect(open.kdmStateSnapshot, 'the engine is not asked for what nobody can take').toHaveBeenCalledTimes(taken)
+    file.stamp = 'v1'
+    await check()
+    expect(kept()).toEqual([['v1', ['thread:t1', 'thread:t2']]])
+    expect(current.session.dataUnkept).toBe(false)
+    await check()
+    expect(kept(), 'once').toHaveLength(1)
+  })
+
+  it('is written when the page goes away, if there is one by then, and after the document is closed nothing is', async () => {
+    const { file, current, comment, kept } = await unversioned()
+    await comment('t1')
+    expect(current.session.dataUnkept).toBe(true)
+    file.stamp = 'v1'
+    await act(async () => void window.dispatchEvent(new Event('pagehide')))
+    await act(async () => undefined)
+    expect(kept()).toEqual([['v1', ['thread:t1']]])
+
+    const closed = await unversioned()
+    await closed.comment('t1')
+    cleanups.pop()!()
+    closed.file.stamp = 'v1'
+    await closed.check()
+    window.dispatchEvent(new Event('pagehide'))
+    await act(async () => undefined)
+    expect(closed.kept()).toEqual([])
+  })
+
+  it('goes over no data that changed elsewhere meanwhile: the person is asked', async () => {
+    const { file, data, current, comment, check, kept } = await unversioned()
+    await comment('t1')
+    data.version += 1
+    file.stamp = 'v1'
+    await check()
+    expect(kept()).toEqual([])
+    expect(current.session).toMatchObject({ dataChanged: true, conflict: true, dataUnkept: true })
+  })
+
+  it('a write that failed for another reason is not tried again by itself', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const { file, host, current, comment, check } = await unversioned()
+      await comment('t1')
+      const write = vi.fn(async () => {
+        throw new Error('the store is not reachable')
+      })
+      host.kdmStateWrite = write
+      file.stamp = 'v1'
+      await check()
+      await check()
+      expect(write).toHaveBeenCalledTimes(1)
+      expect(current.session.dataUnkept).toBe(true)
+    } finally {
+      warn.mockRestore()
+    }
+  })
+})
+
 describe('work done while a changed file opens by itself (checkFile) keeps the document and its permission', () => {
   const other = { id: 'thread:t2', anchor: { page: 'p2' }, resolved: false, comments: [{ id: 'comment:c2', author: 'u2', body: 'Elsewhere' }] }
 

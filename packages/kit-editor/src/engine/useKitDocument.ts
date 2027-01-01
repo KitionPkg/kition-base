@@ -398,10 +398,13 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
    */
   const unkeptNow = useRef(false)
   const [dataUnkept, setDataUnkept] = useState(false)
+  /** A commenter's comments among it that wait for a version of the file: the host gave none to keep them under. `checkFile` asks for one. */
+  const unversioned = useRef(false)
   /** The saves in a row whose document data the engine could not give. */
   const unread = useRef(0)
   const pendData = useCallback((pends: boolean, keepable = true) => {
     if (!pends) unread.current = 0
+    unversioned.current = false
     dataPending.current = pends
     unkeptNow.current = pends && keepable && permission.current !== 'none'
     setDataUnkept(unkeptNow.current)
@@ -822,7 +825,7 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
       const version = doc.info.kdmState ? Array.from(doc.info.kdmState).join(',') : null
       const written = kept.current.doc === doc && kept.current.version === version
       void (async () => {
-        // Nobody tried to write it (the host has no version of the file, say): it is only here, and the person hears of it.
+        // Nobody tried to write it (nothing may go over the stored data now, say): it is only here, and the person hears of it.
         if (!written && keepsComments && (await commentsWritten.current()) === null && docRef.current === doc) notKept()
         one.over()
         if (comment.current === one) comment.current = null
@@ -852,12 +855,18 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
   /**
    * Whether the file changed on disk since the document read or wrote it: a document without
    * unsaved edits follows it (the kit's `followFile`, or a reopen), one with them raises `conflict`.
-   * `isCurrent` says the caller still wants the answer.
+   * For a document read without a version, whether the host has one now that a commenter's comments
+   * wait for (`unversioned`): they are written then. `isCurrent` says the caller still wants the answer.
    */
   const checkFile = useCallback(
     async (isCurrent: () => boolean = () => true) => {
       const open = docRef.current
-      if (!open || busyRef.current || !stampRef.current) return
+      if (!open || busyRef.current) return
+      if (!stampRef.current) {
+        const waits = () => unversioned.current && unkeptNow.current
+        if (waits() && (await host.stamp(path).catch(() => null)) && isCurrent() && docRef.current === open && waits()) await commentsWritten.current()
+        return
+      }
       try {
         const stamp = await host.stamp(path)
         if (!isCurrent() || !stamp || busyRef.current || docRef.current !== open) return
@@ -1241,7 +1250,8 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
   // session that may edit, whose KDM state goes with each save as before. Only with the permission a
   // completed read gave (`permission`): not over stored data that could not be read, not while it is
   // read again, not while a conflict stands (the person's choice writes them then). A failure is
-  // told to the person (`dataProblem`).
+  // told to the person (`dataProblem`), and so is a host that has no version of the file to keep them
+  // under: they wait for one (`unversioned`).
   const kdmStateNow = info?.kdmState ? Array.from(info.kdmState).join(',') : null
   if (kept.current.doc !== doc) kept.current = { doc, version: kdmStateNow }
   const writing = useRef<{ running: Promise<void> | null; again: boolean; written: boolean | null }>({ running: null, again: false, written: null })
@@ -1263,12 +1273,18 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
           return null
         })
         const stamp = stampRef.current ?? (await host.stamp(path).catch(() => null))
-        if (!taken || !stamp || docRef.current !== open) return
+        if (!taken || docRef.current !== open) return
         const kdmState = toStore(taken)
         // The permission may have gone while the snapshot was taken (a conflict, a read again).
         if (permission.current !== 'consumed') {
           held.written = false
           pendData(true)
+          return
+        }
+        if (!stamp) {
+          held.written = false
+          notKept()
+          unversioned.current = true
           return
         }
         // Read before the write: the frame transfers the KDM state's buffers to the host, which

@@ -1,6 +1,6 @@
 format: 1
 kit: sdk
-updated: "2026-12-31"
+updated: "2027-01-01"
 gate_budget_s: 600
 features:
   - id: sdk.media.pipeline
@@ -2469,6 +2469,7 @@ features:
       - regressions/issue-unkept-data-asks-for-ever
       - regressions/issue-unkept-comments-reread
       - regressions/issue-comment-on-a-long-passage
+      - regressions/issue-comment-without-a-file-version
     since: "2026-12-18"
   - id: sdk.editor.comment-rights
     title: "One comment permission rule by the person's role (edit, comment, view), applied by the shared comment commands and offered alike by the panel, and mentions taken, checked and kept by comment.add, comment.reply and comment.edit (KitCommon CM-C12, CM-C13)"
