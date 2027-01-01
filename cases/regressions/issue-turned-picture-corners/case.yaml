@@ -1,0 +1,16 @@
+format: 1
+id: regressions/issue-turned-picture-corners
+feature: sdk.office.three-d-rotation
+intent: >-
+  A picture with a 3-D rotation is shown turned: each preset camera and each turn given in the file puts
+  its corners where the Office formats mean them, the nearer side larger in perspective, and a camera that
+  looks from the front leaves the picture as it is.
+layer: gate
+source: { kind: synthetic, from: crates/kition-office-core/src/camera.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-office-core, filter: "camera::tests::" }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2027-01-01"
+timeout_s: 120

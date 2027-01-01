@@ -2978,6 +2978,15 @@ features:
     paths: [crates/kition-office-core/src/math/layout.rs, crates/kition-office-core/src/math/mod.rs, crates/kition-office-core/src/math/table.rs]
     cases: [regressions/issue-math-signs-shown-as-boxes, regressions/issue-math-normal-text]
     since: "2026-12-30"
+  - id: sdk.office.three-d-rotation
+    title: "The 3-D rotation of a drawing: where each of the Office formats' cameras, parallel or in perspective, shows the points of its plane"
+    dimension: [fidelity]
+    priority: P1
+    status: partial
+    gap: "Depth, lights, bevels and contours are not worked out here."
+    paths: [crates/kition-office-core/src/camera.rs]
+    cases: [regressions/issue-turned-picture-corners]
+    since: "2027-01-01"
   - id: sdk.office.smart-graphics
     title: Smart graphics (DiagramML) drawn from their stored drawing, and laid out again by their layout definition in a frame of another size
     dimension: [fidelity, conversion]

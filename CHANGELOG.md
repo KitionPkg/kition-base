@@ -8,6 +8,8 @@ by revision; the commit a version was built from has the tag `v<version>`.
 - The transforms of a colour are worked out once, in `kition_office_core::display::transformed`: `tint` and
   `shade` mix it with white and black by the amount of light, so the outline a style gives a shape and the bands of a
   table style have the colours the Office formats mean, and the hue and saturation transforms turn and fade it.
+- `kition_office_core::camera` says where the camera of a drawing's 3-D settings (`a:scene3d`) shows each point of the
+  drawing's plane, parallel or in perspective, so a kit can draw a picture or a shape turned in space.
 - Normal text in an equation for Cambria Math where that font is missing (`2 m/s`, the letters of a formula set in Times
   New Roman) is as tall as its own font has it, so lines of such equations stand as close as the rest of the text; a
   superscript stands by a word as it does by a letter.
