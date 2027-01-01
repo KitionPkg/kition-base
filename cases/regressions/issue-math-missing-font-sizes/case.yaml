@@ -1,0 +1,16 @@
+format: 1
+id: regressions/issue-math-missing-font-sizes
+feature: sdk.office.math-layout
+intent: >-
+  An equation for Cambria Math where that font is missing takes the room it takes there: digits, operators and upright
+  words have that font's widths, letters, big operators, brackets and roots its heights, and fractions, scripts, limits
+  and the rows and columns of a matrix stand as far apart.
+layer: gate
+source: { kind: synthetic, from: crates/kition-office-core/src/math/layout.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-office-core, filter: "math::layout::tests::a_missing_cambria_math" }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2027-01-01"
+timeout_s: 120

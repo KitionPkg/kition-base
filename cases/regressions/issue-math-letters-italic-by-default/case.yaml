@@ -1,0 +1,15 @@
+format: 1
+id: regressions/issue-math-letters-italic-by-default
+feature: sdk.office.math-layout
+intent: >-
+  A letter of an equation in a file is italic unless the file says otherwise: in the name of a function too, and the
+  Greek capitals and the nabla, which an equation typed in the editor has upright.
+layer: gate
+source: { kind: synthetic, from: crates/kition-office-core/src/math/omml/read.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-office-core, filter: "math::omml::read::tests::letters_an_equation_would_set_upright_are_italic_unless_the_file_says_otherwise" }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2027-01-01"
+timeout_s: 120

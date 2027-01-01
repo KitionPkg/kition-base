@@ -2976,7 +2976,7 @@ features:
     priority: P0
     status: has
     paths: [crates/kition-office-core/src/math/layout.rs, crates/kition-office-core/src/math/mod.rs, crates/kition-office-core/src/math/table.rs]
-    cases: [regressions/issue-math-signs-shown-as-boxes, regressions/issue-math-normal-text]
+    cases: [regressions/issue-math-signs-shown-as-boxes, regressions/issue-math-normal-text, regressions/issue-math-missing-font-sizes, regressions/issue-math-letters-italic-by-default]
     since: "2026-12-30"
   - id: sdk.office.three-d-rotation
     title: "The 3-D rotation of a drawing: where each of the Office formats' cameras, parallel or in perspective, shows the points of its plane"

@@ -12,6 +12,12 @@ by revision; the commit a version was built from has the tag `v<version>`.
   drawing's plane, parallel or in perspective, so a kit can draw a picture or a shape turned in space.
 - `kition_office_core::smartart::shape_items` answers the items of a smart graphic each with the shape of the drawing it is
   of, so a kit can paint them with the gradients, opacity, outlines and effects their shapes and styles give.
+- An equation for Cambria Math where that font is missing takes the room it takes with it: its digits, operators and
+  upright words have that font's widths, its letters, big operators, brackets and roots its heights, and its fractions,
+  scripts, limits, matrices and lines of equations stand as far apart. `DejaVu Math TeX Gyre` is the first font asked for
+  in its place, then `STIX Two Math`. `MathLayout::em` says which text size its structures are spaced by.
+- The letters of an equation in a file are italic where the file doesn't say, in the names of functions too, and so are
+  the Greek capitals and the nabla.
 - Normal text in an equation for Cambria Math where that font is missing (`2 m/s`, the letters of a formula set in Times
   New Roman) is as tall as its own font has it, so lines of such equations stand as close as the rest of the text; a
   superscript stands by a word as it does by a letter.
