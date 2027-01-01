@@ -5,6 +5,8 @@ by revision; the commit a version was built from has the tag `v<version>`.
 
 ## Unreleased
 
+- A fraction given as a guide value (`geometry: {preset: "roundRect", adjust: {adj: 0.2}}`, or a text warp's) is refused
+  with the value to write (`20000`). It was answered as done and was 0 in the file, a rectangle with square corners.
 - `tools/engine-packs.mjs` cuts a kit's compiled engine into three packs: `core` opens and draws a document, `edit` is
   everyday editing, `rare` the rest. `record` makes the kit's list of what goes where by running its work on
   documents, with what that may reach next, and all that the kit's work script names as entries (`all`: opening,

@@ -468,7 +468,8 @@ defines and keep their names; colour transforms are full words (`luminanceMultip
   end are tagged by `kind`.
 - A preset geometry's `adjust` values are DrawingML guide values (the `val`
   of an `a:gd`, in the guide's own units), not points or fractions: an
-  exception to M29. `adjust` is always written, `{}` when no guide is set,
+  exception to M29. A command refuses one between 0 and 1, which a file
+  would keep as 0, and names the value to write (`0.2` is `20000`). `adjust` is always written, `{}` when no guide is set,
   and read as `{}` when left out; a guide left out takes the preset's
   default.
 - A shadow's `blur`, `distance` and `angle` are written when they are 0.

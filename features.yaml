@@ -3013,7 +3013,7 @@ features:
     status: partial
     gap: The unit tests of the crate cover the commands; only what an object does not take has cases.
     paths: [crates/kition-office-core/src/ops.rs]
-    cases: [regressions/issue-description-of-no-picture, regressions/issue-insert-names-what-it-does-not-take]
+    cases: [regressions/issue-description-of-no-picture, regressions/issue-insert-names-what-it-does-not-take, regressions/issue-fraction-as-a-guide-value]
     since: "2026-12-25"
   - id: sdk.office.shared-type-definitions
     title: Machine-readable definitions of every shared type, and the format pages generated from a kit's schema

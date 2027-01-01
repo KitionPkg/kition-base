@@ -1,0 +1,17 @@
+format: 1
+id: regressions/issue-fraction-as-a-guide-value
+feature: sdk.office.drawing-commands
+intent: >-
+  A fraction given as a shape's or a text warp's guide value (`adjust: {adj: 0.2}`) is refused,
+  naming the guide's unit and the value to write (20000). The command answered that it was done,
+  and the file kept the whole number 0: a rounded rectangle with square corners.
+layer: gate
+dimension: ai
+source: { kind: probe, from: "agents' calls of the published office kits, compared with the files they wrote", license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-office-core, filter: a_fraction_is_no_guide_value }
+expected:
+  - { actual: "out:cargo-test", compare: exit, value: 0 }
+timeout_s: 900
+since: "2027-01-01"
