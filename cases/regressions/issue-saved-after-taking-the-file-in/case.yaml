@@ -1,0 +1,19 @@
+format: 1
+id: regressions/issue-saved-after-taking-the-file-in
+feature: sdk.editor.file-follow
+intent: >-
+  A document with changes of its own that takes in what its file holds now, or the comments stored
+  beside it, is saved once those changes are undone: it is the file as it is now. A save under way
+  still counts until it is answered, and a file nobody could follow is not taken for the document.
+layer: gate
+source:
+  kind: issue
+  from: "a review of the open problems, 2026-12-29"
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-kit, filter: session::saved::tests, features: [session] }
+expected:
+  - { actual: "out:cargo-test", compare: exit, value: 0 }
+since: "2026-12-29"
+timeout_s: 900

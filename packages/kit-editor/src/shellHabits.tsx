@@ -6,10 +6,10 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button, Choice, Dialog, FindBar, MenuItem, MenuSeparator, PropertiesDialog, SuggestionList, TextInput, readKitStore, writeKitStore, type FindBarHandle, type FindOptions, type PropertiesFact, type PropertiesField } from '@kition/tessera/ui'
+import { typedLetter } from '@kition/kit-ui-protocol'
 import { isMac } from './host'
 import { CommandItem, useKitEditor } from './editor'
 import type { KitCommand } from './engine/kitModule'
-import { typedLetter } from './engine/kitShortcuts'
 import { refusedReadOnly } from './engine/readOnly'
 import { useUi } from './uiContext'
 
@@ -34,19 +34,21 @@ export type ClipboardRows = { cut?: ClipboardRow; copy?: ClipboardRow; paste?: C
 function ClipboardRowsOf({ rows }: { rows: ClipboardRows }) {
   const { byId, t, testId } = useKitEditor()
   const ui = useUi()
-  type Shown = { row: (typeof CLIPBOARD_ROWS)[number]; own: Exclude<ClipboardRow, boolean> | null }
+  type Shown = { row: (typeof CLIPBOARD_ROWS)[number]; own: Exclude<ClipboardRow, boolean> | null; refused: boolean }
   const shown = CLIPBOARD_ROWS.flatMap((row): Shown[] => {
     const given = rows[row.when]
-    if (given === false || ui.state(`command:${row.id}`).hidden) return []
-    if (given && typeof given === 'object') return [{ row, own: given }]
-    return byId.has(row.id) ? [{ row, own: null }] : []
+    const state = ui.state(`command:${row.id}`)
+    if (given === false || state.hidden) return []
+    // The kit's own clipboard runs no command, so nothing but this row refuses what the host disables (UI-C2).
+    if (given && typeof given === 'object') return [{ row, own: given, refused: state.denied }]
+    return byId.has(row.id) ? [{ row, own: null, refused: state.denied }] : []
   })
   if (!shown.length) return null
   return (
     <>
-      {shown.map(({ row, own }) =>
+      {shown.map(({ row, own, refused }) =>
         own ? (
-          <MenuItem key={row.id} label={t(row.label)} shortcut={own.shortcut ?? row.shortcut} disabled={own.disabled} onSelect={own.onSelect} testId={`${testId}-clipboard-${row.when}`} uiId={`command:${row.id}`} />
+          <MenuItem key={row.id} label={t(row.label)} shortcut={own.shortcut ?? row.shortcut} disabled={own.disabled || refused} onSelect={own.onSelect} testId={`${testId}-clipboard-${row.when}`} uiId={`command:${row.id}`} />
         ) : (
           <CommandItem key={row.id} command={row.id} label={t(row.label)} shortcut={row.shortcut} />
         ),

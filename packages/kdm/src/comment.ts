@@ -15,9 +15,9 @@
  * `COMMENT_THREAD_TYPE_DEF` (or `COMMENT_THREAD_TYPE_DESCRIBED_DEF`, whose `anchor` is typed
  * `kdm.CommentAnchor`) and `COMMENT_TYPE_DEF` (it may add optional register fields of its own); a
  * kit that keeps mentions adds `mentions: COMMENT_MENTIONS_DEF` to the comment type's fields.
- * Both types declare direct raw batches: field replacements hold the written field, list edits
- * hold their insertion/removal place, and deletion holds the object's identity. A missing thread
- * refuses a reply as `deleted`; the contract needs no kit command name.
+ * Both types are read-only in a batch (rule OM8), whatever a kit's schema declares for them, and so
+ * is a list of them in another type: comments are written by the comment commands alone, which
+ * check who may change what (CM-C12).
  */
 import { KdmError } from './errors'
 import type { ObjectId } from './ids'
@@ -29,7 +29,7 @@ export const COMMENT_TYPE = 'Comment'
 /** The `CommentThread` type's definition, as a kit adds it to its schema's `types`. */
 export const COMMENT_THREAD_TYPE_DEF = {
   fields: { anchor: { kind: 'json' }, resolved: { kind: 'boolean', optional: true }, comments: { kind: 'list', of: COMMENT_TYPE } },
-  batchOps: { '*': { direct: true } },
+  readOnly: true,
 } as const
 
 /**
@@ -39,13 +39,13 @@ export const COMMENT_THREAD_TYPE_DEF = {
  */
 export const COMMENT_THREAD_TYPE_DESCRIBED_DEF = {
   fields: { anchor: { kind: 'json', type: 'kdm.CommentAnchor' }, resolved: { kind: 'boolean', optional: true }, comments: { kind: 'list', of: COMMENT_TYPE } },
-  batchOps: { '*': { direct: true } },
+  readOnly: true,
 } as const
 
 /** The `Comment` type's definition, as a kit adds it to its schema's `types`. */
 export const COMMENT_TYPE_DEF = {
   fields: { author: { kind: 'string' }, name: { kind: 'string', optional: true }, body: { kind: 'text' }, created: { kind: 'string', optional: true } },
-  batchOps: { '*': { direct: true } },
+  readOnly: true,
 } as const
 
 /** The name of the shared type of a comment's mentions. */

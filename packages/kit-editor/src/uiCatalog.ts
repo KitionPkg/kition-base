@@ -5,7 +5,7 @@
  */
 import type { KitUiElement } from '@kition/kit-ui-protocol'
 import type { KitCommand } from './engine/kitModule'
-import { uiState, type UiConfig } from './uiConfig'
+import { idsFor, uiState, type UiConfig } from './uiConfig'
 
 /** A declared element: its full id (`panel:layers`), a key the kit's strings translate, and the element it sits in. */
 export type KitUiItem = { id: string; label: string; parent?: string }
@@ -45,6 +45,21 @@ function catalogElements(rows: readonly MenuRow[]): CatalogElement[] {
     out.push({ id, kind: id.startsWith('control:') ? 'control' : 'command', label: row.label, parent: row.path.length ? `menu:${row.path.join('/')}` : null, menu: row.path })
   }
   return out
+}
+
+/**
+ * The menus of a kit's declared catalog that hold each engine command, with the menus above them
+ * (`command:format.link` to `menu:Insert`), for `UiConfig.menusOf`; undefined when it declares none.
+ * A kit may draw a command in another menu than the engine's own.
+ */
+export function commandMenus(declaration: KitUiDeclaration | null | undefined): UiConfig['menusOf'] {
+  const out = new Map<string, string[]>()
+  for (const { id, kind, menu } of catalogElements(declaration?.menus ?? [])) {
+    if (kind !== 'command') continue
+    const menus = idsFor(id, menu).filter((name) => name.startsWith('menu:'))
+    out.set(id, [...new Set([...(out.get(id) ?? []), ...menus])])
+  }
+  return out.size ? out : undefined
 }
 
 /** A kit's elements, declared once next to its `connectHost` call. */
@@ -87,11 +102,15 @@ export type CatalogInput = {
 export function buildCatalog({ commands, declaration, engineTools, agent, t, phrase, config }: CatalogInput): KitUiElement[] {
   const out: KitUiElement[] = []
   const seen = new Set<string>()
+  const engineMenus = new Map(commands.map((command) => [`command:${command.id}`, command.menu]))
   const add = (id: string, kind: string, label: string, parent: string | null, menu: readonly string[] = []) => {
     if (seen.has(id)) return
     seen.add(id)
-    const state = uiState(config, id, menu)
-    out.push({ id, kind, label, parent, hidden: state.hidden, disabled: state.disabled })
+    const drawn = uiState(config, id, menu)
+    // The host's word on a command counts by the engine's own menu too, as where it runs.
+    const engine = uiState(config, id, engineMenus.get(id) ?? menu)
+    const hidden = drawn.hidden || engine.hostHidden
+    out.push({ id, kind, label, parent, hidden, disabled: !hidden && (drawn.disabled || engine.disabled) })
   }
   for (const element of catalogElements(declaration?.menus ?? [])) add(element.id, element.kind, phrase(element.label), element.parent, element.menu)
   for (const command of commands) {

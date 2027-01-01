@@ -1,0 +1,17 @@
+format: 1
+id: regressions/issue-comments-read-only-in-a-batch
+feature: sdk.agent.raw-contract
+intent: No operation of a batch writes a comment, a thread or a list of threads, in any kit and whatever its schema declares; the refusal names the comment commands, which a batch runs, and a receipt of comments is not replayed as a batch.
+layer: gate
+source: { kind: issue, from: problems-close-1229 comments in model.batch, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-kdm, test: comment_batches, filter: a_batch_ }
+  - cargo-test: { package: kition-kit, features: [session], filter: "testing::comments::tests::" }
+  - cargo-test: { package: kition-headless, filter: "comments_ready::tests::" }
+  - cargo-test: { package: kition-kit-mock, test: comments, filter: an_agents_comments_keep_the_contract_over_the_process_protocol }
+  - cargo-test: { package: kition-env, test: fresh_ids, filter: a_receipt_of_comments_is_not_replayed_as_a_batch }
+  - exec: { cmd: [pnpm, exec, vitest, run, packages/kdm/test/comment.test.ts, -t, takes comments and lists of them as read-only for a batch] }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2026-12-29"

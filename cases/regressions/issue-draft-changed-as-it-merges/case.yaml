@@ -1,0 +1,26 @@
+format: 1
+id: regressions/issue-draft-changed-as-it-merges
+feature: sdk.agent.headless-drafts
+intent: >-
+  A merge writes the draft it checked. When the agent edits the draft after the check, the file gets the
+  draft that the person compared; the later edit stays in the draft, and the answer says that the draft
+  was kept (`draftKept`). It holds for a KDM state and for a copy of the file. A merge that is refused for
+  what changed in the file or its comments, or for edits of the open document that are not saved, is refused
+  at once, also while an edit is under way. The version of a draft names when it was made and from what: a draft
+  of the same content, made at another time, from another file or over other comments, is another one, and a
+  merge or a discard that names the first is refused.
+layer: gate
+source:
+  kind: issue
+  from: "a review of the open problems, 2026-12-30"
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-kits, test: drafts, filter: a_merge_writes_the_draft_it_checked }
+  - cargo-test: { package: kition-kits, test: drafts, filter: a_draft_made_anew_is_not_the_one_that_was_seen }
+  - cargo-test: { package: kition-kits, filter: a_version_names_what_its_draft_was_made_from }
+  - cargo-test: { package: kition-kits, test: document_data, filter: a_merge_over_unsaved_edits_is_refused_without_a_wait_for_the_draft }
+expected:
+  - { actual: "out:exit", compare: exit, value: 0 }
+since: "2026-12-30"
+timeout_s: 60

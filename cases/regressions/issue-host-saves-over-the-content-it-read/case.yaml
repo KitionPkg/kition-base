@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-host-saves-over-the-content-it-read
+feature: sdk.host.original-files
+intent: >-
+  A host that saves an editor's bytes names the content the editor read. The save asks for it before
+  it keeps or writes anything, and again once its bytes are on the disk and only the move is left:
+  when another program put as many other bytes there by one of these moments and gave the file its
+  time back, they stay, and the person is asked. What is put there while it is asked the second time,
+  or later, may be replaced.
+layer: gate
+source:
+  kind: issue
+  from: "a review of the open problems, 2026-12-29"
+  license: owned
+input: []
+steps:
+  - exec: { cmd: [cargo, build, -p, kition-kit-mock] }
+  - cargo-test: { package: kition-kits, test: document_data, filter: a_hosts_save_is_refused_over_other_content_than_it_names }
+  - cargo-test: { package: kition-kits, test: document_data, filter: a_file_put_there_while_a_save_is_made_is_left }
+expected:
+  - { actual: out:exit, compare: exit, value: 0 }
+since: "2026-12-29"
+timeout_s: 900

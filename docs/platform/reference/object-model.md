@@ -70,8 +70,9 @@ const result = await doc.run(async (context) => {
   and `children(parent?)` the children. Deleting an object with children in a
   tree is refused: move or delete them first.
 - Content a kit keeps verbatim but does not model (opaque objects,
-  preserved file parts or unmodelled XML) is
-  read-only through the object model ([`KitObjectModel 1.0`](../sets/object-model.md) OM8): the schema marks a
+  preserved file parts or unmodelled XML), and comments, which their own
+  commands write, are
+  read-only through the object model ([`KitObjectModel 1.0`](../sets/object-model.md) OM8): the schema marks such content: a
   field `readOnly`, a type `readOnly`, or a type `readOnlyWhen` an enum field
   holds some values. Loads read it; a write to it fails the batch with
   `read-only` at that operation, and the batch changes nothing. Commands

@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { connectHost, type HostConnection } from './host'
 import { kitModuleCommands, type KitCommand, type KitModuleManifest } from './engine/kitModule'
 import { AUTOSAVE_HOLD_MS, useKitSession, type KitSessionOptions } from './useKitSession'
+import { defineKitUi, type KitUiDeclaration } from './uiCatalog'
 import { KitCommandFailure, KitEngineRefusal, KitParamsError, KitPlanStepError, REVISION_REASON, UNSUPPORTED_REASON } from './engine/refusal'
 import { KitModelError } from './engine/kitModel'
 
@@ -80,10 +81,10 @@ function fakeSession(hold: boolean) {
 }
 
 /** Opens the handshake and sends `ui/initialize`, as a host embedding a kit would (as in host.test.ts). */
-async function connect(ui?: KitUiConfig, readOnly = false, canComment = false, capabilities: string[] = [], agent?: { editorOnly?: Record<string, unknown>; details?: Record<string, unknown> }) {
+async function connect(ui?: KitUiConfig, readOnly = false, canComment = false, capabilities: string[] = [], agent?: { editorOnly?: Record<string, unknown>; details?: Record<string, unknown> }, declared: KitUiDeclaration = { panels: [] }) {
   const channel = new MessageChannel()
   const hostPeer = new KitPeer(channel.port1, 'h') as HostPeer
-  const connection = connectHost({ id: 'kit.test', version: '1', ui: { panels: [] }, ...(agent ? { agent } : {}) })
+  const connection = connectHost({ id: 'kit.test', version: '1', ui: declared, ...(agent ? { agent } : {}) })
   window.dispatchEvent(new MessageEvent('message', { source: window, data: { kitionKitUi: 1, protocol: KIT_UI_PROTOCOL }, ports: [channel.port2] }))
   const initialized = hostPeer.request('ui/initialize', {
     protocol: KIT_UI_PROTOCOL,
@@ -150,9 +151,9 @@ afterEach(() => {
 })
 
 /** Mounts `useKitSession` over the fake document and returns the session it answers. */
-async function mount(ui?: KitUiConfig, hold = false, readOnly = false, options: KitSessionOptions = {}, commenter: { canComment: boolean; commentCommands: string[] } | null = null, capabilities: string[] = [], agent?: { editorOnly?: Record<string, unknown>; details?: Record<string, unknown> }) {
+async function mount(ui?: KitUiConfig, hold = false, readOnly = false, options: KitSessionOptions = {}, commenter: { canComment: boolean; commentCommands: string[] } | null = null, capabilities: string[] = [], agent?: { editorOnly?: Record<string, unknown>; details?: Record<string, unknown> }, declared?: KitUiDeclaration) {
   const fakes = fakeSession(hold)
-  const { hostPeer, initialized, host } = await connect(ui, readOnly, commenter?.canComment ?? false, capabilities, agent)
+  const { hostPeer, initialized, host } = await connect(ui, readOnly, commenter?.canComment ?? false, capabilities, agent, declared)
   const manifest = { kitId: 'kit.test', ...(commenter ? { commentCommands: commenter.commentCommands } : {}) } as KitModuleManifest
   const current: { session: ReturnType<typeof useKitSession<null>> | null } = { session: null }
   function Probe({ connection }: { connection: HostConnection }) {
@@ -298,6 +299,41 @@ describe('useKitSession', () => {
     expect((failure as KitRpcError).code).toBe(-32000)
     expect((failure as KitRpcError).data).toMatchObject({ reason: 'not-allowed', command: 'filter.blur', step: 1 })
     expect(session.run).not.toHaveBeenCalled()
+  })
+
+  describe("a command in a menu of the kit's catalog that is not the engine's own menu of it", () => {
+    // The engine has Blur in Filter; the kit draws it in Insert ▸ Effects too.
+    const DECLARED = defineKitUi({ menus: [{ path: ['Insert', 'Effects'], label: 'Blur', command: 'filter.blur' }, { path: ['Insert'], label: 'Layer', command: 'layer.new' }] })
+    const mounted = (ui?: KitUiConfig) => mount(ui, false, false, {}, null, [], undefined, DECLARED)
+    const refusal = (call: Promise<unknown>) => call.then(() => null, (error: unknown) => (error as KitRpcError).data)
+
+    it('is refused on every path when the host hides or disables that menu, or the one above it', async () => {
+      for (const ui of [{ hide: ['menu:Insert'] }, { hide: ['menu:Insert/Effects'] }, { disable: ['menu:Insert'] }, { hide: ['menu:Filter'] }]) {
+        const { kit, hostPeer, session } = await mounted(ui)
+        expect(await refusal(kit().run('filter.blur')), JSON.stringify(ui)).toMatchObject({ reason: 'not-allowed', command: 'filter.blur' })
+        expect(await refusal(hostPeer.request('ai/run', { steps: [{ command: 'filter.blur' }], save: false })), JSON.stringify(ui)).toMatchObject({ reason: 'not-allowed', command: 'filter.blur', step: 0 })
+        expect(session.run).not.toHaveBeenCalled()
+        const listed = (await hostPeer.request('ai/commands', { query: '' })).find((item) => item.id === 'filter.blur')
+        if ('hide' in ui) expect(listed, JSON.stringify(ui)).toBeUndefined()
+        else expect(listed?.enabled).toBe(false)
+      }
+    })
+
+    it('is refused after ui/configure hides the menu, and runs again once it does not', async () => {
+      const { kit, hostPeer, session } = await mounted()
+      await act(async () => void (await kit().run('filter.blur')))
+      expect(session.run).toHaveBeenCalledTimes(1)
+      hostPeer.notify('ui/configure', { ui: { hide: ['menu:Insert'] } })
+      await vi.waitFor(async () => expect(await refusal(kit().run('filter.blur'))).toMatchObject({ reason: 'not-allowed' }))
+      hostPeer.notify('ui/configure', { ui: { hide: ['menu:Image'] } })
+      await vi.waitFor(async () => expect(await refusal(kit().run('filter.blur'))).toBeNull())
+    })
+
+    it("still runs when the person alone hides the menu (UI-C3)", async () => {
+      const { kit, session } = await mounted({ personal: { hide: ['menu:Insert'] } })
+      await act(async () => void (await kit().run('filter.blur')))
+      expect(session.run).toHaveBeenCalledTimes(1)
+    })
   })
 
   it('live_command_annotations reach the guard in the ai/commands schema', async () => {

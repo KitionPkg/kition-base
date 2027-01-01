@@ -1,0 +1,20 @@
+format: 1
+id: regressions/issue-editor-state-of-the-file-it-names
+feature: sdk.host.document-store
+intent: >-
+  A writer of an editor's state names the content of the file the state is of. The store compares
+  it when the write has its turn, before anything is written: when another program put other bytes
+  in the file by then, also as many of them and with the time the file had, nothing is stored. A
+  state that is stored records the content that was compared.
+layer: gate
+source:
+  kind: issue
+  from: "a review of the open problems, 2026-12-29"
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-document-store, filter: a_state_is_stored_only_of_the_content_it_names }
+expected:
+  - { actual: out:exit, compare: exit, value: 0 }
+since: "2026-12-29"
+timeout_s: 900

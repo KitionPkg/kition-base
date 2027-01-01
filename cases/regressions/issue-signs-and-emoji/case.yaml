@@ -1,0 +1,16 @@
+format: 1
+id: regressions/issue-signs-and-emoji
+feature: sdk.engine.package-resources
+intent: >-
+  The base says which signs are emoji by themselves (Unicode's Emoji_Presentation: a rocket, a star, the
+  letters of a flag) and which are text signs that have an emoji form too (a check mark, a gear, a heart), so a
+  kit draws the first in the colours of its emoji font and the others in the text's colour.
+layer: gate
+source: { kind: issue, from: Test of the web tools with files of other programs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-fontbook, filter: "emoji::tests::" }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2026-12-30"
+timeout_s: 120

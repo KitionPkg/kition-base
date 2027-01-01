@@ -1,0 +1,20 @@
+format: 1
+id: regressions/issue-new-file-without-hard-links
+feature: sdk.gateway.security
+intent: >-
+  A new file is put in place without replacing one that another program put there, on a disk without hard
+  links (a memory stick) too: by the system's move that replaces nothing and makes no empty file there
+  first. The file that was there stays, and the write is refused. A name with a zero in it is refused, never cut there.
+layer: gate
+dimension: data-safety
+source: { kind: probe, from: "a review of the open problems, 2026-12-30", license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-kit-host, filter: a_new_file_replaces_none_on_a_disk_without_hard_links }
+  - cargo-test: { package: kition-kit-host, filter: a_new_file_is_moved_by_the_system_where_a_disk_has_no_hard_links }
+  - cargo-test: { package: kition-kit-host, filter: a_new_file_is_never_seen_empty_while_the_system_moves_it }
+  - cargo-test: { package: kition-kit-host, filter: a_new_file_with_a_zero_in_its_name_is_refused }
+expected:
+  - { actual: out:exit, compare: exit, value: 0 }
+since: "2026-12-30"
+timeout_s: 60

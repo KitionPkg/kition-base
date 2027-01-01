@@ -1,7 +1,7 @@
 format: 1
 id: regressions/issue-comment-batch-contract
 feature: sdk.agent.raw-contract
-intent: Shared comment types permit raw writes with the same object and field guards as comment commands, including deleted reply targets and unrelated thread changes.
+intent: Shared comment types are read-only in a batch, whoever changed the comment since; the comment commands hold the objects and fields they write, including deleted reply targets and unrelated thread changes.
 layer: gate
 source: { kind: issue, from: Shared comment batch contract, license: owned }
 input: []

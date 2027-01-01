@@ -1,0 +1,20 @@
+format: 1
+id: regressions/issue-comment-mentions-changed-since
+feature: sdk.kit.comments
+intent: >-
+  An agent's edit or delete of a comment rests on whom the comment mentions as on its words, in a kit
+  that keeps comments and mentions in the shared type `Comment`: when another connection changed them
+  since the agent's `basis`, it is refused as a conflict and nothing changes.
+layer: gate
+source:
+  kind: issue
+  from: "a review of the open problems, 2026-12-29"
+  license: owned
+input: []
+steps:
+  - exec: { cmd: [cargo, build, -q, -p, kition-kit-mock] }
+  - cargo-test: { package: kition-kits, test: premise_guard, filter: a_comments_mentions_are_held_by_its_delete }
+expected:
+  - { actual: out:exit, compare: exit, value: 0 }
+since: "2026-12-29"
+timeout_s: 900

@@ -611,7 +611,9 @@ passed over leave the stack either way: when none is taken back, nothing
 changed, the call says so, and `can_undo` is false after it as the answer
 implies; when one is, they join it, and one redo brings them all back.
 `undo_step(scope)` answers the number of the scope's last step (0 with none; no
-number is given twice), and `take_back_step(scope, step)` takes back that step
+number is given twice), `undo_steps(scope)` those of every step, the oldest
+first (several for steps that rule L8 made one, the same number for the two
+halves of a group it parted, so a kit with labels of its own follows them), and `take_back_step(scope, step)` takes back that step
 alone, while it is still the last, and forgets it instead of leaving it to redo:
 a value under the hand whose next value takes its place ([engine
 contract](kits/engine.md) E14b).
@@ -682,7 +684,8 @@ in the log (P2). A KDM state loaded from a snapshot starts its log at the
 snapshot's version, so a KDM state that must tell what changed since a version
 is loaded before that version, and keeps its log: one whose change was refused
 where it was sent takes it back (`take_back_to(version)`) instead of loading
-again.
+again. A live editor takes the changes that wait back so, to any version since
+what the server agreed to, that one included.
 
 ## 7. Storage
 

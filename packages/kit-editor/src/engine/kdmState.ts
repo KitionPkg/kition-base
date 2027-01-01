@@ -12,8 +12,9 @@
  * newer kit can still read it; and a KDM state the host could not store (`writeWithKdmState`'s
  * `unkept`) is reported. The editor tells the person of both (`useKitDocument`'s `dataProblem`).
  * A write the host refuses because the stored data changed elsewhere since it was read
- * (`isDataConflict`: another editor committed first) is never merged or forced: the editor reads
- * the data again and saves once more (`useKitDocument`'s `conflict`).
+ * (`isDataConflict`: another editor committed first) is never forced: the editor reads the data
+ * again and saves once more (`useKitDocument`'s `conflict`), with the comments that others wrote
+ * meanwhile in a file that has them nowhere else (`mergeComments`).
  */
 import { checkStoredDocumentData, historyErrorReason, unreadableDocumentData, unreadableDocumentDataComments } from '@kition/kit-ui-protocol'
 import type { KitCheckpoint, KitCheckpointRequest, KitHost, KitStoredComments, KitViewState } from './kitHost'

@@ -121,7 +121,7 @@ features:
     priority: P0
     status: has
     paths: [crates/kition-kits/src/tools/**, crates/kition-kdm/src/schema.rs, packages/kdm/src/schema.ts, crates/kition-kdm/src/comment.rs, packages/kdm/src/comment.ts, crates/kition-kit-mock/src/comments.rs]
-    cases: [regressions/issue-c8-fix-22-raw-contract, regressions/issue-c8-fix-22-raw-readonly, regressions/issue-c8-fix-22-editor-batch-receipts, regressions/issue-c8-fix-22-command-ref-contract, regressions/issue-c8-fix-22-batch-planning-cost, regressions/issue-c8-fix-22-native-plan-ops, regressions/issue-comment-batch-contract, regressions/issue-32-raw-move, regressions/issue-32-move-replay, regressions/issue-media-output-schema, regressions/issue-names-in-map-order]
+    cases: [regressions/issue-c8-fix-22-raw-contract, regressions/issue-c8-fix-22-raw-readonly, regressions/issue-c8-fix-22-editor-batch-receipts, regressions/issue-c8-fix-22-command-ref-contract, regressions/issue-c8-fix-22-batch-planning-cost, regressions/issue-c8-fix-22-native-plan-ops, regressions/issue-comment-batch-contract, regressions/issue-comments-read-only-in-a-batch, regressions/issue-32-raw-move, regressions/issue-32-move-replay, regressions/issue-media-output-schema, regressions/issue-names-in-map-order]
     since: "2026-11-16"
   - id: sdk.model.undo-footprint
     title: Each scoped undo and redo step exposes its original objects and fields for command premises
@@ -752,6 +752,18 @@ features:
       - regressions/issue-menu-label-truncation
       - regressions/issue-tab-strip-observer-churn
     since: "2026-11-16"
+  - id: sdk.editor.ui-configuration
+    title: "The host hides or disables elements of an editor (Kit UI protocol section 9): a command it names, or by any menu that holds it, is refused on every path"
+    dimension: [function]
+    priority: P0
+    status: has
+    paths:
+      - packages/kit-editor/src/uiConfig.ts
+      - packages/kit-editor/src/uiCatalog.ts
+      - packages/kit-editor/src/host.ts
+      - packages/kit-editor/src/shellHabits.tsx
+    cases: [regressions/issue-12]
+    since: "2026-12-31"
   - id: sdk.editor.display-modes
     title: The editor frame's two display modes (Menus and Classic, chosen from the mode button's menu; Classic when nothing names one, Menus for a read-only document or a frame without tabs); Classic's ribbon gives way before the frame steps down to Menus
     dimension: [function]
@@ -879,6 +891,8 @@ features:
       - packages/kit-editor/src/engine/kitEngine.worker.ts
       - packages/kit-editor/src/engine/useKitDocument.ts
       - packages/kit-editor/src/engine/commenterKdmState.test.tsx
+      - packages/kit-editor/src/engine/commentMerge.ts
+      - packages/kit-editor/src/engine/commentMerge.test.ts
       - packages/kit-editor/src/useKitSession.ts
       - packages/kdm/src/touched.ts
       - packages/kit-editor/src/engine/kdmState.ts
@@ -893,6 +907,7 @@ features:
       - regressions/issue-commenter-comments-reopened
       - regressions/issue-commenter-agent-on
       - regressions/issue-commenter-comment-while-others-edit
+      - regressions/issue-comments-written-at-once
     since: "2026-11-25"
   - id: sdk.editor.file-follow
     title: An editor follows its file changed on disk without losing edits still being sent to the engine
@@ -914,6 +929,7 @@ features:
       - regressions/issue-save-of-a-closed-opening
       - regressions/issue-save-dropped
       - regressions/issue-undo-after-same-snapshot
+      - regressions/issue-saved-after-taking-the-file-in
     since: "2026-11-16"
   - id: sdk.editor.engine-stopped
     title: An engine that trapped is asked nothing more, and the editor offers to open the document again
@@ -985,6 +1001,8 @@ features:
       - regressions/issue-draft-over-anothers-file
       - regressions/issue-draft-the-kit-refuses
       - regressions/issue-copy-over-anothers-file
+      - regressions/issue-draft-seen-version
+      - regressions/issue-draft-changed-as-it-merges
     since: "2026-11-16"
   - id: sdk.agent.object-model
     title: The object-model tools say how each field is written and refuse what a batch cannot set
@@ -1708,6 +1726,7 @@ features:
       - sdk.ui.host-services/handshake-origin
       - sdk.ui.host-services/permissions
       - regressions/issue-host-list-command-keys
+      - regressions/issue-host-shortcut-on-any-keyboard
     since: "2026-11-16"
   - id: sdk.ui.fetch-image
     title: Kits keep a pasted picture given by its web address through the host, which downloads public addresses only (Kit UI protocol section 7l)
@@ -2094,6 +2113,7 @@ features:
       - regressions/issue-open-file-moved-or-deleted
       - regressions/issue-space-around-name
       - regressions/issue-file-hashed-once
+      - regressions/issue-host-saves-over-the-content-it-read
     since: "2026-12-25"
   - id: sdk.host.document-text
     title: Kits answer file.text with their words in reading order within a limit, so hosts index words outside the object model (KitText 1.0)
@@ -2386,6 +2406,7 @@ features:
       - regressions/issue-pictures-kept-one-by-one
       - sdk.host.document-store/older-store
       - regressions/issue-store-without-hard-links
+      - regressions/issue-editor-state-of-the-file-it-names
     since: "2026-12-18"
   - id: sdk.host.comments-part
     title: "A document's comments part (comments.json, kition-comments/1: the threads as comment.list reads them, with mentions) is checked by one reader in Rust and TypeScript, written with the KDM state in one commit by every host (the document store, kition gateway, the embed's storage.documentData, the dev host), and reconciled into the document on opening: a home part makes the threads its own, a mirror part only gives back user ids"
@@ -2440,6 +2461,7 @@ features:
       - regressions/issue-refused-save-starts-again
       - regressions/issue-save-whole
       - regressions/issue-save-where-a-disk-cannot
+      - regressions/issue-new-file-without-hard-links
     since: "2026-11-19"
   - id: sdk.gateway.draft-review
     title: "An agent's draft is always a headless draft on a server that keeps them, even when the file is open in an editor attached to the gateway (decision R9); the editor page shows a banner while one exists, followed live (kit/draftsChanged), and a review (also at /page/review?path=<file>) with the structured comparison (created, changed field by field, moved, deleted, texts, what was left out, or why a kit cannot be compared), the pictures before and after, and the person's Merge and Discard; a stale draft needs Merge and overwrite; after a merge the open editor takes the file"
@@ -2452,6 +2474,7 @@ features:
       - crates/kition-kits/src/drafts.rs
     cases:
       - regressions/issue-draft-reviewed
+      - regressions/issue-review-program-for-reviews-alone
     since: "2026-11-19"
   - id: sdk.cli.usage
     title: "kition's usage is grouped and short, each command and kit command prints its own --help, a mistyped command names the closest known one instead of the whole usage, and kition mcp without --workspace serves the folder it starts in and says so"
@@ -2793,7 +2816,7 @@ features:
     priority: P0
     status: has
     paths: [crates/kition-kdm/src/kdm_state/live.rs, crates/kition-kdm/src/live_port.rs, crates/kition-kdm/src/kdm_state.rs, crates/kition-kdm/src/store/transform.rs, crates/kition-kit/src/axis.rs, crates/kition-kit-mock/src/grid_moves.rs, crates/kition-kit-mock/src/kit.rs, crates/kition-kit/src/lib.rs, crates/kition-kit/src/session/*.rs, crates/kition-headless/src/lib.rs, packages/kit-editor/src/engine/*.ts, packages/kit-editor/src/useKitSession.ts, packages/kit-editor/src/lease.ts, packages/kit-ui-protocol/src/axisMoves.ts, packages/kit-ui-protocol/src/index.ts, packages/kit-host/src/index.ts, packages/kit-dev-host/src/devCollaboration.ts, packages/kit-dev-host/src/index.ts]
-    cases: [sdk.model.live-co-editing/axis-moves, sdk.model.live-co-editing/ordered-log, sdk.model.live-co-editing/kit-session, sdk.model.live-co-editing/editor, regressions/issue-live-wasm-export, regressions/issue-comment-thread-lease, regressions/issue-undo-group-agreed, regressions/issue-undo-group-step-gone, regressions/issue-undo-limit-after-live-grouping, regressions/issue-list-after-dropped-insertion, regressions/issue-one-id-two-types]
+    cases: [sdk.model.live-co-editing/axis-moves, sdk.model.live-co-editing/ordered-log, sdk.model.live-co-editing/kit-session, sdk.model.live-co-editing/editor, regressions/issue-live-wasm-export, regressions/issue-comment-thread-lease, regressions/issue-undo-group-agreed, regressions/issue-undo-group-step-gone, regressions/issue-undo-limit-after-live-grouping, regressions/issue-list-after-dropped-insertion, regressions/issue-one-id-two-types, regressions/issue-take-back-to-the-agreed-version, regressions/issue-undo-steps-by-number]
     since: "2026-12-01"
   - id: sdk.editor.co-editing-colours
     title: Consistent collaborator colors for remote carets, selections and leases
@@ -2825,7 +2848,7 @@ features:
     priority: P0
     status: has
     paths: [crates/kition-fontbook/**, crates/kition-kit/src/lib.rs, crates/kition-kit/src/resources.rs, crates/kition-headless/src/lib.rs, packages/kit-editor/src/engine/packageResources.ts, packages/kit-editor/src/engine/interimFont.ts, packages/kit-editor/src/engine/kitEngine.worker.ts, packages/kit-editor/src/engine/KitCanvas.tsx, tools/check-manifest.mjs, templates/kit/web.gitignore, docs/platform/kits/engine.md, docs/standards/kit-resources.md]
-    cases: [sdk.engine.package-resources/book, sdk.engine.package-resources/headless, sdk.engine.package-resources/interim, sdk.engine.package-resources/page, sdk.engine.package-resources/where-they-sit]
+    cases: [sdk.engine.package-resources/book, sdk.engine.package-resources/headless, sdk.engine.package-resources/interim, sdk.engine.package-resources/page, sdk.engine.package-resources/where-they-sit, regressions/issue-radical-glyphs, regressions/issue-signs-and-emoji]
     since: "2026-12-24"
   - id: sdk.resources.shared
     title: "The files the kits bring are kept once on a machine for every kit, named by their content: a kit's lock lists them with their SHA-256, license and npm package, its packages carry the lock and not the files, a host gets one when a kit asks for it and lends it to the kit's page and its program, and a file that cannot be had is refused by name and tried again later"
@@ -2883,6 +2906,30 @@ features:
     paths: [crates/kition-office-core/src/custgeom.rs]
     cases: [sdk.office.custom-geometry/round-trip]
     since: "2026-12-05"
+  - id: sdk.office.preset-shapes
+    title: An outline for every preset shape of the Office formats, with its adjustments
+    dimension: [fidelity]
+    priority: P1
+    status: has
+    paths: [crates/kition-office-core/src/preset.rs, crates/kition-office-core/src/preset/**]
+    cases: [regressions/issue-shapes-of-the-standard, regressions/issue-curved-connectors]
+    since: "2026-12-30"
+  - id: sdk.office.encryption
+    title: Office files that open with a password (agile and standard encryption), read and written the same way by every Office kit
+    dimension: [conversion, data-safety]
+    priority: P0
+    status: has
+    paths: [crates/kition-office-core/src/encryption.rs]
+    cases: [regressions/issue-office-password-standard]
+    since: "2026-12-30"
+  - id: sdk.office.math-layout
+    title: "Equations are set by the layout the Office kits share: with a font that has no table for mathematics the letters are its own, and what it lacks or has too small (operators, tall brackets and roots, wide accents, script and double-struck letters) comes from a font lent for signs"
+    dimension: [function, fidelity]
+    priority: P0
+    status: has
+    paths: [crates/kition-office-core/src/math/layout.rs, crates/kition-office-core/src/math/mod.rs, crates/kition-office-core/src/math/table.rs]
+    cases: [regressions/issue-math-signs-shown-as-boxes]
+    since: "2026-12-30"
   - id: sdk.office.smart-graphics
     title: Smart graphics (DiagramML) drawn from their stored drawing, and laid out again by their layout definition in a frame of another size
     dimension: [fidelity, conversion]
@@ -3060,7 +3107,7 @@ features:
     priority: P1
     status: partial
     paths: [crates/kition-kit/src/comments.rs, crates/kition-kdm/src/comment.rs, crates/kition-kit/src/testing/comments.rs, crates/kition-headless/src/comments_ready.rs, crates/kition-kit-mock/src/comments/shared.rs, docs/platform/sets/common.md, tools/check-common.mjs]
-    cases: [sdk.kit.comments/one-way, sdk.kit.comments/contract, regressions/issue-comment-navigation, regressions/issue-undo-of-a-comment-took-the-replies, regressions/issue-deleting-a-thread-with-an-unread-reply, regressions/issue-reply-lost-with-the-last-comment]
+    cases: [sdk.kit.comments/one-way, sdk.kit.comments/contract, regressions/issue-comment-navigation, regressions/issue-undo-of-a-comment-took-the-replies, regressions/issue-deleting-a-thread-with-an-unread-reply, regressions/issue-reply-lost-with-the-last-comment, regressions/issue-comment-mentions-changed-since]
     since: "2026-12-11"
   - id: sdk.kit.comment-quote
     title: "Experimental: comment.add and comment.move take an anchor named by its quoted text, resolved once in the SDK to the anchor a selection makes, refusing an ambiguous or missing quote with the candidates"

@@ -22,6 +22,66 @@ by revision; the commit a version was built from has the tag `v<version>`.
 - `useEngineTools`' `initialTakesText` says that the first tool takes text at once: the text input, and an input
   method with it, has the keyboard from the moment the document opens. The editing keys are its own from then on, with
   Option, Cmd and Ctrl held too.
+- A command that a kit draws in another menu than the engine's own is refused when the host hides or disables that menu
+  (`hide: ['menu:Insert']`), on every path: it was only gone from the menu, and still ran from a ribbon, a key or an
+  agent. `ui/elements` reports the command hidden or disabled by either menu. The Cut, Copy, Paste and Delete rows that a
+  kit runs with its own clipboard (`clipboardItems`) are disabled when the host disables their command (#12).
+- `kition_document_store::Save` takes the SHA-256 of the file the editor's state is of (`file`): when
+  the write has its turn and the file holds other content, nothing is stored (`FILE_CHANGED`,
+  `is_file_changed`), and a state that is stored records the content that was compared.
+- A new file on a disk without hard links (FAT32, as a small memory stick has) is put in place by the system's move that
+  replaces nothing, where the disk has that: a file that another program puts there at that moment stays, and the new one
+  takes another name or is refused (`write_whole`, and the `create` handles of kits).
+- Two people who comment at the same time on a document whose format holds no comments both keep their comments: an
+  editor whose commit was refused, and whose person keeps their own version, writes the comments that others stored
+  meanwhile with its own, then and at each later save. A comment that this person deleted stays deleted, and comments
+  stand in the order in which they were written. The document that is open stays as it is, with its undo steps, and
+  shows the others' comments when it is opened again.
+- `FileWrite::Save` takes the SHA-256 of what the editor read (`sha256`): the save is refused when the
+  file holds other content, whatever its size and its time say, at either of the two moments where the
+  version is asked: before an original is kept, and once the bytes to save are on the disk. What another
+  program puts there while it is asked the second time, or later, may be replaced.
+- `KdmState::undo_steps(scope)` (and `KitSession`'s) answers the numbers of every undo step, so
+  that a kit with undo labels of its own follows the steps a batch of live editing makes one or
+  parts.
+- The host's letter shortcuts follow the keyboard layout inside a kit: `matchesShortcut` takes the
+  letter the key types, else, unless the key types an ASCII sign without Alt, the letter of its
+  place on a US keyboard, and any other key by the sign it types. `@kition/kit-ui-protocol` exports
+  the rule as `typedLetter`.
+- `KdmState::take_back_to` in live editing also takes the version read before the first change
+  that waits for the server.
+- Comments are read-only in `model.batch` in every kit: both comment types and every list of them,
+  whatever a kit's schema declares (`COMMENT_THREAD_TYPE_JSON` and `COMMENT_TYPE_JSON` say
+  `readOnly`). A batch runs the comment commands, which check who may change what, and the refusal
+  names them. `check_comments` checks it (`CommentKit::describe` and `batch`).
+- An agent's edit or delete of a comment with a `basis` is refused when another connection changed
+  whom the comment mentions since, in a kit whose comment ids name objects of the shared type
+  `Comment` with `mentions`.
+- A document that took in its file or its stored comments beside changes of its own has nothing
+  unsaved once those are undone and no save is under way, where what it took in can be written on
+  what the file held (`SavedState::took_in_beside`, `took_in_comments`).
+- The kit program a host finds for a draft's review serves reviews alone, and ends after the last one
+  (`KitManager::with_review_programs`). Reviews of one file, one after another, may run in one process.
+- `kition-kits-mcp drafts merge` and `drafts discard` take `--draft-version`, the version a list
+  or a comparison answered: a draft that is of another version when the command checks it is refused.
+  A merge writes the draft it checked, text and media together. An edit that an agent stores after that
+  check stays in the draft, which is kept, and the answer says so. A draft of the same content that
+  was made at another time, from another file or over other comments is of another version.
+- `kition_office_core::encryption` reads and writes Office files that open with a password, for every Office kit:
+  agile encryption, which Office 2010 and later write, and the standard one of Office 2007, which is read.
+- Every preset shape of the Office formats has its own outline: gears with six and nine teeth, the funnel, the
+  swoosh, the two-way ribbon and circular arrow, the up-down arrow callout, the uneven trapezoid, offline storage,
+  the rising line, the corner tabs and the marks of chart points. A curved connector with one, three or
+  four bends turns where the one with corners does.
+- `kition_fontbook::ideograph_of_radical` names the ideograph a radical of Chinese characters looks like (U+2E80 to
+  U+2FD5), with whose glyph a kit draws it.
+- `kition_fontbook::is_emoji` says which signs are emoji by themselves (a rocket, a star). A kit draws the others
+  that have an emoji form too (a check mark, a gear) with a font of signs, in the text's colour.
+- An equation takes the signs its font lacks, and tall brackets, roots, big operators and wide accents, from a
+  face the kit lends for them (`MathFonts::signs` and `sign_table`), and keeps its own letters. Bold letters are bold
+  in a font without the math alphabets. Noto Sans Math, whose letters have no serifs, sets no equation by itself.
+- The catalogue of the kits' fonts has five more: Noto Sans Symbols and Symbols 2, Noto Sans Math, Noto Sans Thai and
+  Noto Sans Devanagari.
 - `drawing.insert` refuses, naming it, what an object of its `kind` cannot hold: `chart` without
   `kind: "chart"` (`table` and `picture` were refused so), and `text`, `warp`, `geometry`, `fill`,
   `stroke` and `effects` of a chart, a picture or a table, each with the member that says it instead.

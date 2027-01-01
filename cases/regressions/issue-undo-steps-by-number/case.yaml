@@ -1,0 +1,20 @@
+format: 1
+id: regressions/issue-undo-steps-by-number
+feature: sdk.model.live-co-editing
+intent: >-
+  A kit that keeps an undo label of its own for each step can follow what live editing does with
+  its steps: the KDM state answers every step's number, several for steps that a batch the server
+  agreed to made one, and the same number twice for a group it agreed to in two parts. One Undo
+  then takes back what one label names.
+layer: gate
+source:
+  kind: issue
+  from: "a review of the open problems, 2026-12-29"
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-kdm, test: live_editing, filter: the_undo_steps_say_by_their_numbers_which_an_agreed_batch_made_one }
+expected:
+  - { actual: "out:cargo-test", compare: exit, value: 0 }
+since: "2026-12-29"
+timeout_s: 900

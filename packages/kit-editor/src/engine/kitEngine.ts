@@ -1,3 +1,4 @@
+import type { CommentsOfOthers } from './commentMerge'
 import type { KitCommand, KitModuleCreation, KitModuleManifest, KitModuleKdmState, KitSavedKdmState } from './kitModule'
 import { compileKitEngine, compilesInPage } from './kitModule'
 import type { KitFontFamilyEntry, KitFontUse, KitionComments, KitLentFace, LiveExport } from '@kition/kit-ui-protocol'
@@ -147,8 +148,8 @@ export type KitEngineRequest =
   | { method: 'info' }
   | { method: 'invoke'; name: string; args: unknown[] }
   | { method: 'tool'; name: KitToolMethod; args: unknown[]; settled: boolean; quiet?: boolean }
-  | { method: 'saveWithKdmState'; copy?: true }
-  | { method: 'kdmStateSnapshot' }
+  | { method: 'saveWithKdmState'; copy?: true; others?: CommentsOfOthers }
+  | { method: 'kdmStateSnapshot'; others?: CommentsOfOthers }
   | { method: 'kdmStateVersion' }
   | { method: 'kdmStateExport'; since: ArrayBuffer }
   | { method: 'kdmStateImport'; changes: ArrayBuffer; blobs: ArrayBuffer }
@@ -594,20 +595,22 @@ export class KitEngine {
    * moment (null when the engine has none to give), so the stored KDM state holds exactly what the
    * file does and a checkpoint names exactly that version (UI-R6), and the revision they hold (see
    * `serialize`). `kdmStateError` when the engine keeps a KDM state but failed to take it: the bytes
-   * still save, and no KDM state is kept with them. With `copy` as for `serialize`.
+   * still save, and no KDM state is kept with them. With `copy` as for `serialize`; `others` puts the
+   * comments that others stored into its comments part (`mergeComments`), and the document keeps its own.
    */
-  async saveWithKdmState(copy = false) {
-    const saved = (await this.call({ method: 'saveWithKdmState', ...(copy ? { copy } : {}) })) as { bytes: ArrayBuffer; kdmState: KitSavedKdmState | null; revision: number; encrypted: boolean; kdmStateError?: string }
+  async saveWithKdmState(copy = false, others?: CommentsOfOthers) {
+    const saved = (await this.call({ method: 'saveWithKdmState', ...(copy ? { copy } : {}), ...(others ? { others } : {}) })) as { bytes: ArrayBuffer; kdmState: KitSavedKdmState | null; revision: number; encrypted: boolean; kdmStateError?: string }
     return { bytes: new Uint8Array(saved.bytes), kdmState: saved.kdmState, revision: saved.revision, encrypted: saved.encrypted, ...(saved.kdmStateError !== undefined ? { kdmStateError: saved.kdmStateError } : {}) }
   }
 
   /**
    * The KDM state alone (its snapshot, blobs and the version the snapshot holds), without the file's
    * bytes: what a commenter's comments are kept in, since a read-only document is not saved. Null
-   * when the engine keeps no KDM state; rejects when it keeps one and failed to take it.
+   * when the engine keeps no KDM state; rejects when it keeps one and failed to take it. `others` as for
+   * `saveWithKdmState`.
    */
-  async kdmStateSnapshot() {
-    return (await this.call({ method: 'kdmStateSnapshot' })) as KitSavedKdmState | null
+  async kdmStateSnapshot(others?: CommentsOfOthers) {
+    return (await this.call({ method: 'kdmStateSnapshot', ...(others ? { others } : {}) })) as KitSavedKdmState | null
   }
 
   /** The KDM state's version; the engine makes its KDM state now if it has none yet. */

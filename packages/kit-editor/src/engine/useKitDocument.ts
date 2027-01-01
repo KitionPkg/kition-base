@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { KitEngine, type KitAgentStep, type KitEngineInfo, type KitLiveStep, type KitToolMethod } from './kitEngine'
 import { previewPng } from './kitDraft'
-import type { KitModuleManifest } from './kitModule'
+import type { CommentsOfOthers } from './commentMerge'
+import type { KitModuleManifest, KitSavedKdmState } from './kitModule'
 import type { KitCheckpoint, KitCheckpointRequest, KitHost, KitViewState } from './kitHost'
 import { NOTHING, owedDamage } from './owedDamage'
 import type { RasterRect } from './rasterViewport'
@@ -9,7 +10,7 @@ import { isDataConflict, kdmStateToOpen, writeWithKdmState } from './kdmState'
 import { ReadOnlyError } from './readOnly'
 import { KitPasswordError, encryptedRefusal } from './refusal'
 import type { Origin } from '@kition/kdm'
-import type { AxisMove, RestoreOrigin } from '@kition/kit-ui-protocol'
+import type { AxisMove, KitionComments, RestoreOrigin } from '@kition/kit-ui-protocol'
 
 /**
  * One or more edits the canvas has not been handed yet: `revision` moves by one with each refresh,
@@ -306,6 +307,11 @@ type Saved = { recorded: KitCheckpoint | null; written: { doc: KitEngine; revisi
 /** How often an active tab checks whether something else (the agent) replaced the file. */
 const FILE_CHECK_MS = 2000
 
+/** The KDM state as the host gets it: its comments part may have others' comments too, and the document's own stays here. */
+function toStore({ own: _own, ...kdmState }: KitSavedKdmState) {
+  return kdmState
+}
+
 /**
  * `kdmState` without its comments part: a part this session did not read and take in may hold
  * comments the document lacks, so the commit neither replaces it nor deletes it (`comments: null`):
@@ -387,8 +393,8 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
   const dataPending = useRef(false)
   /**
    * Of that work, what a save can still keep: it counts as unsaved (`dataUnkept`) though the file is
-   * saved (`dirty` is the engine's). Not what the engine failed to give `READ_OUT_TRIES` times, nor any
-   * once nothing may be committed in this session (`forbid`): no save would ever end it.
+   * saved (`dirty` is the engine's). Not what the engine failed to give `READ_OUT_TRIES` times (`notRead`),
+   * nor any once nothing may be committed in this session (`forbid`): no save would ever end it.
    */
   const unkeptNow = useRef(false)
   const [dataUnkept, setDataUnkept] = useState(false)
@@ -432,6 +438,29 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
    * (`comments: null`). Otherwise a commit leaves the part out (`withoutUnreadPart`).
    */
   const partRead = useRef(false)
+  /**
+   * The document's own comments part when it was last brought together with the host's (it was opened with
+   * that, or committed): what the person changed since is known by it, and by the comments that changes
+   * from elsewhere brought in, which the worker knows. `undefined`: not known, as after live editing.
+   */
+  const partOwn = useRef<KitionComments | null | undefined>(undefined)
+  /**
+   * The host's part, where it has what this document has not: others wrote it before the host read it
+   * again while the document stayed (`keepMine`, an opening that was not taken). Every commit from then on
+   * has it too (`others`). `undefined`: none, or one not known.
+   */
+  const partStored = useRef<KitionComments | null | undefined>(undefined)
+  const others = useCallback((): CommentsOfOthers | undefined => (partOwn.current === undefined || partStored.current === undefined ? undefined : { was: partOwn.current, stored: partStored.current }), [])
+  /** The host committed this KDM state with its comments part. */
+  const partCommitted = useCallback((kdmState: KitSavedKdmState | null) => {
+    if (!partRead.current || kdmState?.comments === undefined) return
+    const { comments, own } = kdmState
+    ;[partOwn.current, partStored.current] = own === undefined ? [comments, undefined] : [own, comments]
+  }, [])
+  /** The document is edited live: it gets others' comments from the host. What they stored before stays known. */
+  const partMoved = useCallback(() => {
+    if (partStored.current === undefined) partOwn.current = undefined
+  }, [])
   const unkept = useCallback(() => setDataProblem((problem) => problem ?? 'unkept'), [])
   /**
    * The stored document data changed elsewhere since it was read (the host refused a KDM state
@@ -452,12 +481,16 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
     pendData(true)
     unkept()
   }, [pendData, unkept])
-  /** The engine could not give a save the document data: the next save may get it, until `READ_OUT_TRIES` did not. */
+  /**
+   * The engine could not give a save the document data: the next save may get it, until `READ_OUT_TRIES` did
+   * not. With the comments of others (`others`) it stays unsaved work however often: they and the document's
+   * may be more than one part holds, and a save gets them once a comment is deleted.
+   */
   const notRead = useCallback(() => {
     unread.current += 1
-    pendData(true, unread.current < READ_OUT_TRIES)
+    pendData(true, others() !== undefined || unread.current < READ_OUT_TRIES)
     unkept()
-  }, [pendData, unkept])
+  }, [others, pendData, unkept])
   const repaintsRef = useRef<ReturnType<typeof repaintStore> | null>(null)
   repaintsRef.current ??= repaintStore()
   const repaints = repaintsRef.current
@@ -531,6 +564,7 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
    * session, and the person is told. A comments part the engine could not take in (no
    * `reconcileComments`) is not read: the commits leave it out (`partRead`). `scratch` only checks:
    * nothing stored needs no engine, and the engine it opens is the caller's to dispose of.
+   * `part` is the comments part the host read, for a document that stays though it did (`partStored`).
    * `current` says the opening that reads is still the latest: the host is read only then
    * (`readInTurn`).
    */
@@ -554,12 +588,19 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
         if (nothing) permission.current = 'consumed'
         else forbid()
         partRead.current = Boolean(host.kdmStateRead) && nothing
+        partOwn.current = undefined
+        partStored.current = undefined
         return true
       }
-      return { next, settle, readable: true }
+      return { next, settle, readable: true, part: undefined }
     }
     /** Whether the stored data came in, or nothing is stored. */
     const readable = !unreadable && !next?.storedUnread
+    /**
+     * The comments part, when the engine took it in; `undefined`: not known. Data that is gone when it is
+     * read again says nothing of the comments in it.
+     */
+    const part = readable && host.kdmStateRead && !next?.partUnread && (found || !scratch) ? (found?.comments ?? null) : undefined
     /** Answers `readable`, and gives or withholds the permission to commit. */
     const settle = () => {
       if (!readable) {
@@ -571,10 +612,12 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
         setDataProblem('unreadable')
       }
       partRead.current = Boolean(host.kdmStateRead) && !unreadable && !next?.partUnread
+      if (scratch) partStored.current = part
+      else [partOwn.current, partStored.current] = [part, undefined]
       if (readable) permission.current = 'consumed'
       return readable
     }
-    return { next, settle, readable }
+    return { next, settle, readable, part }
   }, [canComment, commentName, forbid, host, manifest, path, readInTurn, readOnly])
 
   /**
@@ -664,7 +707,7 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
         }
         throw error
       }
-      const { next: opened, settle, readable } = opening
+      const { next: opened, settle, readable, part } = opening
       const next = opened!
       /**
        * The old document stays, and so does its permission. Two things this opening's read of the
@@ -674,6 +717,7 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
        */
       const giveBack = (): DataPermission => {
         if (permission.current === 'reading') {
+          if (readable) partStored.current = part
           if (!readable) settle()
           else permission.current = keepsComments && !live.current && host.kdmStateRead ? 'conflict' : before
         }
@@ -1057,8 +1101,9 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
       const keepsKdmState = Boolean(host.kdmStateWrite) && permission.current === 'consumed'
       if (host.kdmStateWrite && permission.current === 'conflict') pendData(true)
       // Nor with an encrypted file, whose content it would hold in the clear (D21).
-      const saved = await ordered(async () => (keepsKdmState && !open.info.encrypted ? open.saveWithKdmState() : { ...(await open.serialize()), kdmState: null }))
-      const { bytes, kdmState, revision } = saved
+      const saved = await ordered(async () => (keepsKdmState && !open.info.encrypted ? open.saveWithKdmState(false, others()) : { ...(await open.serialize()), kdmState: null }))
+      const { bytes, revision } = saved
+      const kdmState = saved.kdmState && toStore(saved.kdmState)
       outgoing.current = { doc: open, revision }
       prepared = true
       if ('kdmStateError' in saved && saved.kdmStateError !== undefined) {
@@ -1078,7 +1123,9 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
           if (stays()) notKept()
         },
         kept: () => {
-          if (stays()) pendData(false)
+          if (!stays()) return
+          partCommitted(saved.kdmState)
+          pendData(false)
         },
         dataConflict: () => {
           dataRefused = true
@@ -1119,7 +1166,7 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
       busyRef.current = false
       setSaving(false)
     }
-  }, [dataConflict, host, notKept, notRead, ordered, path, pendData, readOnly, refresh])
+  }, [dataConflict, host, notKept, notRead, ordered, others, partCommitted, path, pendData, readOnly, refresh])
   /** The save under way, with those that wait behind it: what the file holds after them, `null` when the last one failed. */
   const saves = useRef<Promise<Saved['written']> | null>(null)
   /**
@@ -1209,14 +1256,15 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
     held.written = null
     held.running = (async () => {
       try {
-        const kdmState = await ordered(() => open.kdmStateSnapshot()).catch((error: unknown) => {
+        const taken = await ordered(() => open.kdmStateSnapshot(others())).catch((error: unknown) => {
           console.warn("[kit] the engine could not take the commenter's comments to store", error)
           held.written = false
           if (docRef.current === open) notRead()
           return null
         })
         const stamp = stampRef.current ?? (await host.stamp(path).catch(() => null))
-        if (!kdmState || !stamp || docRef.current !== open) return
+        if (!taken || !stamp || docRef.current !== open) return
+        const kdmState = toStore(taken)
         // The permission may have gone while the snapshot was taken (a conflict, a read again).
         if (permission.current !== 'consumed') {
           held.written = false
@@ -1228,7 +1276,10 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
         const version = Array.from(new Uint8Array(kdmState.version)).join(',')
         await host.kdmStateWrite!(path, { ...(partRead.current ? kdmState : withoutUnreadPart(kdmState)), fileStamp: stamp })
         if (kept.current.doc === open) kept.current = { doc: open, version }
-        if (docRef.current === open) pendData(false)
+        if (docRef.current === open) {
+          partCommitted(taken)
+          pendData(false)
+        }
         held.written = true
       } catch (error) {
         console.warn("[kit] could not keep the commenter's comments with the document", error)
@@ -1245,7 +1296,7 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
         }
       }
     })()
-  }, [dataConflict, host, notKept, notRead, ordered, path, pendData])
+  }, [dataConflict, host, notKept, notRead, ordered, others, partCommitted, path, pendData])
   /** Writes the commenter's comments now, after a write under way; answers whether the host has them, null when nobody could try. */
   const commentsWritten = useRef<() => Promise<boolean | null>>(async () => null)
   commentsWritten.current = async () => {
@@ -1289,6 +1340,7 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
         const open = shared('it is not edited with others live')
         // The host keeps this KDM state live: it has a commenter's comments, which are not written here.
         live.current = true
+        partMoved()
         const damage = await open.liveUpdate(request)
         if (docRef.current === open) {
           if (request.method === 'liveReceive' && request.axisMoves?.length) {
@@ -1438,8 +1490,9 @@ export function useKitDocument<T>(host: KitHost, manifest: KitModuleManifest, pa
    * first and checked as on opening (`openStored`, on a scratch engine): data that does not read is
    * held and the person told, and nothing is committed; otherwise the host commits over the version
    * read, never over data unseen, and the document saves once more (a commenter's session writes
-   * its KDM state again). Resolving the data never accepts the file: a file that changed on disk
-   * meanwhile stays a conflict the person resolves on its own.
+   * its KDM state again), with the comments that others stored meanwhile (`others`). Resolving the
+   * data never accepts the file: a file that changed on disk meanwhile stays a conflict the person
+   * resolves on its own.
    */
   const keepMine = useCallback(async () => {
     const now = await host.stamp(path).catch(() => null)

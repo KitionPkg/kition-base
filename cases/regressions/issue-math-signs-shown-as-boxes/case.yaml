@@ -1,0 +1,16 @@
+format: 1
+id: regressions/issue-math-signs-shown-as-boxes
+feature: sdk.office.math-layout
+intent: >-
+  An equation whose font has no table for mathematics keeps its letters, also bold and italic ones, and
+  takes the signs that font lacks (a contour integral, a circled plus, a vector's arrow, a double-struck letter)
+  and the ones it has in one size only (a bracket or a root around a fraction, a sum) from the font lent for signs.
+layer: gate
+source: { kind: issue, from: Test of the web tools with files of other programs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-office-core, filter: "math::" }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2026-12-30"
+timeout_s: 120

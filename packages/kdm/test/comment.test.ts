@@ -26,7 +26,8 @@ describe('comments', () => {
       const source = rust.match(new RegExp(`${name}: &str =\\s*r#"([^]*?)"#;`))
       expect(source, name).not.toBeNull()
       expect(JSON.parse(source![1])).toEqual(definition)
-      expect(definition).toMatchObject({ batchOps: { '*': { direct: true } } })
+      expect(definition).toMatchObject({ readOnly: true })
+      expect(definition).not.toHaveProperty('batchOps')
     }
   })
 
@@ -40,6 +41,32 @@ describe('comments', () => {
     const described = parseSchema({ kdm: 1, kit: 'kit.test', schemaVersion: 1, root: 'Doc', types: { Doc: { fields: { body: { kind: 'text' } } }, CommentThread: COMMENT_THREAD_TYPE_DESCRIBED_DEF, Comment: COMMENT_TYPE_DEF } })
     expect(undescribed(described)).toEqual([])
     expect(undescribed(schema())).toEqual(['CommentThread.anchor'])
+  })
+
+  it('takes comments and lists of them as read-only for a batch, whatever the schema declares (OM8)', () => {
+    const own = { batchOps: { '*': { direct: true } } }
+    const { readOnly: _thread, ...thread } = COMMENT_THREAD_TYPE_DEF as Record<string, unknown>
+    const { readOnly: _comment, ...comment } = COMMENT_TYPE_DEF as Record<string, unknown>
+    for (const declared of [own, {}]) {
+      const { types } = parseSchema({
+        kdm: 1,
+        kit: 'kit.test',
+        schemaVersion: 1,
+        root: 'Doc',
+        types: {
+          Doc: { fields: { threads: { kind: 'list', of: 'CommentThread' }, first: { kind: 'ref', of: 'CommentThread', optional: true } }, ...own },
+          CommentThread: { ...thread, ...declared },
+          Comment: { ...comment, ...declared },
+        },
+      })
+      for (const type of [types.CommentThread, types.Comment]) {
+        expect(type.readOnly).toBe(true)
+        expect(type.batchOps).toBeUndefined()
+      }
+      expect(types.Doc.fields.threads.readOnly).toBe(true)
+      expect(types.Doc.fields.first.readOnly).toBeUndefined()
+      expect(types.Doc.batchOps).toEqual(own.batchOps)
+    }
   })
 
   it('reads threads oldest first, with their live comments in order', () => {

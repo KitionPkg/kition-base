@@ -1,0 +1,16 @@
+format: 1
+id: regressions/issue-office-password-standard
+feature: sdk.office.encryption
+intent: >-
+  An Office file encrypted the way Office 2007 does (standard encryption: AES with 128 or 256 bits,
+  SHA-1) opens with its password. Without one, with a wrong one, and cut short it is refused, each
+  with its own answer. The keys and the files of the test were made with other programs.
+layer: gate
+source: { kind: issue, from: Test of the web tools with files of other programs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-office-core, filter: "encryption::tests::" }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2026-12-30"
+timeout_s: 120

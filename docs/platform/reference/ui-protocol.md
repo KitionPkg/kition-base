@@ -587,7 +587,11 @@ kit answered.
 
 `{ "key", "code", "meta", "ctrl", "shift", "alt" }`: a key press inside the
 kit that is one of the host's `shortcuts`. The kit MUST NOT act on it itself
-and MUST forward it, because keys pressed in the frame never reach the host.
+and MUST forward it, because keys pressed in the frame never reach the host. The
+letter of a shortcut is the one the key types; a key that types neither a Latin
+letter nor, without Alt, an ASCII sign is its letter on a US keyboard (`code`). A
+host matches the keys it hears itself the same way (`typedLetter`,
+`matchesShortcut`).
 
 ## 4. Theme and locale
 
@@ -1912,7 +1916,7 @@ that does not.
 | Kind | Example | Meaning |
 | --- | --- | --- |
 | `command:` | `command:filter.blur.gaussianBlur` | An engine command |
-| `menu:` | `menu:Filter`, `menu:Filter/Blur` | An engine menu path, joined with `/` |
+| `menu:` | `menu:Filter`, `menu:Filter/Blur` | A menu path, joined with `/`: the engine's, or one of the menus the kit declares |
 | `tool:` | `tool:Brush` | A tool |
 | `panel:` | `panel:layers` | A panel |
 | `tab:` | `tab:insert` | A tab of the editor's frame: a ribbon tab, or a menu tab, whose own id is its menu's (`menu:File`) and which `tab:File` hides from the bar too |
@@ -1924,6 +1928,11 @@ A pattern is an id, or an id ending in `*` that matches every id with that prefi
 pattern also matches the menus below it and every command in them; `action:undo` and
 `action:redo` also cover the `edit.undo` and `edit.redo` commands. Ids are a kit's public
 interface; renaming one is a breaking change.
+
+A kit may draw a command in another menu than the engine's own (`KitCommand.menu`), or in several.
+The command is in all of them: the host's `hide` or `disable` of any one applies to it wherever it
+is drawn or run, while `personal.hide` takes away the menu the person hid and what the engine files
+under it. `ui/elements` lists the command once, under the first menu the kit declares it in.
 
 A menu path segment never contains `/`. Hiding a `tool:`, `tab:`, `group:`, `panel:`, or
 `control:` element hides it and refuses the tool it selects, but does not refuse the commands
