@@ -33,7 +33,7 @@ export function ElementMenuItem({ id, place, icons = true, source }: { id: strin
   if (item.render) return <>{item.render(item)}</>
   return (
     <div onContextMenu={onContextMenu} style={{ display: 'contents' }}>
-      <MenuItem icon={icons ? item.icon : undefined} label={item.label} shortcut={item.shortcut} disabled={item.disabled} checked={item.checked} tone={item.tone} onSelect={item.run} testId={`${testId}-${id.replace(':', '-')}`} uiId={id} />
+      <MenuItem icon={icons ? item.icon : undefined} label={item.label} shortcut={item.shortcut} disabled={item.disabled} title={item.title} checked={item.checked} tone={item.tone} onSelect={item.run} testId={`${testId}-${id.replace(':', '-')}`} uiId={id} />
     </div>
   )
 }

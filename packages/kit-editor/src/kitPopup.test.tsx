@@ -163,6 +163,9 @@ describe('a pop-up menu', () => {
     expect(reveal).toHaveBeenCalledTimes(1)
     await click(inMenu('command:edit.selectAll'))
     expect(editor.run).toHaveBeenCalledWith('edit.selectAll', undefined)
+    close()
+    context({ actions: { 'control:reveal': { run: reveal, enabled: false, title: 'Nothing is covered' } } })
+    expect(inMenu('control:reveal')!.getAttribute('title')).toBe('Nothing is covered')
   })
 
   it('tells a part drawn whole whether it is disabled, by its action, the host, or its menu', () => {

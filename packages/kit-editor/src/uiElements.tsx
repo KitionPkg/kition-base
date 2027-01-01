@@ -29,6 +29,8 @@ export type KitAction = {
   hidden?: boolean
   /** Its name now, in the person's language, when that changes (Lock, Unlock). */
   label?: string
+  /** What its row in a menu says under the pointer: why it cannot run now. */
+  title?: string
   icon?: IconComponent
   /** Draws it whole in a menu, for a part whose content changes (spelling suggestions, a colour grid); `disabled` is what a row of it would be. */
   render?: (drawn: { disabled: boolean }) => ReactNode
@@ -47,7 +49,7 @@ export type ActionRegistry = {
   version: () => number
 }
 
-const drawnOf = (actions: KitActions) => Object.entries(actions).map(([id, { enabled, checked, hidden, label, icon, render }]) => [id, enabled, checked, hidden, label, icon, render !== undefined] as const)
+const drawnOf = (actions: KitActions) => Object.entries(actions).map(([id, { enabled, checked, hidden, label, title, icon, render }]) => [id, enabled, checked, hidden, label, title, icon, render !== undefined] as const)
 
 /** Whether two sets of actions draw the same (their `run` and `render` are read when they are used). */
 function sameDrawn(a: KitActions, b: KitActions) {
@@ -102,6 +104,7 @@ export type ElementItem = {
   shortcut?: string | null
   checked?: boolean
   disabled: boolean
+  title?: string
   /** It destroys (`MenuRow.tone`): a menu draws it in the danger colour. */
   tone?: MenuRow['tone']
   /** Presses it; what it answers settles once a command ran (`null`: refused, failed, or its dialog opened). */
@@ -246,6 +249,7 @@ export function useElementItems(): ElementItems {
       shortcut: row?.shortcut,
       checked: action ? action.checked : (source?.tree?.checked?.(kitRow) ?? runs?.checked),
       disabled: state.disabled || action?.enabled === false || runs?.disabled === true || ends?.disabled === true,
+      ...(action?.title ? { title: action.title } : {}),
       ...(row?.tone ? { tone: row.tone } : {}),
       run: () => press?.(),
       ...(action?.render ? { render: (drawn) => registry?.get(id)?.render?.(drawn) } : {}),

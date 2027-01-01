@@ -91,9 +91,10 @@ kit does this, and then lists `ui-layout` in `connectHost`'s `capabilities`:
   Declare the command it ends in as well (`command: 'image.insert'` above): the control is then hidden,
   disabled and refused in a read-only document with it, and the action still does the work.
 
-  An action may also be `checked`, be `hidden` while it has nothing to do, change its `label`, or
-  `render` a part of a pop-up menu whose content changes (spelling suggestions, a colour grid); it is
-  told whether it is `disabled`. A menu row `kit:insert-picture` is the element `control:insert-picture`.
+  An action may also be `checked`, be `hidden` while it has nothing to do, change its `label`, say in
+  `title` why it cannot run now, or `render` a part of a pop-up menu whose content changes (spelling
+  suggestions, a colour grid); it is told whether it is `disabled`. A menu row `kit:insert-picture` is the
+  element `control:insert-picture`.
 - **U5g** *Pop-up menus* are drawn from their declaration. `KitPopup` opens one at a point; `top` holds
   the clipboard rows (CM-S4), which no list moves, and `hidden` leaves out the rows that have nothing
   to do with what was pressed:
