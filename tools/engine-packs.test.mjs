@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
-import { BUILD_SECTION, assign, digestOf, placed, reachedFrom, reachedNext, readCalls, readList, readModule, withLoader, withNext, withSection } from './engine-packs.mjs'
+import { BUILD_SECTION, assign, bytesOf, digestOf, outgrown, placed, reachedFrom, reachedNext, readCalls, readList, readModule, withLoader, withNext, withSection } from './engine-packs.mjs'
 import { INT, first, generated, plain, second, section, text, vec, wasm } from './engine-packs.fixture.mjs'
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-packs-test-'))
@@ -49,7 +49,7 @@ describe('readModule', () => {
 })
 
 describe('readList', () => {
-  const list = { runs: { core: ['look'], edit: ['type'] }, whole: { core: ['kit::'] }, functions: { core: ['0123456789 abcdef0123'], edit: ['0000000000'], rare: ['1111111111'] } }
+  const list = { runs: { core: ['look'], edit: ['type'] }, whole: { core: ['kit::'] }, bytes: { core: 900, edit: 100 }, functions: { core: ['0123456789 abcdef0123'], edit: ['0000000000'], rare: ['1111111111'] } }
   const read = (value) => {
     const file = path.join(dir, 'list.json')
     fs.writeFileSync(file, JSON.stringify(value))
@@ -73,8 +73,15 @@ describe('readList', () => {
     const more = read({ ...list, all: { core: { from: '^kit::open$', but: '::export$' }, edit: { from: '::type' } }, near: { core: { called: 9, handed: 0 } } })
     expect(more.all).toEqual({ core: { from: /^kit::open$/, but: /::export$/ }, edit: { from: /::type/ } })
     expect(more.near).toEqual({ core: { called: 9, handed: 0 } })
-    for (const wrong of ['^kit::open$', {}, { from: '(' }, { from: 'open', but: ')' }, { from: 'open', but: 5 }]) expect(() => read({ ...list, all: { core: wrong } }), JSON.stringify(wrong)).toThrow('all.core')
-    expect(() => read({ ...list, near: { edit: { called: 'all' } } })).toThrow('near.edit.called')
+    for (const wrong of [null, '^kit::open$', {}, { from: '' }, { from: '(' }, { from: 'open', but: ')' }, { from: 'open', but: 5 }, { from: 'open', bar: 'export' }]) expect(() => read({ ...list, all: { core: wrong } }), JSON.stringify(wrong)).toThrow('all.core')
+    for (const wrong of [null, 9, [9], { called: 'all' }, { called: -1 }, { called: 1.5 }, { caled: 9 }]) expect(() => read({ ...list, near: { edit: wrong } }), JSON.stringify(wrong)).toThrow('near.edit')
+    // A pack that is none, or that the rest goes into anyway.
+    for (const what of ['all', 'near', 'whole']) for (const said of [null, [], 'core', { cor: {} }, { rare: {} }]) expect(() => read({ ...list, [what]: said }), JSON.stringify(said)).toThrow(what)
+  })
+
+  it('reads how large the first packs were, which every list says', () => {
+    expect(read(list).bytes).toEqual({ core: 900, edit: 100 })
+    for (const wrong of [undefined, null, {}, { core: 900 }, { core: 900, edit: '100' }, { core: 900, edit: 100, rare: 5 }]) expect(() => read({ ...list, bytes: wrong }), JSON.stringify(wrong)).toThrow('bytes')
   })
 })
 
@@ -185,6 +192,14 @@ describe('assign', () => {
         expect(placed(engine, reach, { functions: sets, ...goes })).toEqual({ packs: said, known: 1, added: 0 })
       })
     })
+  })
+
+  it('tells which of the first packs has outgrown its list, for new functions go into them unseen', () => {
+    expect(bytesOf({ sizes: [5, 70, 900, 30] }, { core: [0, 2], edit: [3], rare: [1] })).toEqual({ core: 905, edit: 30 })
+    const was = { core: 1000, edit: 100 }
+    expect(outgrown(was, { core: 1100, edit: 20 })).toEqual([])
+    expect(outgrown(was, { core: 1200, edit: 110 })).toEqual(['core is 20% larger'])
+    expect(outgrown(was, { core: 1000, edit: 150 })).toEqual(['edit is 50% larger'])
   })
 
   it('tells how much of the list this engine still has', () => {

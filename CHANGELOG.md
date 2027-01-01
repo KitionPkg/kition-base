@@ -9,7 +9,8 @@ by revision; the commit a version was built from has the tag `v<version>`.
   everyday editing, `rare` the rest. `record` makes the kit's list of what goes where by running its work on
   documents, with what that may reach next, and all that the kit's work script names as entries (`all`: opening,
   drawing) may ever call by name; `split` cuts by it at every build, and puts a function the list does not know, of a
-  changed engine or a newer compiler, with what calls it. `@kition/base/editor` shows a document
+  changed engine or a newer compiler, with what calls it; it refuses to cut once `core` or `edit` has grown by more
+  than a tenth that way, so the list is made again. `@kition/base/editor` shows a document
   with the first, reads the others in the background for who may edit it, and does what was asked meanwhile, saving
   included, in order, once its pack is there. What needs a pack that cannot be had is refused, and so is what a person
   writes behind a press that was refused, or behind a command on something selected, until they say anew where. A read-only document reads another pack only for
