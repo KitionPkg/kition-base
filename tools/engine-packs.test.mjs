@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
-import { BUILD_SECTION, assign, digestOf, reachedFrom, reachedNext, readCalls, readList, readModule, withLoader, withNext, withSection } from './engine-packs.mjs'
+import { BUILD_SECTION, assign, digestOf, placed, reachedFrom, reachedNext, readCalls, readList, readModule, withLoader, withNext, withSection } from './engine-packs.mjs'
 import { INT, first, generated, plain, second, section, text, vec, wasm } from './engine-packs.fixture.mjs'
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-packs-test-'))
@@ -49,7 +49,7 @@ describe('readModule', () => {
 })
 
 describe('readList', () => {
-  const list = { runs: { core: ['look'], edit: ['type'] }, whole: { core: ['kit::'] }, functions: { core: ['0123456789 abcdef0123'], edit: ['0000000000'] } }
+  const list = { runs: { core: ['look'], edit: ['type'] }, whole: { core: ['kit::'] }, functions: { core: ['0123456789 abcdef0123'], edit: ['0000000000'], rare: ['1111111111'] } }
   const read = (value) => {
     const file = path.join(dir, 'list.json')
     fs.writeFileSync(file, JSON.stringify(value))
@@ -60,11 +60,21 @@ describe('readList', () => {
     expect(read(list).reads).toEqual([])
     expect(read({ ...list, reads: ['ask'] }).reads).toEqual(['ask'])
     expect(() => read({ ...list, reads: 'ask' })).toThrow('reads')
-    expect(read(list).functions).toEqual({ core: new Set(['0123456789', 'abcdef0123']), edit: new Set(['0000000000']) })
+    expect(read(list).functions).toEqual({ core: new Set(['0123456789', 'abcdef0123']), edit: new Set(['0000000000']), rare: new Set(['1111111111']) })
     expect(() => read({ ...list, functions: { ...list.functions, core: ['0123456789 abcdef012'] } })).toThrow('"abcdef012" in functions.core is no digest')
     expect(() => read({ ...list, functions: { core: [] } })).toThrow('functions.edit')
     expect(() => read({ ...list, runs: { core: ['look'] } })).toThrow('runs.edit')
     expect(() => read({ ...list, whole: { core: 'kit::' } })).toThrow('whole.core')
+    expect(() => read({ ...list, functions: { core: [], edit: [] } })).toThrow('functions.rare')
+  })
+
+  it('reads what goes with what, and refuses what says nothing of it', () => {
+    expect(read(list)).toMatchObject({ all: {}, near: {} })
+    const more = read({ ...list, all: { core: { from: '^kit::open$', but: '::export$' }, edit: { from: '::type' } }, near: { core: { called: 9, handed: 0 } } })
+    expect(more.all).toEqual({ core: { from: /^kit::open$/, but: /::export$/ }, edit: { from: /::type/ } })
+    expect(more.near).toEqual({ core: { called: 9, handed: 0 } })
+    for (const wrong of ['^kit::open$', {}, { from: '(' }, { from: 'open', but: ')' }, { from: 'open', but: 5 }]) expect(() => read({ ...list, all: { core: wrong } }), JSON.stringify(wrong)).toThrow('all.core')
+    expect(() => read({ ...list, near: { edit: { called: 'all' } } })).toThrow('near.edit.called')
   })
 })
 
@@ -123,6 +133,57 @@ describe('assign', () => {
       expect(withNext(engine, reach, { functions, near: { edit: { called: 450 } } })).toEqual({ core: functions.core, edit: digests('kit::type_text', 'kit::break_line', 'kit::text', 'kit::read_row', 'kit::read_rare_row') })
       expect(withNext(engine, reach, { functions, all: { core: { from: /^kit::open$/, but: /::export$/ } }, near: { edit: { called: 400 } } })).toEqual({ core: digests('kit::open', 'kit::read_row', 'kit::read_rare_row', 'kit::text'), edit: digests('kit::type_text', 'kit::break_line') })
       expect(withNext(engine, reach, { functions })).toEqual(functions)
+    })
+
+    describe('in an engine changed since the list was made, or of another compiler', () => {
+      const own = names.slice(1)
+      /** The packs by the names of their functions, with a list that knows all but those `unknown`. */
+      const packs = ({ core = ['kit::open'], edit = ['kit::type_text'], unknown = [], ...goes }) => {
+        const digests = (of) => new Set(of.map(digestOf))
+        const functions = { core: digests(core), edit: digests(edit), rare: digests(own.filter((name) => ![...core, ...edit, ...unknown].includes(name))) }
+        const made = placed(engine, reach, { functions, ...goes })
+        expect(made.added).toBe(unknown.length)
+        expect([...made.packs.core, ...made.packs.edit, ...made.packs.rare].sort()).toEqual(own.map((_, index) => index))
+        return { core: made.packs.core.map((index) => own[index]), edit: made.packs.edit.map((index) => own[index]) }
+      }
+
+      it('leaves what the list knows where it says', () => {
+        expect(packs({})).toEqual({ core: ['kit::open'], edit: ['kit::type_text'] })
+        // `kit::copy_all` is new, and nobody calls it by name.
+        expect(packs({ unknown: ['kit::copy_all'] })).toEqual({ core: ['kit::open'], edit: ['kit::type_text'] })
+      })
+
+      it('puts a new function with the first that calls it, and not what it calls that is known', () => {
+        expect(packs({ unknown: ['kit::read_row', 'kit::break_line'] })).toEqual({ core: ['kit::open', 'kit::read_row'], edit: ['kit::type_text', 'kit::break_line'] })
+        expect(packs({ unknown: ['kit::read_row', 'kit::read_rare_row', 'kit::text'] })).toEqual({ core: ['kit::open', 'kit::read_row', 'kit::read_rare_row', 'kit::text'], edit: ['kit::type_text'] })
+      })
+
+      it('puts one of other work with who does that, however it is called', () => {
+        const all = { core: { from: /^kit::open$/, but: /::export$/ } }
+        expect(packs({ core: ['kit::open', 'kit::read_row', 'kit::read_rare_row', 'kit::text'], unknown: ['kit::export'], all })).toEqual({ core: ['kit::open', 'kit::read_row', 'kit::read_rare_row', 'kit::text'], edit: ['kit::type_text', 'kit::export'] })
+      })
+
+      it('puts a known one that is small with who calls it now: a compiler had it in the middle of its caller', () => {
+        const near = { core: { called: 450 } }
+        expect(packs({ edit: ['kit::type_text', 'kit::read_row'], near })).toEqual({ core: ['kit::open', 'kit::read_row', 'kit::read_rare_row', 'kit::text'], edit: ['kit::type_text'] })
+        expect(packs({ edit: ['kit::type_text', 'kit::read_row'], near: { core: { called: 449 } } })).toEqual({ core: ['kit::open'], edit: ['kit::read_row', 'kit::type_text'] })
+      })
+
+      it('puts a small one that nobody calls by name where one may be handed over', () => {
+        expect(packs({ unknown: ['kit::copy_row'], near: { core: { handed: 20 } } }).core).toEqual(['kit::open', 'kit::copy_row'])
+        expect(packs({ unknown: ['kit::copy_row'], near: { core: { handed: 19 }, edit: { handed: 20 } } }).edit).toEqual(['kit::type_text', 'kit::copy_row'])
+      })
+
+      it('changes nothing of the engine the list was made with', () => {
+        // `kit::copy_all` fits once what it calls is there, which another brings.
+        const goes = { all: { core: { from: /^kit::open$/, but: /::export$/ } }, near: { core: { called: 450 }, edit: { called: 5100, handed: 30 } } }
+        const listed = withNext(engine, reach, { functions: { core: [digestOf('kit::open')], edit: [digestOf('kit::type_text')] }, ...goes })
+        const sets = { core: new Set(listed.core), edit: new Set(listed.edit) }
+        const { packs: said } = assign(engine, { functions: sets })
+        expect(said.edit.map((index) => own[index])).toContain('kit::copy_all')
+        sets.rare = new Set(said.rare.map((index) => digestOf(own[index])))
+        expect(placed(engine, reach, { functions: sets, ...goes })).toEqual({ packs: said, known: 1, added: 0 })
+      })
     })
   })
 

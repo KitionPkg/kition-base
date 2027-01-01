@@ -11,6 +11,8 @@
 // Nothing is compiled again and nothing is left out: the three hold every function of the engine once,
 // and share its memory and its table of functions. Which function goes where is the kit's list
 // (engine-packs.json): made by running the kit's own work on documents (`record`), and read at every build (`split`).
+// An engine changed since, or compiled by another compiler, has functions the list does not know: those go with what
+// calls them (`placed`), so the list need not be made again each time.
 //
 //   engine-packs.mjs split  --engine <dir> --module <name> --list <file>
 //   engine-packs.mjs record --engine <dir> --module <name> --list <file> --work <script> <document>...
@@ -181,21 +183,33 @@ const lastingName = (name) =>
 export const digestOf = (name) => createHash('sha256').update(lastingName(name)).digest('hex').slice(0, 10)
 
 export function readList(file) {
-  const { runs, reads = [], whole = {}, functions } = JSON.parse(fs.readFileSync(file, 'utf8'))
+  const { runs, reads = [], whole = {}, all = {}, near = {}, functions } = JSON.parse(fs.readFileSync(file, 'utf8'))
   const wrong = (why) => new Error(`${file} is no list of packs: ${why}; make it with \`record\``)
   const words = (list) => Array.isArray(list) && list.every((word) => typeof word === 'string' && word.length)
   const sets = {}
   if (!words(reads)) throw wrong('reads is not a list of names')
-  for (const pack of ['core', 'edit']) {
-    if (!words(runs?.[pack])) throw wrong(`runs.${pack} is not a list of names`)
-    if (whole[pack] !== undefined && !words(whole[pack])) throw wrong(`whole.${pack} is not a list of names`)
+  const patterns = {}
+  for (const pack of ['core', 'edit', 'rare']) {
+    if (pack !== 'rare') {
+      if (!words(runs?.[pack])) throw wrong(`runs.${pack} is not a list of names`)
+      if (whole[pack] !== undefined && !words(whole[pack])) throw wrong(`whole.${pack} is not a list of names`)
+      if (all[pack] !== undefined) {
+        try {
+          patterns[pack] = { from: new RegExp(all[pack].from), ...(all[pack].but === undefined ? {} : { but: new RegExp(all[pack].but) }) }
+        } catch {
+          throw wrong(`all.${pack} is not two patterns`)
+        }
+        if (!words([all[pack].from, all[pack].but ?? '-'])) throw wrong(`all.${pack} is not two patterns`)
+      }
+      for (const [of, bytes] of Object.entries(near[pack] ?? {})) if (!Number.isInteger(bytes)) throw wrong(`near.${pack}.${of} is not a number of bytes`)
+    }
     if (!words(functions?.[pack])) throw wrong(`functions.${pack} is not a list of digests`)
     const digests = functions[pack].join(' ').split(' ').filter(Boolean)
     const odd = digests.find((digest) => !/^[0-9a-f]{10}$/.test(digest))
     if (odd !== undefined) throw wrong(`${JSON.stringify(odd)} in functions.${pack} is no digest`)
     sets[pack] = new Set(digests)
   }
-  return { runs, reads, whole, functions: sets }
+  return { runs, reads, whole, all: patterns, near, functions: sets }
 }
 
 /**
@@ -281,6 +295,45 @@ export function reachedFrom(module, { calls }, there, { from, but }) {
   const reached = new Set([...there].filter((index) => named(index, from)))
   for (const one of reached) for (const other of calls.get(one) ?? []) if (there.has(other) || !named(other, but)) reached.add(other)
   return new Set([...reached].filter((index) => !there.has(index)))
+}
+
+/**
+ * `packs` with all that the functions of `core`, and then of `edit`, may come to besides: those `isNew` that one of them
+ * calls by name, but for what `all` says is other work; all that it says they may ever call (`reachedFrom`); and what
+ * they may reach next, as far as `near` says (`reachedNext`). Until nothing more comes, so what it is done with again
+ * stays as it is.
+ */
+function grown(module, reach, packs, { all = {}, near = {} }, isNew = new Set()) {
+  const there = new Set()
+  const into = {}
+  for (const pack of ['core', 'edit']) {
+    into[pack] = []
+    const take = (indexes) => {
+      const more = [...indexes].filter((index) => !there.has(index))
+      for (const index of more) there.add(index)
+      into[pack].push(...more)
+      return more.length
+    }
+    take(packs[pack])
+    const isOther = (index) => all[pack]?.but?.test(lastingName(module.names.get(index + module.importedFunctions) ?? '')) === true
+    for (const one of there) take([...(reach.calls.get(one) ?? [])].filter((other) => isNew.has(other) && !isOther(other)))
+    while ((all[pack] ? take(reachedFrom(module, reach, there, all[pack])) : 0) + take(reachedNext(module, reach, there, near[pack] ?? {})));
+  }
+  return into
+}
+
+/**
+ * The engine's functions by pack: as the list has them (`assign`), and those it does not know with what calls them. An
+ * engine changed since the list was made has some, or one of another compiler, which also makes a call of what another
+ * had in the middle of its caller (`grown`).
+ */
+export function placed(module, reach, { functions, whole, all, near }) {
+  const { packs, known } = assign(module, { functions, whole })
+  const isNew = new Set(packs.rare.filter((index) => !functions.rare.has(digestOf(module.names.get(index + module.importedFunctions)))))
+  const into = grown(module, reach, packs, { all, near }, isNew)
+  const there = new Set([...into.core, ...into.edit])
+  const byPlace = (indexes) => indexes.sort((one, other) => one - other)
+  return { packs: { core: byPlace(into.core), edit: byPlace(into.edit), rare: packs.rare.filter((index) => !there.has(index)) }, known, added: isNew.size }
 }
 
 /** The section of `core` that names the build it was cut in: the module beside it says the same (`packs.build`). */
@@ -448,19 +501,23 @@ export function withSection(bytes, name, text) {
   return Buffer.concat([bytes, Buffer.from([0, ...number(content.length)]), content])
 }
 
+/** Which of the named functions in `file` calls which (`readCalls`). */
+const callGraph = (tool, file, work) => execFileSync(path.join(path.dirname(tool), 'wasm-opt'), [...FEATURES, '--print-call-graph', file, '-o', path.join(work, 'none')], { encoding: 'utf8', maxBuffer: 1 << 29 })
+
 /** Cuts the engine in `dir`, in place. Answers what it made. */
 export async function split({ dir, module: name, list }) {
   const wasmFile = path.join(dir, `${name}_bg.wasm`)
   const scriptFile = path.join(dir, `${name}.js`)
-  const { runs, reads, whole, functions } = readList(list)
+  const { runs, reads, ...goes } = readList(list)
+  const tool = await wasmSplit()
   const module = readModule(fs.readFileSync(wasmFile))
   if (!module.names.size) throw new Error(`${wasmFile} has no function names: build it with wasm-opt -g`)
-  const { packs, known } = assign(module, { functions, whole })
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-packs-'))
   try {
+    const { packs, known, added } = placed(module, readCalls(module, callGraph(tool, wasmFile, work)), goes)
     fs.writeFileSync(path.join(work, 'whole.wasm'), module.nameless)
     fs.writeFileSync(path.join(work, 'manifest'), PACKS.map((pack) => `${pack}\n${packs[pack].join('\n')}\n`).join('\n'))
-    execFileSync(await wasmSplit(), ['--multi-split', ...FEATURES, `--manifest=${path.join(work, 'manifest')}`, `--out-prefix=${work}/`, path.join(work, 'whole.wasm'), '-o', path.join(work, 'core.wasm'), '--import-namespace=primary', '--placeholder-namespace-prefix=later'], { stdio: ['ignore', 'ignore', 'inherit'] })
+    execFileSync(tool, ['--multi-split', ...FEATURES, `--manifest=${path.join(work, 'manifest')}`, `--out-prefix=${work}/`, path.join(work, 'whole.wasm'), '-o', path.join(work, 'core.wasm'), '--import-namespace=primary', '--placeholder-namespace-prefix=later'], { stdio: ['ignore', 'ignore', 'inherit'] })
     // The build: the engine that was cut, and where.
     const build = createHash('sha256').update(module.nameless).update(fs.readFileSync(path.join(work, 'manifest'))).digest('hex').slice(0, 16)
     const core = withSection(fs.readFileSync(path.join(work, 'core.wasm')), BUILD_SECTION, build)
@@ -481,26 +538,19 @@ export async function split({ dir, module: name, list }) {
     fs.writeFileSync(path.join(dir, 'early.js'), early(path.basename(wasmFile)))
     fs.writeFileSync(wasmFile, core)
     const sizes = { core: core.length, ...Object.fromEntries(PACKS.map((pack) => [pack, fs.statSync(path.join(dir, files[pack].file)).size])) }
-    return { known, functions: Object.fromEntries(Object.entries(packs).map(([pack, of]) => [pack, of.length])), sizes }
+    return { known, added, functions: Object.fromEntries(Object.entries(packs).map(([pack, of]) => [pack, of.length])), sizes }
   } finally {
     fs.rmSync(work, { recursive: true })
   }
 }
 
-/** Adds to the `functions` of each pack what those there may reach next, as far as `near` says for it (`reachedNext`). */
-export function withNext(module, reach, { functions, whole = {}, all = {}, near = {} }) {
+/** Adds to the `functions` of each pack what those there may come to besides (`grown`). */
+export function withNext(module, reach, { functions, whole, all, near }) {
   const sets = Object.fromEntries(Object.entries(functions).map(([pack, digests]) => [pack, new Set(digests)]))
-  const there = new Set()
-  for (const pack of ['core', 'edit']) {
-    for (const index of assign(module, { functions: sets, whole }).packs[pack]) there.add(index)
-    const take = (indexes) => {
-      for (const index of indexes) {
-        there.add(index)
-        if (module.names.has(index + module.importedFunctions)) sets[pack].add(digestOf(module.names.get(index + module.importedFunctions)))
-      }
-    }
-    if (all[pack]) take(reachedFrom(module, reach, there, all[pack]))
-    take(reachedNext(module, reach, there, near[pack] ?? {}))
+  const { packs } = assign(module, { functions: sets, whole })
+  for (const [pack, indexes] of Object.entries(grown(module, reach, packs, { all, near }))) {
+    const had = new Set(packs[pack])
+    for (const index of indexes) if (!had.has(index)) sets[pack].add(digestOf(module.names.get(index + module.importedFunctions)))
   }
   return { core: [...sets.core].sort(), edit: [...sets.edit].filter((digest) => !sets.core.has(digest)).sort() }
 }
@@ -557,11 +607,15 @@ export async function record({ dir, module: name, list, work: script, files }) {
       for (const digest of digests) seen.add(digest)
       runs[pack] = [...names].sort()
     }
-    const graph = execFileSync(path.join(path.dirname(tool), 'wasm-opt'), [...FEATURES, '--print-call-graph', path.join(dir, `${name}_bg.wasm`), '-o', path.join(work, 'none')], { encoding: 'utf8', maxBuffer: 1 << 29 })
+    const graph = callGraph(tool, path.join(dir, `${name}_bg.wasm`), work)
     Object.assign(functions, withNext(module, readCalls(module, graph), { functions, whole, all, near }))
+    // The others too, so a later build tells which functions are new to the list.
+    const sets = Object.fromEntries(['core', 'edit'].map((pack) => [pack, new Set(functions[pack])]))
+    functions.rare = [...new Set(assign(module, { functions: sets, whole }).packs.rare.map((index) => digestOf(module.names.get(index + module.importedFunctions))))].sort()
+    const patterns = Object.fromEntries(Object.entries(all).map(([pack, { from, but }]) => [pack, { from: from.source, but: but?.source }]))
     const lines = (digests) => Array.from({ length: Math.ceil(digests.length / 12) }, (_, line) => digests.slice(line * 12, line * 12 + 12).join(' '))
-    const note = 'Which functions of the engine go into the packs `core` and `edit`: what documents used and what that may reach next, as digests of their names, and whole modules; the rest goes into `rare`. Made by kition-base tools/engine-packs.mjs record; do not edit.'
-    fs.writeFileSync(list, `${JSON.stringify({ note, runs, reads, whole, functions: Object.fromEntries(Object.entries(functions).map(([pack, digests]) => [pack, lines(digests)])) }, null, 1)}\n`)
+    const note = 'Which functions of the engine go into the packs `core` and `edit`: what documents used and what that may reach next, as digests of their names, and whole modules; `rare` names the rest. A function of a later build that is not in it goes with what calls it, by `all` and `near`. Made by kition-base tools/engine-packs.mjs record; do not edit.'
+    fs.writeFileSync(list, `${JSON.stringify({ note, runs, reads, whole, all: patterns, near, functions: Object.fromEntries(Object.entries(functions).map(([pack, digests]) => [pack, lines(digests)])) }, null, 1)}\n`)
     return { functions: Object.fromEntries(Object.entries(functions).map(([pack, digests]) => [pack, digests.length])), skipped, refused }
   } finally {
     fs.rmSync(work, { recursive: true })
@@ -617,10 +671,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       for (const { pack, file, why } of skipped) console.warn(`engine-packs: ${pack} without ${file}: ${why}`)
       for (const { pack, run, why } of refused) console.warn(`engine-packs: ${pack} without ${run}, refused on every document: ${why}`)
     } else {
-      const { known, functions, sizes } = await split(asked)
+      const { known, added, functions, sizes } = await split(asked)
       const mb = (bytes) => `${(bytes / 1e6).toFixed(1)} MB`
       console.log(`engine-packs: ${Object.keys(functions).map((pack) => `${pack} ${functions[pack]} functions, ${mb(sizes[pack])}`).join('; ')}`)
-      console.log(`engine-packs: ${(known * 100).toFixed(1)}% of the listed functions are in this engine`)
+      console.log(`engine-packs: ${(known * 100).toFixed(1)}% of the listed functions are in this engine, and ${added} the list does not know`)
       if (known < 0.95) console.warn(`engine-packs: ${asked.list} is out of date: a page now waits for a later pack more often. Make it again with "record".`)
     }
   }
