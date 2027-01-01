@@ -402,10 +402,12 @@ impl Lp {
                         (last, braced, has) = (1, false, (false, false));
                         continue;
                     }
+                    // A big operator waits for its operand: that begins here (`\sum_k {}_nC_k`).
+                    let begins = after_empty && matches!(out.last(), Some(MNode::Nary { e, .. }) if e.is_empty());
                     let both = pair.is_some();
                     has = if after_empty { (!sup || both, sup || both) } else { (has.0 || !sup, has.1 || sup) };
-                    let base = out.split_off(out.len().saturating_sub(last));
-                    let mut made = self.scripted(base, braced, sup, s);
+                    let base = if begins { Vec::new() } else { out.split_off(out.len().saturating_sub(last)) };
+                    let mut made = self.scripted(base, braced || begins, sup, s);
                     if let Some(pair) = pair {
                         made = self.scripted(made, false, !sup, pair);
                     }
@@ -452,7 +454,8 @@ impl Lp {
                         continue;
                     }
                     if atom.is_empty() {
-                        // A script after nothing is that of what stands before it (`R^a{}_b`).
+                        // A script after nothing is that of what stands before it (`R^a{}_b`), but for an
+                        // operator without its operand.
                         apart = tok == Tok::Open;
                         continue;
                     }
@@ -896,15 +899,43 @@ impl Lp {
                 _ => break,
             }
         }
-        let mut braced = self.peek() == Some(&Tok::Open);
-        let mut e = self.atom();
+        let braced = self.peek() == Some(&Tok::Open);
+        let atom = self.atom();
+        let nothing = braced && atom.is_empty();
+        let mut e = self.with_scripts(atom, braced);
+        if nothing && !e.is_empty() && !self.at_stop() {
+            // The scripts of an empty group stand to the left of the atom after them (`\lim {}_nC_k`).
+            let braced = self.peek() == Some(&Tok::Open);
+            let atom = self.atom();
+            match e.as_mut_slice() {
+                [MNode::Script { kind, base, .. }] if *kind == ScriptKind::SubSup && base.is_empty() && !atom.is_empty() => {
+                    (*kind, *base) = (ScriptKind::Pre, atom);
+                    e = self.with_scripts(e, false);
+                }
+                _ => e.extend(self.with_scripts(atom, braced)),
+            }
+        }
+        if e.is_empty() { name } else { vec![MNode::Func { name, e }] }
+    }
+
+    /// `atom` with the scripts that follow it.
+    fn with_scripts(&mut self, mut atom: Arg, mut braced: bool) -> Arg {
         while let Some(t @ (Tok::Sup | Tok::Sub)) = self.peek().cloned() {
             self.i += 1;
             let s = self.arg();
-            e = self.scripted(e, braced, t == Tok::Sup, s);
+            atom = self.scripted(atom, braced, t == Tok::Sup, s);
             braced = false;
         }
-        if e.is_empty() { name } else { vec![MNode::Func { name, e }] }
+        atom
+    }
+
+    /// Whether the next token ends an operand: a sign that does (`is_stop`), or a switch.
+    fn at_stop(&self) -> bool {
+        self.peek().is_some_and(|t| match t {
+            Tok::Ch(c) => is_stop(*c),
+            Tok::Cmd(c) => is_switch(t) || symbol(c).is_some_and(is_stop),
+            _ => false,
+        })
     }
 
     fn environment(&mut self) -> Arg {
@@ -2233,7 +2264,6 @@ mod tests {
             (r"R{}_a^b+c", r"R_a^b+c"),
             (r"R_a{}_b", r"{R_a}_b"),
             (r"T^a{}_b{}^c", r"{T^a_b}^c"),
-            (r"\sum_a{}_b x", r"{\sum_a}_b x"),
         ] {
             assert_eq!(read_latex(tex), LatexRead { nodes: parse_latex(same), unread: Vec::new() }, "{tex}");
         }
@@ -2313,6 +2343,50 @@ mod tests {
             "{}_a",
             r"\begin{matrix*}[r]",
         ] {
+            let nodes = parse_latex(&format!("x{}", part.repeat(MAX_CHARS / part.len())));
+            let _ = (to_latex(&nodes), crate::math::to_linear(&nodes));
+        }
+    }
+
+    #[test]
+    fn a_script_of_an_empty_group_begins_the_operand_of_an_operator() {
+        for (tex, same) in [
+            (r"\sum_{k=0}^n {}_nC_k x^k", r"\sum_{k=0}^n {{}_nC_k x^k}"),
+            (r"\sum_i {}^tx_i y_i", r"\sum_i {{}^tx_i y_i}"),
+            (r"\sum_i {}^tx_i+c", r"\sum_i {{}^tx_i}+c"),
+            (r"\sum_a{}_b x", r"\sum_a {{}_b x}"),
+            (r"\sum\limits_i^n {}^tx", r"\sum\limits_i^n {{}^tx}"),
+            (r"\sum {}_ax", r"\sum {{}_ax}"),
+            (r"\prod_i^n {}_ax", r"\prod_i^n {{}_ax}"),
+            (r"\int_0^1 {}^tx dx", r"\int_0^1 {{}^tx dx}"),
+            (r"\sum_i {}^{14}_6C", r"\sum_i {{}^{14}_6C}"),
+            (r"\sum_i {}_a^b+c", r"\sum_i {{}_a^b}+c"),
+            (r"\lim_n {}_nC_k x", r"\lim_n {{}_nC_k} x"),
+            (r"\lim_n {}_a^bX_i", r"\lim_n {{}_a^bX_i}"),
+            (r"\lim_n {}_a+c", r"\lim_n {{}_a}+c"),
+            (r"\max_i {}^tx_i \leq c", r"\max_i {{}^tx_i}\leq c"),
+            (r"\operatorname*{argmax}_x {}^tx", r"\operatorname*{argmax}_x {{}^tx}"),
+            (r"\sin {}^tx", r"\sin {{}^tx}"),
+            // It is that of an atom, and `\!` is nothing at all.
+            (r"R^a{}_b", r"R^a_b"),
+            (r"x{}^2", r"x^2"),
+            (r"R_a{}_b", r"{R_a}_b"),
+            (r"x\!^2", r"x^2"),
+            (r"\left(a\right)\!^2", r"\left(a\right)^2"),
+            (r"\sum\!_a x", r"\sum_a x"),
+            (r"\sin\!^2x", r"\sin^2x"),
+            (r"\sum_i x{}^2", r"\sum_i x^2"),
+        ] {
+            assert_eq!(read_latex(tex), LatexRead { nodes: parse_latex(same), unread: Vec::new() }, "{tex}");
+            reads_back(&parse_latex(tex));
+        }
+        // The limits stay those that are given, and all after them is the operand.
+        let n = parse_latex(r"\sum_{k=0}^n {}_nC_k x^k");
+        let [MNode::Nary { sub, sup, e, .. }] = n.as_slice() else { panic!("{n:#?}") };
+        assert_eq!((sub, sup, e.len()), (&vec![run("k=0")], &vec![run("n")], 3));
+        let n = parse_latex(r"\sum_i {}^tx_i");
+        assert!(matches!(n.as_slice(), [MNode::Nary { sup_hide: true, e, .. }] if e.len() == 2), "{n:#?}");
+        for part in [r"\sum{}_a", r"\sum{}_a^b", r"\sin{}_a", r"\lim{}_a^b", r"\lim_a{}^b{", r"\sin{}^{"] {
             let nodes = parse_latex(&format!("x{}", part.repeat(MAX_CHARS / part.len())));
             let _ = (to_latex(&nodes), crate::math::to_linear(&nodes));
         }
