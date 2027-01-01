@@ -333,7 +333,8 @@ mod tests {
         let Rgba(r, g, b, _) = resolve(&c, &Theme).unwrap();
         assert!(r < 0x44 && g < 0x72 && b < 0xC4);
         c.mods = vec![ColorMod::from_drawingml("shade", Some(0.5)).unwrap()];
-        assert_eq!(resolve(&c, &Theme), Some(Rgba(0x22, 0x39, 0x62, 255)));
+        // Half its light: the outline a style gives a shape filled with it.
+        assert_eq!(resolve(&c, &Theme), Some(Rgba(0x2F, 0x52, 0x8F, 255)));
         let missing = Color::theme(kition_kdm::color::SchemeSlot::Accent6);
         assert_eq!(resolve(&missing, &Theme), None);
     }

@@ -882,7 +882,8 @@ mod tests {
     #[test]
     fn tint_and_shade_move_towards_white_and_black() {
         let theme = THEME.to_vec();
-        let near = |c: Option<Rgb>| c.is_some_and(|Rgb(r, g, b)| [r, g, b].iter().all(|x| x.abs_diff(128) <= 1));
+        // Half the light between black and white, which is not half way between their values.
+        let near = |c: Option<Rgb>| c.is_some_and(|Rgb(r, g, b)| [r, g, b].iter().all(|x| x.abs_diff(188) <= 1));
         assert!(near(color(&el("a:srgbClr", r#"val="000000""#, r#"<a:tint val="50000"/>"#), &theme)));
         assert!(near(color(&el("a:srgbClr", r#"val="FFFFFF""#, r#"<a:shade val="50000"/>"#), &theme)));
     }
