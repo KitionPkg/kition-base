@@ -48,6 +48,41 @@ describe('files read by their content', () => {
     expect(given).toEqual([['fonts/Latin.ttf', 1], ['fonts/Song.ttf', 2]])
   })
 
+  // regressions/issue-host-fonts-behind-downloads
+  it('are given one by one when some take longer: one at hand does not wait for a download', async () => {
+    vi.useFakeTimers()
+    const waiting = new Map<string, (answer: ResourceAnswer) => void>()
+    const given: string[] = []
+    const add = (path: string) => given.push(path) > 0
+    const read = vi.fn((url: string) => new Promise<ResourceAnswer>((resolve) => waiting.set(url, resolve)))
+    const resources = new PackageResources(parseLock(LOCK), new URL(SHARED), add, read)
+    const [latin, song, piano] = [LATIN, SONG, PIANO].map((bytes, at) => `${SHARED}${at < 2 ? 'fonts' : 'instruments'}/${sha256(bytes)}.${at < 2 ? 'ttf' : 'opus'}`)
+    const all = ['fonts/Latin.ttf', 'fonts/Song.ttf', 'instruments/piano.opus']
+    const came = vi.fn()
+    expect(resources.giveEach(all, came)).toBe(true)
+    expect(resources.giveEach(['fonts/Song.ttf'], came), 'it is on its way already').toBe(false)
+    expect(read).toHaveBeenCalledTimes(3)
+    waiting.get(song)!({ bytes: SONG })
+    waiting.get(latin)!({ bytes: LATIN })
+    await vi.advanceTimersByTimeAsync(100)
+    expect(given, 'those at hand together, in the order listed').toEqual(['fonts/Latin.ttf', 'fonts/Song.ttf'])
+    expect(came.mock.calls).toEqual([[{ added: 2, settled: true }]])
+    expect([resources.isComing(['fonts/Song.ttf']), resources.isComing(all)]).toEqual([false, true])
+    waiting.get(piano)!({ why: 'no connection', gone: false })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(came).toHaveBeenLastCalledWith({ added: 0, settled: false })
+    expect(resources.isComing(all)).toBe(false)
+    const again = resources.again(['instruments/piano.opus'])!
+    expect(again).toBeGreaterThan(0)
+    expect(resources.giveEach(['instruments/piano.opus'], came), 'not again at once').toBe(false)
+    vi.advanceTimersByTime(again)
+    expect(resources.giveEach(['instruments/piano.opus'], came)).toBe(true)
+    expect(resources.again(['instruments/piano.opus']), 'nobody waits to read what is being read').toBeNull()
+    waiting.get(piano)!({ bytes: PIANO })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(given.at(-1)).toBe('instruments/piano.opus')
+  })
+
   it('come from the folder the host shares, and one that cannot be had is not given up', async () => {
     vi.useFakeTimers()
     let answer: ResourceAnswer = { why: 'no connection', gone: false }

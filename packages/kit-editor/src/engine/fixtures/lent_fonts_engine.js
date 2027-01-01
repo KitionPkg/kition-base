@@ -2,17 +2,17 @@
  * A `ts-worker` engine module for the lent fonts' tests (engine contract E9b): its documents use
  * the font family their text names (and "Late Serif" once a command ran), a command needs the one
  * its `fontFamily` names, and the document class records the families the host can lend, each
- * `addFonts` call, and how many of those had come when each command ran.
+ * `addFonts` call, and how many of those had come when each command ran. `opened` is the last document.
  */
 import { NotesDocument } from './notes_engine.js'
 
-export const lent = { families: [], added: [], atCommand: [] }
+export const lent = { families: [], added: [], atCommand: [], opened: null }
 
 export default async function prepare() {}
 
 export class FontedDocument extends NotesDocument {
   static open(_name, bytes) {
-    return new FontedDocument(new TextDecoder().decode(bytes))
+    return (lent.opened = new FontedDocument(new TextDecoder().decode(bytes)))
   }
 
   static addFonts(bytes, lengths, faces) {

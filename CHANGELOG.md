@@ -96,6 +96,10 @@ by revision; the commit a version was built from has the tag `v<version>`.
   `kition_fontbook::Package::want_text`, `add_interim` and `interim`). A document of such a kit is shown a fifth of
   a second after its engine is ready instead of up to three seconds; a kit without them opens as before.
   `PackagedFont` has the `head`, `hhea` and `OS/2` tables of its file and the widths of the characters up to `~`.
+- An editor asks its host for the fonts a text is set in also while it downloads a file of the kit, and gives the
+  engine each file soon after it is in: a document set in a font of the host's was a page without text until every file
+  had come, and a file at hand waited for the slowest. The fonts of what is typed meanwhile are asked for then too.
+  Commands that need a font the host is slow to lend wait for it once, three seconds at most, not each of them.
 - While fonts are on their way no request sets a timer of no time, which a browser makes take five milliseconds:
   text typed in a note was shown after 0.7 seconds then.
 - The base is a repository of its own, `KitionPkg/kition-base`, with the history it had in

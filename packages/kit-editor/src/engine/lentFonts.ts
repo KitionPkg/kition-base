@@ -5,7 +5,8 @@
  * the document uses (`fontFamilies()`), asks the page for those it has not asked for (the page
  * asks the host, `host/matchFonts`), and gives the engine every file the host lent in one call
  * (`addFonts`), before it answers the next request. A command that needs a font while it runs says
- * so before it does (`commandFonts()`). The first time it also tells the engine which families the
+ * so before it does (`commandFonts()`). While a file of the kit's package is on its way the page is asked
+ * ahead of that. The first time it also tells the engine which families the
  * host can lend (`setFontFamilies`), what its font pickers offer. kition-headless does the same with
  * the Kit Process Protocol's `fonts.*`, so the page and an agent's headless kit lay the document
  * out with the same faces (KHP A26).
@@ -84,17 +85,22 @@ export class LentFonts {
   private readonly asked = new Set<string>()
   /** How often each use failed. */
   private readonly failures = new Map<string, number>()
+  /** The uses asked for ahead of time that the page has not answered yet: since when, and the call that asked for each. */
+  private readonly early = new Map<string, { since: number; lent: Promise<unknown> }>()
   /** How many times the page answered what the host lends: an engine that knows more may use another family. */
   answered = 0
+  /** How many times the page or the host failed to. */
+  unanswered = 0
 
   constructor(private readonly ask: KitFontAsk) {}
 
   /**
    * Lends the engine what `uses` has that was not asked for yet; resolves once the engine has it
    * (or the page lent nothing). A page or host that fails lends nothing: the document keeps the
-   * kit's own fonts, and the next use asks again. Answers how many faces the engine added.
+   * kit's own fonts, and the next use asks again. That is one of the `TRIES`, but not when it is asked
+   * `ahead` of the time it would be. Answers how many faces the engine added.
    */
-  async lend(uses: readonly KitFontUse[], hooks: KitFontHooks): Promise<number> {
+  async lend(uses: readonly KitFontUse[], hooks: KitFontHooks, ahead = false): Promise<number> {
     const wanted: KitFontUse[] = []
     for (const font of uses) {
       const id = key(font)
@@ -105,13 +111,33 @@ export class LentFonts {
     const list = !this.listed && hooks.setFontFamilies !== null
     if (!wanted.length && !list) return 0
     this.listed = true
+    const lent = this.answer(wanted, list, hooks, ahead)
+    const ask = { since: Date.now(), lent }
+    const ids = ahead ? wanted.map(key) : []
+    for (const id of ids) this.early.set(id, ask)
+    try {
+      return await lent
+    } finally {
+      for (const id of ids) if (this.early.get(id) === ask) this.early.delete(id)
+    }
+  }
+
+  /** Those of `uses` the page was asked for ahead of time and has not answered: since when, and what is settled once the engine has them, or the page failed. */
+  askedAhead(uses: readonly KitFontUse[]): { font: KitFontUse; since: number; lent: Promise<unknown> }[] {
+    return uses.flatMap((font) => {
+      const ask = this.early.get(key(font))
+      return ask ? [{ font, ...ask }] : []
+    })
+  }
+
+  private async answer(wanted: KitFontUse[], list: boolean, hooks: KitFontHooks, ahead: boolean): Promise<number> {
     let answer: Awaited<ReturnType<KitFontAsk>>
     try {
       answer = await this.ask({ list, fontFamilies: wanted })
     } catch {
       answer = { faces: [], failed: true }
     }
-    if (answer.failed) this.failed(wanted, list && !answer.fontFamilies)
+    if (answer.failed) this.failed(wanted, list && !answer.fontFamilies, ahead)
     else this.answered += 1
     if (list && answer.fontFamilies) {
       try {
@@ -121,18 +147,19 @@ export class LentFonts {
       }
     }
     if (!answer.faces.length) return 0
-    const { bytes, lengths, faces } = packFaces(answer.faces)
     try {
+      const { bytes, lengths, faces } = packFaces(answer.faces)
       return hooks.addFonts(bytes, lengths, faces)
     } catch {
       return 0
     }
   }
 
-  /** The host did not answer for `uses` (or for its list): they are asked for again, `TRIES` times in all. */
-  private failed(uses: readonly KitFontUse[], list: boolean) {
+  /** The host did not answer for `uses` (or for its list): they are asked for again, `TRIES` times in all beside those `ahead`. */
+  private failed(uses: readonly KitFontUse[], list: boolean, ahead: boolean) {
+    this.unanswered += 1
     const again = (id: string) => {
-      const count = (this.failures.get(id) ?? 0) + 1
+      const count = (this.failures.get(id) ?? 0) + (ahead ? 0 : 1)
       this.failures.set(id, count)
       return count < TRIES
     }

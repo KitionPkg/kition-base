@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-host-fonts-behind-downloads
+feature: sdk.engine.package-resources
+intent: >-
+  A page stayed without its text while a file of the kit was being downloaded: the text was set in a font of
+  the host's, which the editor asked for only once that file had come. The fonts a host lends and the files of
+  the kit come side by side: each file is given to the engine soon after it is in, the host is asked meanwhile for the
+  fonts of the text and of what is typed then, and a file that a change needs is read at once. A document whose
+  text can be read opens, whatever else is on its way. A host that fails when it is asked ahead of time
+  has lost none of its three tries and is asked again, but not for each letter; commands that need a font it was
+  asked for so wait for it once, and get another at once; and no change is missed.
+layer: gate
+source: { kind: synthetic, from: packages/kit-editor/src/engine/interimFont.test.ts, license: owned }
+input: []
+steps:
+  - exec: { cmd: [pnpm, exec, vitest, run, packages/kit-editor/src/engine/interimFont.test.ts, -t, "has the host lend|takes its time over a font|reads a file at once that a change needs|opens once its text can be read|opens also when the engine fails|has commands wait once|asks a host again that failed"] }
+  - exec: { cmd: [pnpm, exec, vitest, run, packages/kit-editor/src/engine/lentFonts.test.ts, -t, "says which fonts were asked for ahead of time|does not count a host that failed|misses no change"] }
+  - exec: { cmd: [pnpm, exec, vitest, run, packages/kit-editor/src/engine/packageResources.test.ts, -t, "are given one by one when some take longer"] }
+expected:
+  - { actual: out:exit, compare: exit, value: 0 }
+since: "2026-12-31"
+timeout_s: 60
