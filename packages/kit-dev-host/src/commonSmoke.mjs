@@ -163,7 +163,9 @@ const BUTTON = { id: 'common-check', label: { 'en-US': 'Common check' } }
  * The menus follow a host's lists (protocol section 9, UI-C20), in a kit that says so (capability
  * `ui-layout`): its places have ids that are the same in every language, a context menu and the
  * quick access bar among them; and a menu and the bar are drawn as a list says, without what the
- * host hides. The configuration is as it was afterwards.
+ * host hides. An editor whose tabs are ribbons has no such menu beside File: its context menu is
+ * arranged instead, by what the editor answers it holds (only the kit's own test knows where to
+ * right-click). The configuration is as it was afterwards.
  */
 async function checkLayout(frame, step) {
   const { places } = await placesWith(frame, null)
@@ -172,7 +174,9 @@ async function checkLayout(frame, step) {
   step('places', !translated.length && !missing.length, translated.length ? `UI-C19: ids in the language of the page: ${translated.slice(0, 3).join(', ')}` : missing.length ? `UI-C20: no ${missing.join(', ')} among the places` : `UI-C19, UI-C20: ${places.length} places, with ids that hold in every language`)
 
   const commands = (place) => place.shown.filter((id) => id.startsWith('command:'))
-  const menu = places.find((place) => place.arrangeable && /^menu:[^/]+$/.test(place.id) && commands(place).length > 1)
+  const arranges = (named) => places.find((place) => place.arrangeable && named.test(place.id) && commands(place).length > 1)
+  const bar = arranges(/^menu:[^/]+$/)
+  const menu = bar ?? arranges(/^popup:context$/)
   if (!menu) return step('layout', false, 'UI-C20: no menu with two commands to arrange')
   const moved = commands(menu).at(-1)
   const layout = { [menu.id]: [moved, `host:${BUTTON.id}`, '---', '*'], quick: [moved] }
@@ -180,14 +184,17 @@ async function checkLayout(frame, step) {
   try {
     const arranged = (await placesWith(frame, { add, layout })).places
     const held = arranged.find((place) => place.id === menu.id).shown
-    const bar = await shows(frame, `.kui-quick-bar [data-kit-ui-id="${moved}"]`)
-    await frame.locator(`.kui-frame-top [data-kit-ui-id="${menu.id}"]`).first().click()
-    const drawn = await frame.locator('.kui-popover [data-kit-ui-id]').evaluateAll((items) => items.slice(0, 2).map((item) => item.getAttribute('data-kit-ui-id')))
-    await closeMenu(frame)
+    const quick = await shows(frame, `.kui-quick-bar [data-kit-ui-id="${moved}"]`)
+    let drawn = held.slice(0, 2)
+    if (bar) {
+      await frame.locator(`.kui-frame-top [data-kit-ui-id="${menu.id}"]`).first().click()
+      drawn = await frame.locator('.kui-popover [data-kit-ui-id]').evaluateAll((items) => items.slice(0, 2).map((item) => item.getAttribute('data-kit-ui-id')))
+      await closeMenu(frame)
+    }
     const first = [moved, `host:${BUTTON.id}`]
     const same = (list) => first.every((id, index) => list[index] === id)
     step('layout', same(held) && same(drawn), `UI-C9: ${menu.id} starts with ${drawn.join(', ') || 'nothing'}; the list starts with ${first.join(', ')}`)
-    step('quick-access', bar, `UI-C9: ${moved} is ${bar ? '' : 'not '}in the quick access bar`)
+    step('quick-access', quick, `UI-C9: ${moved} is ${quick ? '' : 'not '}in the quick access bar`)
     const hidden = (await placesWith(frame, { add, layout, hide: [moved] })).places
     const left = hidden.filter((place) => (place.id === menu.id || place.id === 'quick') && place.shown.includes(moved)).map((place) => place.id)
     const gone = (await frame.locator(`.kui-quick-bar [data-kit-ui-id="${moved}"]`).count()) === 0

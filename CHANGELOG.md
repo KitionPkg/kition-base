@@ -199,6 +199,8 @@ by revision; the commit a version was built from has the tag `v<version>`.
 - A part of a pop-up menu that a kit draws whole (an action's `render`) acts on what the menu was opened on. It could
   act on what was selected before. A right click on it offers to hide it.
 - `EditorFrame`'s `startCommand` starts a command in the kit's own way (a drawing's prompts) wherever it is pressed.
+- The shared editor test arranges the context menu of a kit whose tabs are ribbons; it failed such a kit for having no
+  menu.
 - A command that a kit's menu shows can be put in the quick access bar also when the kit keeps its key (the frame's
   `hiddenCommands`), as an editor of records keeps Undo and Redo.
 

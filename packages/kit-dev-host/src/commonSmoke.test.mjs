@@ -127,7 +127,7 @@ describe('the common export file name check', () => {
 })
 
 /** A frame of a kit whose menus follow lists; each option spoils one thing a step looks at. */
-function layoutFrame({ capabilities = ['ai', 'ui-layout'], ids = {}, ignoresOrder = false, drawsHidden = false, missing = [] } = {}) {
+function layoutFrame({ capabilities = ['ai', 'ui-layout'], ids = {}, ignoresOrder = false, drawsHidden = false, missing = [], context = [] } = {}) {
   const insert = ids.insert ?? 'menu:Insert'
   const defaults = ['command:table', '---', 'command:image']
   const own = { modes: { default: 'menus' }, personal: {} }
@@ -145,7 +145,7 @@ function layoutFrame({ capabilities = ['ai', 'ui-layout'], ids = {}, ignoresOrde
         places: [
           { id: 'menu:File', arrangeable: false, defaults: ['command:a', 'command:b'], shown: ['command:a', 'command:b'] },
           { id: insert, arrangeable: true, defaults, shown: shown(insert, defaults) },
-          { id: 'popup:context', arrangeable: true, defaults: [], shown: [] },
+          { id: 'popup:context', arrangeable: true, defaults: context, shown: shown('popup:context', context) },
           { id: 'quick', arrangeable: true, defaults: [], shown: shown('quick', []) },
         ].filter((place) => !missing.includes(place.id)),
       }),
@@ -185,6 +185,20 @@ describe('menus that follow lists (UI-C20)', () => {
     expect(sent[1]).toMatchObject({ modes: { default: 'menus' }, layout: { 'menu:Insert': ['command:image', 'host:common-check', '---', '*'], quick: ['command:image'] } })
     expect(sent.at(-1)).toBe(own)
     expect(clicked).toContain('.kui-frame-top [data-kit-ui-id="menu:Insert"]')
+  })
+
+  it('arranges the context menu of an editor whose tabs are ribbons, by what the editor answers', async () => {
+    const ribbon = { missing: ['menu:Insert'], context: ['command:copy', '---', 'command:paste'] }
+    const { by, sent, own, clicked } = await steps(ribbon)
+    expect([by.places.ok, by.layout.ok, by['quick-access'].ok, by['layout-hidden'].ok]).toEqual([true, true, true, true])
+    expect(sent[1]).toMatchObject({ layout: { 'popup:context': ['command:paste', 'host:common-check', '---', '*'], quick: ['command:paste'] } })
+    expect(sent.at(-1)).toBe(own)
+    expect(clicked.filter((selector) => selector.includes('.kui-frame-top [data-kit-ui-id='))).toEqual([])
+    const ignored = await steps({ ...ribbon, ignoresOrder: true })
+    expect([ignored.by.layout.ok, ignored.by['quick-access'].ok]).toEqual([false, false])
+    expect((await steps({ ...ribbon, drawsHidden: true })).by['layout-hidden']).toMatchObject({ ok: false, detail: expect.stringContaining('popup:context, quick') })
+    // One command has no order to follow.
+    expect((await steps({ ...ribbon, context: ['command:copy'] })).by.layout.ok).toBe(false)
   })
 
   it('has no steps for a kit that does not list `ui-layout`', async () => {
