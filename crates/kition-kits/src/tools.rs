@@ -8739,7 +8739,8 @@ mod tests {
     fn a_size_that_is_no_size_is_refused_and_never_dropped() {
         let manifest = json!({ "id": "kit.x", "name": "X", "formats": [{ "id": "x", "extensions": ["x"], "role": "edit" }], "creates": [{ "id": "x", "extension": "x", "baseName": "Untitled" }], "agent": { "prefix": "x" } });
         let kit = KitDefinition::from_manifest(&manifest).unwrap_or_else(|error| panic!("{error}"));
-        let size = |size: Value| create_size(kit, &json!({ "path": "a.x", "size": size })).map(Value::Object);
+        // As a call gives it: what a call fills in empty goes first, and a wrong size stays to be refused.
+        let size = |size: Value| create_size(kit, &given::given(kit, &json!({ "path": "a.x", "size": size }))).map(Value::Object);
         let given = |value: Value| size(value).unwrap_or_else(|error| panic!("{}", error.message));
         assert_eq!(given(json!({ "width": 400, "height": 300 })), json!({ "width": 400, "height": 300 }));
         assert_eq!(given(json!({ "width": 400.0 })), json!({ "width": 400 }), "the other side is the kit's");
@@ -8747,6 +8748,8 @@ mod tests {
         for wrong in [
             json!([400, 300]),
             json!("400x300"),
+            json!("A4"),
+            json!(400),
             json!({ "width": "400", "height": 300 }),
             json!({ "width": 400.5, "height": 300 }),
             json!({ "width": 0, "height": 300 }),

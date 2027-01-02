@@ -5,6 +5,8 @@ by revision; the commit a version was built from has the tag `v<version>`.
 
 ## Unreleased
 
+- A `size` given to `<prefix>_create` as a text (`"A4"`), a number or a list is refused with the form it takes. It was dropped
+  before it was checked, and the file had the size new files have.
 - `kition_office_core::line_breaks` says where a line of East Asian text may end: the marks no line starts or ends with,
   and the sides of a quotation mark. A kit that has the Unicode line-break opportunities of a text adjusts them with
   `keep_marks` and `part_quotes`; one that goes from character to character asks `between`. Smart graphics use it.

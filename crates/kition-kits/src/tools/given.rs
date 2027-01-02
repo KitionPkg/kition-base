@@ -151,7 +151,10 @@ pub(crate) fn given(kit: &KitDefinition, input: &Value) -> Value {
                 }
                 view
             }
-            "size" => value.as_object().map(without_empty).filter(|size| !size.is_empty()).map(Value::Object),
+            "size" => match value {
+                Value::Object(members) => Some(without_empty(members)).filter(|size| !size.is_empty()).map(Value::Object),
+                wrong => (!empty(wrong)).then(|| wrong.clone()),
+            },
             "steps" => value.as_array().filter(|steps| !steps.is_empty()).map(|steps| Value::Array(steps.iter().map(|one| step(kit, one)).collect())),
             _ => (!empty(value)).then(|| value.clone()),
         };
