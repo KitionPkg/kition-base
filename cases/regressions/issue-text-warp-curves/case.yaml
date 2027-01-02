@@ -1,0 +1,17 @@
+format: 1
+id: regressions/issue-text-warp-curves
+feature: sdk.office.text-warp
+intent: >-
+  Art text is bent by every preset text warp, along the curves the file format gives it and spread evenly by
+  their length. Letters set along one curve keep their form, turn with it and are smaller the tighter it is;
+  between two curves they are stretched. The lines of a text go into the bands of its warp from the top.
+layer: gate
+dimension: fidelity
+source: { kind: synthetic, from: crates/kition-office-core/src/warp.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-office-core, filter: "warp::" }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2027-01-02"
+timeout_s: 120

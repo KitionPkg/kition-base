@@ -387,13 +387,19 @@ DrawingML preset text warp (`a:bodyPr/a:prstTxWarp`, ECMA-376 Part 1,
 
 - **DR26** `text.warp` is the preset's name (`textArchUp`, `textWave1`,
   `textInflate`, ...) with its adjust values by guide name, as
-  `{ "preset", "adjust" }`; `textPlain` or no `warp` is unbent text. A kit
+  `{ "preset", "adjust" }`; without a `warp` the text is unbent. A kit
   MUST keep a warp it reads through saving and reopening, and SHOULD draw
-  every preset in `kition_office_core::warp::WARPS`, bending the text's glyph
-  outlines with `warp::warp_path` (text laid out flat in its box, then
-  mapped), so a warp looks the same in every kit.
+  every preset in `kition_office_core::warp::WARPS` by the curves
+  `warp::Warp` gives it, so a warp has the same form in every kit. The text
+  is laid out flat; `Warp::set` then places its letters: between two curves
+  they are stretched over the box (`textPlain` is that without a bend), and
+  along one (`textArchUp`, `textArchDown`, `textCircle`, `textButton`) they
+  keep their form and turn with it, as large as in the flat text
+  (`Size::Own`) or smaller by how tight the curve is for their lines
+  (`Size::Fitted`), as documents of the kit's format have them. A preset of
+  more than one band has the text's lines in its bands from the top.
 - **DR27** `drawing.text` and `drawing.insert` take `warp`; `{ "warp":
-  null }` removes it. A preset the kit cannot draw fails with `unsupported`
+  null }` removes it, and so does `textPlain`. A preset the kit cannot draw fails with `unsupported`
   (DR11).
 - **DR28** Runs MAY carry `stroke` (the glyphs' outline, a stroke as DR7 gives it) and `fill` (a fill,
   including a gradient, DR23) of their glyphs, and the body MAY carry

@@ -5,6 +5,10 @@ by revision; the commit a version was built from has the tag `v<version>`.
 
 ## Unreleased
 
+- `kition_office_core::warp` bends text by every preset text warp of the Office formats (40, there were 22), along the
+  curves ECMA-376 gives each of them, the text spread evenly by their length. `Warp` has a preset's curves in a box, and
+  `Warp::set` places the letters of a whole text: stretched between two curves, or set along one as they are, each line
+  in its band of a preset that has several. `warp_path` and `warp_path_adj` bend by the same curves.
 - A `size` given to `<prefix>_create` as a text (`"A4"`), a number or a list is refused with the form it takes. It was dropped
   before it was checked, and the file had the size new files have.
 - `kition_office_core::line_breaks` says where a line of East Asian text may end: the marks no line starts or ends with,
