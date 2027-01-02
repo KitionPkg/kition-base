@@ -123,6 +123,15 @@ fn nothing_odd_comes_of_an_empty_or_an_endless_text() {
     assert!(warp.set(&[], &[], Fill::default(), Size::Fitted).is_empty());
     // A letter without a line, or with nothing drawn for it, is nothing.
     assert!(warp.set(&[], &[Letter::default()], Fill::default(), Size::Fitted)[0].elements().is_empty());
+    // Room for the text that is next to none of it is not what fills the box: its letters do.
+    let (lines, mut letters) = text(&[2], 20.0, Align::Start);
+    letters[0].path = kurbo::Circle::new((10.0, 10.0), 10.0).to_path(0.1);
+    let fill = |size: f64| Fill { across: Some((0.0, size)), down: Some((0.0, size)) };
+    for size in [0.0, 1e-150, 1e-15, 1e-3, f64::NAN, f64::INFINITY] {
+        let filled = Warp::new("textInflate", &[], 200.0, 100.0).unwrap().set(&lines, &letters, fill(size), Size::Own);
+        let whole = filled.iter().map(|p| p.bounding_box()).reduce(|a, b| a.union(b)).unwrap();
+        assert!(whole.x0.abs() < 1e-6 && (whole.x1 - 200.0).abs() < 1e-6, "{size}: {whole:?}");
+    }
     // A line longer than its curve is set closer, all of it on the curve.
     let set = set("textArchUp", (200.0, 200.0), &[60], 10.0, Align::Middle, Size::Own);
     let whole = set.iter().map(|p| p.bounding_box()).reduce(|a, b| a.union(b)).unwrap();

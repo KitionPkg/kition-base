@@ -102,7 +102,10 @@ impl Arc {
     pub fn parameters(&self) -> (f64, f64) {
         let parameter = |bearing: f64| {
             let bearing = bearing / TURN * std::f64::consts::TAU;
-            let p = (self.radii.x * bearing.sin()).atan2(self.radii.y * bearing.cos());
+            // The sine of half a turn is not quite 0, which a flat ellipse would make much of.
+            let whole = |v: f64| if v.abs() < 1e-12 { 0.0 } else { v };
+            let (down, across) = (self.radii.x * whole(bearing.sin()), self.radii.y * whole(bearing.cos()));
+            let p = if down == 0.0 && across == 0.0 { bearing } else { down.atan2(across) };
             p + ((bearing - p) / std::f64::consts::TAU).round() * std::f64::consts::TAU
         };
         (parameter(self.start), parameter(self.start + self.sweep))

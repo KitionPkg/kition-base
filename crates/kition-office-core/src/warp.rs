@@ -198,7 +198,7 @@ mod tests {
                 for k in 0..=20 {
                     let t = k as f64 / 20.0;
                     let (top, bottom) = (top.at(t).y, bottom.at(t).y);
-                    let inside = -1e-9..=1.0 + 1e-9;
+                    let inside = 0.0..=1.0;
                     assert!(inside.contains(&top) && inside.contains(&bottom) && top < bottom, "{name} at {t}: {top} {bottom}");
                 }
             }
@@ -307,6 +307,20 @@ mod tests {
             }
         }
         assert!(Warp::new("bogus", &[], w, h).is_none() && Warp::new("textStop", &[], 0.0, h).is_none());
+    }
+
+    #[test]
+    fn a_can_as_flat_as_it_goes_has_level_curves_from_side_to_side() {
+        for (name, adjust) in [("textCanDown", 0.0), ("textCanUp", 100_000.0)] {
+            let warp = Warp::new(name, &[("adj".into(), adjust)], 200.0, 100.0).unwrap();
+            let [Band::Between(top, bottom)] = warp.bands() else { panic!("{name}") };
+            for (curve, y) in [(top, 0.0), (bottom, 100.0)] {
+                for t in [0.0, 0.25, 0.5, 0.75, 1.0] {
+                    let p = curve.at(t);
+                    assert!((p.y - y).abs() < 1e-6 && (p.x - 200.0 * t).abs() < 2.0, "{name} at {t}: {p:?}");
+                }
+            }
+        }
     }
 
     #[test]

@@ -39,6 +39,7 @@ pub struct Letter {
 }
 
 /// What of the flat text fills the box between two curves, where it isn't the ink of its letters.
+/// One that is much smaller than that ink is not used.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Fill {
     /// Its left and right.
@@ -53,8 +54,9 @@ pub enum Size {
     /// As large as they are in the flat text.
     #[default]
     Own,
-    /// Smaller the more the curve bends for their lines, by how much longer it is on their outer
-    /// side than on their inner side.
+    /// By how much longer the curve is on the outer side of their lines than on the inner side:
+    /// the more of its radius the lines take, the smaller. (Lines that take more than all of it have
+    /// their inner side beyond its middle, where it grows again.)
     Fitted,
 }
 
@@ -65,10 +67,17 @@ const LINE_ROOM: f64 = 1.2;
 const SPACED_AT: f64 = 0.2;
 /// The smallest letters along a curve, as a part of their own size.
 const LEAST_SIZE: f64 = 0.1;
+/// The least of the ink of its letters that fills the box: what is stretched stays within reach of it.
+const LEAST_FILL: f64 = 0.1;
 
 fn ink<'a>(letters: impl Iterator<Item = &'a Letter>) -> Option<Rect> {
     let boxes = letters.filter(|l| !l.path.elements().is_empty()).map(|l| l.path.bounding_box());
     boxes.reduce(|a, b| a.union(b)).filter(|b| b.is_finite())
+}
+
+/// Whether a span is long enough to fill the box with letters that have the ink `of`.
+fn fills(of: (f64, f64)) -> impl Fn(&(f64, f64)) -> bool {
+    move |(from, to)| (to - from).is_finite() && to > from && to - from >= (of.1 - of.0) * LEAST_FILL
 }
 
 impl Warp {
@@ -78,7 +87,7 @@ impl Warp {
     pub fn set(&self, lines: &[Line], letters: &[Letter], fill: Fill, size: Size) -> Vec<BezPath> {
         let bands = self.bands();
         let whole = ink(letters.iter()).unwrap_or_default();
-        let across = fill.across.filter(|(from, to)| to > from).unwrap_or((whole.x0, whole.x1));
+        let across = fill.across.filter(fills((whole.x0, whole.x1))).unwrap_or((whole.x0, whole.x1));
         let count = lines.len().max(1);
         // Each band with the lines in it.
         let rows: Vec<std::ops::Range<usize>> = (0..bands.len())
@@ -98,7 +107,7 @@ impl Warp {
             .map(|(band, rows)| {
                 let Band::Between(..) = band else { return None };
                 let own = ink(letters.iter().filter(|l| rows.contains(&l.line)))?;
-                let (top, bottom) = fill.down.filter(|(top, bottom)| bands.len() == 1 && bottom > top).unwrap_or((own.y0, own.y1));
+                let (top, bottom) = fill.down.filter(|_| bands.len() == 1).filter(fills((own.y0, own.y1))).unwrap_or((own.y0, own.y1));
                 let (wide, high) = (across.1 - across.0, bottom - top);
                 (wide > 0.0 && high > 0.0).then(|| Affine::scale_non_uniform(self.w / wide, self.h / high) * Affine::translate((-across.0, -top)))
             })
