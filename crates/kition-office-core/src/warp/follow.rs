@@ -6,8 +6,9 @@
 
 use kurbo::{Point, Vec2};
 
+use super::curves::{Arc, TURN, arch_down, arch_up};
+
 const STEPS: usize = 256;
-const TURN: f64 = 21_600_000.0;
 
 /// A point on a single-path warp and its unit tangent in reading-path direction.
 #[derive(Clone, Copy, Debug)]
@@ -20,6 +21,7 @@ pub struct PathSample {
 /// Coordinates are local to the supplied box; no font size or device transform is applied.
 #[derive(Clone, Debug)]
 pub struct FollowPath {
+    arc: Arc,
     center: Point,
     radii: Vec2,
     start: f64,
@@ -29,7 +31,8 @@ pub struct FollowPath {
 
 impl FollowPath {
     /// Build only the independently verified single-path ArchUp/ArchDown presets.
-    /// Other presets return None so callers retain their existing rendering behavior.
+    /// Other presets return None so callers retain their existing rendering behavior;
+    /// [`super::Warp`] has the paths of every preset.
     pub fn from_preset(preset: &str, adjust: &[(String, f64)], width: f64, height: f64) -> Option<Self> {
         if !matches!(preset, "textArchUp" | "textArchDown") || !width.is_finite() || !height.is_finite() || width <= 0.0 || height <= 0.0 {
             return None;
@@ -37,37 +40,17 @@ impl FollowPath {
         let default = if preset == "textArchUp" { TURN / 2.0 } else { 0.0 };
         // These single-path definitions use adj, not the Pour presets' adj1/adj2.
         let a = adjust.iter().find(|(name, v)| name == "adj" && v.is_finite()).map_or(default, |(_, v)| *v).clamp(0.0, TURN - 1.0);
-        let v1 = TURN / 2.0 - a;
-        let v2 = TURN * 1.5 - a;
-        let w1 = TURN / 4.0 - a;
-        let w2 = TURN * 0.75 - a;
-        let (start, sweep) = if preset == "textArchUp" {
-            let end = if v1 > 0.0 { v1 } else { v2 };
-            let d1 = end - a;
-            let d2 = TURN + d1;
-            let c2 = if w2 > 0.0 { d1 } else { d2 };
-            let c1 = if v1 > 0.0 { d2 } else { c2 };
-            (a, if w1 > 0.0 { d1 } else { c1 })
-        } else {
-            let start = if -v1 > 0.0 { v2 } else { v1 };
-            let d1 = a - start;
-            let d2 = d1 - TURN;
-            let c2 = if w2 > 0.0 { d1 } else { d2 };
-            let c1 = if v1 > 0.0 { d2 } else { c2 };
-            let c0 = if w1 > 0.0 { d1 } else { c1 };
-            (start, if start > 0.0 { c0 } else { -TURN / 2.0 })
-        };
+        let (start, sweep) = if preset == "textArchUp" { arch_up(a) } else { arch_down(a) };
         let radii = Vec2::new(width / 2.0, height / 2.0);
-        // DrawingML angles are radial bearings. Convert to ellipse parameters before
-        // measuring arc length; equal angular steps are not equal distances on an ellipse.
-        let parameter = |angle: f64| {
-            let angle = angle / TURN * std::f64::consts::TAU;
-            let p = (radii.x * angle.sin()).atan2(radii.y * angle.cos());
-            p + ((angle - p) / std::f64::consts::TAU).round() * std::f64::consts::TAU
-        };
-        let t0 = parameter(start);
-        let t1 = parameter(start + sweep);
-        let mut path = Self { center: Point::new(radii.x, radii.y), radii, start: t0, sweep: t1 - t0, lengths: Vec::with_capacity(STEPS + 1) };
+        Self::along(Arc { center: Point::new(radii.x, radii.y), radii, start, sweep })
+    }
+
+    /// The path along `arc`. DrawingML angles are radial bearings: they are converted to ellipse
+    /// parameters before the arc's length is measured, as equal angular steps are not equal
+    /// distances on an ellipse.
+    pub(super) fn along(arc: Arc) -> Option<Self> {
+        let (t0, t1) = arc.parameters();
+        let mut path = Self { arc, center: arc.center, radii: arc.radii, start: t0, sweep: t1 - t0, lengths: Vec::with_capacity(STEPS + 1) };
         if !path.sweep.is_finite() || path.sweep.abs() < 1e-12 {
             return None;
         }
@@ -80,9 +63,21 @@ impl FollowPath {
         (length.is_finite() && length > 0.0).then_some(path)
     }
 
+    /// The path of the same arc of an ellipse whose half axes are `by` shorter (longer below 0).
+    /// Past the middle they grow again, on the other side; they are never nothing.
+    pub fn inset(&self, by: f64) -> Option<Self> {
+        let less = |r: f64| (r - by).abs().max(r * 1e-3);
+        Self::along(Arc { radii: Vec2::new(less(self.radii.x), less(self.radii.y)), ..self.arc })
+    }
+
     /// Total path length in the box's units.
     pub fn length(&self) -> f64 {
         self.lengths.last().copied().unwrap_or(0.0)
+    }
+
+    /// The point `along` of its length from its start.
+    pub(super) fn at(&self, along: f64) -> Option<Point> {
+        self.sample(along * self.length()).map(|at| at.point)
     }
 
     fn speed(&self, u: f64) -> f64 {

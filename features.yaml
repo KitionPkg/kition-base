@@ -2996,6 +2996,14 @@ features:
     paths: [crates/kition-office-core/src/line_breaks.rs]
     cases: [regressions/issue-marks-at-line-ends]
     since: "2027-01-02"
+  - id: sdk.office.text-warp
+    title: "The preset text warps of art text: every one of the Office formats by the curves the standard gives it, and a text's letters placed by them, one geometry for every Office kit"
+    dimension: [fidelity]
+    priority: P1
+    status: has
+    paths: [crates/kition-office-core/src/warp.rs, crates/kition-office-core/src/warp/curves.rs, crates/kition-office-core/src/warp/set.rs, crates/kition-office-core/src/warp/follow.rs]
+    cases: [regressions/issue-text-warp-curves]
+    since: "2027-01-02"
   - id: sdk.office.math-latex
     title: "Equations are read from LaTeX and written as it, and what is written reads back as the same equation; the reader names what it does not understand"
     dimension: [function, conversion]
