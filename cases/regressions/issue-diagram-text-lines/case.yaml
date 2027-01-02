@@ -1,0 +1,17 @@
+format: 1
+id: regressions/issue-diagram-text-lines
+feature: sdk.office.smart-graphics
+intent: >-
+  A line of text in a smart graphic's shape ends between two East Asian characters where there is no room for more, but
+  not before a closing mark or after an opening one, and a Latin word stays whole. Each line says which parts of it are
+  bold, italic, underlined, struck through, raised or lowered.
+layer: gate
+source: { kind: synthetic, from: crates/kition-office-core/src/smartart.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-office-core, filter: "smartart::tests::text_without_spaces_wraps_between_east_asian_characters" }
+  - cargo-test: { package: kition-office-core, filter: "smartart::tests::a_line_says_which_of_its_parts_are_marked" }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2027-01-01"
+timeout_s: 120

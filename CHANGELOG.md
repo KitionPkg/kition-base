@@ -12,6 +12,9 @@ by revision; the commit a version was built from has the tag `v<version>`.
   drawing's plane, parallel or in perspective, so a kit can draw a picture or a shape turned in space.
 - `kition_office_core::smartart::shape_items` answers the items of a smart graphic each with the shape of the drawing it is
   of, so a kit can paint them with the gradients, opacity, outlines and effects their shapes and styles give.
+- The text of a smart graphic goes on on the next line between East Asian characters, and `smartart::Item::Text` has `runs`:
+  which parts of the line are bold, italic, underlined, struck through, raised or lowered. A pattern for `Item::Text`
+  that names its members names `runs` too, or ends in `..`.
 - An equation for Cambria Math where that font is missing takes the room it takes with it: its digits, operators and
   upright words have that font's widths, its letters, big operators, brackets and roots its heights, and its fractions,
   scripts, limits, matrices and lines of equations stand as far apart. `DejaVu Math TeX Gyre` is the first font asked for

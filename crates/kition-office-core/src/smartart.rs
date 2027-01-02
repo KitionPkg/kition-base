@@ -12,6 +12,7 @@ use crate::drawingml::{color, opacity, over_white};
 use crate::kurbo::{Affine, BezPath, PathEl, Point, Vec2};
 use crate::model::Autofit;
 use crate::preset::FillMode;
+use crate::stored::{Run, RunProps, Strikethrough, Underline};
 use crate::xml::Xml;
 use kition_kdm::color::Rgb;
 
@@ -37,6 +38,10 @@ pub enum Item {
         /// A placeholder's prompt (an empty node's "[Text]"): kits draw it as outlines, not as
         /// document text.
         prompt: bool,
+        /// The line run by run, where a part of it is italic, underlined, struck through, raised or
+        /// lowered, or bold otherwise than the line: each with these of its properties. Empty: the line
+        /// is all alike.
+        runs: Vec<Run>,
     },
     /// A picture stretched into `rect`: the key the kit's `image` callback gave its relationship.
     Image { rect: [f32; 4], media: String },
@@ -73,11 +78,27 @@ pub enum TextAlign {
 /// The presets drawn as [`Item::Preset`] when upright and unadjusted.
 pub const SIMPLE_PRESETS: [&str; 8] = ["rect", "roundRect", "ellipse", "triangle", "diamond", "rightArrow", "star5", "heart"];
 
-/// Text width estimate, as a share of the font size per character.
+/// Text width estimate, as a share of the font size per character: an East Asian one fills its em.
 const CHAR_W: f32 = 0.55;
 
 fn text_w(s: &str, size: f32) -> f32 {
-    s.chars().count() as f32 * size * CHAR_W
+    s.chars().map(|c| if is_wide(c) { 1.0 } else { CHAR_W }).sum::<f32>() * size
+}
+
+/// Whether `c` is an East Asian character: as wide as it is tall, and a place where a line may end.
+fn is_wide(c: char) -> bool {
+    matches!(
+        u32::from(c),
+        0x1100..=0x115F | 0x2E80..=0x303E | 0x3041..=0xA4CF | 0xAC00..=0xD7A3 | 0xF900..=0xFAFF | 0xFE30..=0xFE4F | 0xFF01..=0xFF60 | 0xFFE0..=0xFFE6 | 0x20000..=0x3FFFD
+    )
+}
+
+/// Whether a line may end between `a` and `b`, which no space parts: beside an East Asian character, but
+/// not before a closing mark nor after an opening one.
+fn breaks_between(a: char, b: char) -> bool {
+    const CLOSING: &str = "\u{3001}\u{3002}\u{FF0C}\u{FF0E}\u{FF1A}\u{FF1B}\u{FF01}\u{FF1F}\u{FF09}\u{FF3D}\u{FF5D}\u{300B}\u{3009}\u{300D}\u{300F}\u{3011}\u{3015}\u{201D}\u{2019}\u{2026}\u{2014}\u{30FC}\u{FF05},.;:!?)]}%";
+    const OPENING: &str = "\u{FF08}\u{FF3B}\u{FF5B}\u{300A}\u{3008}\u{300C}\u{300E}\u{3010}\u{3014}\u{201C}\u{2018}([{";
+    (is_wide(a) || is_wide(b)) && !CLOSING.contains(b) && !OPENING.contains(a)
 }
 
 /// Largest length in points layout accepts.
@@ -663,6 +684,46 @@ struct Line {
     before: f32,
     /// Whether the line is a placeholder's prompt.
     prompt: bool,
+    /// See [`Item::Text`].
+    runs: Vec<Run>,
+}
+
+/// The marks of a run of a paragraph's text that an [`Item::Text`] says of a part of its line.
+fn marks<E: Xml>(run: &E, defaults: Option<&E>, bold: bool) -> RunProps {
+    let own = run.qchild("a:rPr");
+    let attr = |name: &str| own.and_then(|r| r.qattr(name)).or_else(|| defaults.and_then(|d| d.qattr(name)));
+    RunProps {
+        bold: Some(attr("b").is_some_and(on)).filter(|own| *own != bold),
+        italic: attr("i").is_some_and(on).then_some(true),
+        underline: attr("u").and_then(Underline::from_ooxml).filter(|u| *u != Underline::None),
+        strikethrough: attr("strike").and_then(Strikethrough::from_ooxml).filter(|s| *s != Strikethrough::None),
+        baseline: attr("baseline").and_then(int).map(|v| (v as f64 / 100_000.0).clamp(-1.0, 1.0)).filter(|v| *v != 0.0),
+        ..RunProps::default()
+    }
+}
+
+/// `line`, one of the lines `text` was split into ([`wrap`]), run by run: `marks` are those of the runs of
+/// `text` with the bytes each ends at, and `at` is where the line starts there, moved on to its end.
+fn runs_of(line: &str, text: &str, marks: &[(usize, RunProps)], at: &mut usize) -> Vec<Run> {
+    let mut out: Vec<Run> = Vec::new();
+    let mut last = usize::MAX;
+    for c in line.chars() {
+        // A space of the line is the white space between two words there.
+        let rest = text.get(*at..).unwrap_or("");
+        let blank = rest.len() - rest.trim_start().len();
+        let from = if c == ' ' { *at } else { *at + blank };
+        let run = marks.partition_point(|(end, _)| *end <= from);
+        *at = if c == ' ' { *at + blank } else { from + c.len_utf8() };
+        match out.last_mut().filter(|_| run == last) {
+            Some(same) => same.text.push(c),
+            None => {
+                let props = marks.get(run).map(|(_, props)| props.clone()).unwrap_or_default();
+                out.push(Run { text: c.to_string(), props, ..Run::default() });
+            }
+        }
+        last = run;
+    }
+    if out.iter().all(|run| run.props == RunProps::default()) { Vec::new() } else { out }
 }
 
 /// The Latin typeface a run's properties name (theme fonts, `+mn-lt`, are left to the default).
@@ -761,6 +822,15 @@ fn text<E: Xml>(sp: &E, place: Place, b: [f64; 4], theme: &[Rgb], filled: bool, 
         let fill = |r: Option<&E>| r.and_then(|r| r.qchild("a:solidFill")).and_then(|f| color(f, theme));
         let color = fill(rpr).or_else(|| fill(defaults)).or(font_ref).unwrap_or(fallback);
         let bold = char_attr("b").is_some_and(on);
+        // The marks of each run, and where it ends in `text` (the runs' text without the white space around it).
+        let (mut ends, mut length) = (Vec::new(), 0);
+        for run in paras.get(i).into_iter().filter(|_| !prompt).flat_map(|p| p.qchildren("a:r")) {
+            let Some(own) = run.qchild("a:t").map(|t| t.qtext()) else { continue };
+            length += own.chars().map(|c| if c.is_control() { 1 } else { c.len_utf8() }).sum::<usize>();
+            ends.push((length, marks(run, defaults, bold)));
+        }
+        let lead = own.len() - own.trim_start().len();
+        ends.iter_mut().for_each(|(end, _)| *end = end.saturating_sub(lead));
         let align = match para_attr(ppr, level, "algn") {
             Some("l" | "just" | "dist") => TextAlign::Left,
             Some("r") => TextAlign::Right,
@@ -790,10 +860,11 @@ fn text<E: Xml>(sp: &E, place: Place, b: [f64; 4], theme: &[Rgb], filled: bool, 
         let mut before = if lines.is_empty() { 0.0 } else { after + gap(spacing(ppr, level, "a:spcBef")) };
         after = gap(spacing(ppr, level, "a:spcAft"));
         let width = (tw - margin).max(0.0);
-        let mut first = true;
-        for text in wrap(&text, size, width, room - lines.len()) {
+        let (mut first, mut at) = (true, 0);
+        for line in wrap(&text, size, width, room - lines.len()) {
+            let runs = runs_of(&line, &text, &ends, &mut at);
             let bullet = first.then(|| bullet.map(|c| (c.to_string(), (margin + hanging).max(0.0)))).flatten();
-            lines.push(Line { text, size, color, bold, align, font: font.clone(), indent: margin, bullet, height, before, prompt });
+            lines.push(Line { text: line, size, color, bold, align, font: font.clone(), indent: margin, bullet, height, before, prompt, runs });
             before = 0.0;
             first = false;
         }
@@ -819,41 +890,71 @@ fn text<E: Xml>(sp: &E, place: Place, b: [f64; 4], theme: &[Rgb], filled: bool, 
                 align: TextAlign::Left,
                 font: None,
                 prompt: l.prompt,
+                runs: Vec::new(),
             });
         }
         let rect = [x0 + l.indent, y, (tw - l.indent).max(0.0), l.height];
-        out.push(Item::Text { rect, text: l.text, size: l.size, color: l.color, bold: l.bold, align: l.align, font: l.font, prompt: l.prompt });
+        out.push(Item::Text {
+            rect,
+            text: l.text,
+            size: l.size,
+            color: l.color,
+            bold: l.bold,
+            align: l.align,
+            font: l.font,
+            prompt: l.prompt,
+            runs: l.runs,
+        });
         y += l.height;
     }
 }
 
-/// Splits `text` into at most `max` lines of whole words that fit `width` points (by the shared
-/// text width estimate); a word wider than that keeps its own line.
+/// Splits `text` into at most `max` lines that fit `width` points (by the shared text width estimate): of
+/// whole words, and of East Asian characters, between which a line may end too. A word wider than that
+/// keeps its own line.
 fn wrap(text: &str, size: f32, width: f32, max: usize) -> Vec<String> {
     let limit = if width > 0.0 && size > 0.0 { width } else { f32::INFINITY };
     let space = text_w(" ", size);
     let mut lines = Vec::new();
     let (mut cur, mut cur_w) = (String::new(), 0.0f32);
     for word in text.split_whitespace() {
-        let w = text_w(word, size);
-        if !cur.is_empty() && cur_w + space + w > limit {
-            if lines.len() + 1 >= max {
-                break;
+        let mut gap = !cur.is_empty();
+        for piece in pieces(word) {
+            let w = text_w(piece, size);
+            let apart = if gap { space } else { 0.0 };
+            if !cur.is_empty() && cur_w + apart + w > limit {
+                if lines.len() + 1 >= max {
+                    lines.extend((lines.len() < max).then_some(cur));
+                    return lines;
+                }
+                lines.push(std::mem::take(&mut cur));
+                (cur_w, gap) = (0.0, false);
             }
-            lines.push(std::mem::take(&mut cur));
-            cur_w = 0.0;
+            if gap {
+                cur.push(' ');
+                cur_w += space;
+            }
+            cur.push_str(piece);
+            cur_w += w;
+            gap = false;
         }
-        if !cur.is_empty() {
-            cur.push(' ');
-            cur_w += space;
-        }
-        cur.push_str(word);
-        cur_w += w;
     }
     if !cur.is_empty() && lines.len() < max {
         lines.push(cur);
     }
     lines
+}
+
+/// The parts of `word` no line ends inside ([`breaks_between`]).
+fn pieces(word: &str) -> impl Iterator<Item = &str> {
+    let mut rest = word;
+    std::iter::from_fn(move || {
+        let pairs = rest.char_indices().zip(rest.char_indices().skip(1));
+        let at = pairs.into_iter().find(|((_, a), (_, b))| breaks_between(*a, *b)).map_or(rest.len(), |(_, (at, _))| at);
+        let (piece, after) = rest.split_at_checked(at)?;
+        rest = after;
+        (!piece.is_empty()).then_some(piece)
+    })
 }
 
 #[cfg(test)]
@@ -1170,6 +1271,48 @@ mod tests {
         let texts: Vec<&str> = out.iter().filter_map(|i| if let Item::Text { text, .. } = i { Some(text.as_str()) } else { None }).collect();
         assert!(texts.len() > 1, "{texts:?}");
         assert_eq!(texts.join(" "), "one two three four five six");
+    }
+
+    #[test]
+    fn text_without_spaces_wraps_between_east_asian_characters() {
+        // Five characters of 10 pt fit the 50 pt box; a Latin word stays whole, and no line starts with a
+        // closing mark.
+        let lines = |text: &str| -> Vec<String> {
+            let body = format!(
+                r#"<dsp:sp><dsp:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="635000" cy="1270000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></dsp:spPr><dsp:txBody><a:bodyPr lIns="0" rIns="0"/><a:p><a:r><a:rPr sz="1000"/><a:t>{text}</a:t></a:r></a:p></dsp:txBody></dsp:sp>"#
+            );
+            let out = items(&body, 50.0, 100.0);
+            out.into_iter().filter_map(|i| if let Item::Text { text, .. } = i { Some(text) } else { None }).collect()
+        };
+        assert_eq!(
+            lines("\u{4E00}\u{4E8C}\u{4E09}\u{56DB}\u{4E94}\u{516D}\u{4E03}"),
+            ["\u{4E00}\u{4E8C}\u{4E09}\u{56DB}\u{4E94}", "\u{516D}\u{4E03}"]
+        );
+        assert_eq!(lines("\u{4E00}\u{4E8C}\u{4E09}\u{56DB}Word"), ["\u{4E00}\u{4E8C}\u{4E09}\u{56DB}", "Word"]);
+        assert_eq!(
+            lines("\u{4E00}\u{4E8C}\u{4E09}\u{56DB}\u{4E94}\u{3002}\u{516D}"),
+            ["\u{4E00}\u{4E8C}\u{4E09}\u{56DB}", "\u{4E94}\u{3002}\u{516D}"]
+        );
+    }
+
+    #[test]
+    fn a_line_says_which_of_its_parts_are_marked() {
+        let run = |marks: &str, text: &str| format!(r#"<a:r><a:rPr sz="1000" {marks}/><a:t>{text}</a:t></a:r>"#);
+        let runs = |text: &str| -> Vec<(String, Vec<Run>)> {
+            let body = format!(
+                r#"<dsp:sp><dsp:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="635000" cy="1270000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></dsp:spPr><dsp:txBody><a:bodyPr lIns="0" rIns="0"/><a:p>{text}</a:p></dsp:txBody></dsp:sp>"#
+            );
+            let out = items(&body, 50.0, 100.0);
+            out.into_iter().filter_map(|i| if let Item::Text { text, runs, .. } = i { Some((text, runs)) } else { None }).collect()
+        };
+        assert_eq!(runs(&[run("", "one"), run("", " two")].concat()), [("one two".to_string(), Vec::new())]);
+        // The second line goes on in the marked run, and the space between two words is a part of it.
+        let found = runs(&[run(r#"b="1""#, " one "), run(r#"b="1" i="1" u="sng""#, "two  three four"), run(r#"baseline="30000""#, "5")].concat());
+        let lines: Vec<_> = found.iter().map(|(line, runs)| (line.as_str(), runs.iter().map(|run| run.text.as_str()).collect::<Vec<_>>())).collect();
+        assert_eq!(lines, [("one two", vec!["one ", "two"]), ("three", vec!["three"]), ("four5", vec!["four", "5"])]);
+        let (marked, raised) = (&found[2].1[0].props, &found[2].1[1].props);
+        assert_eq!((marked.bold, marked.italic, marked.underline), (None, Some(true), Some(Underline::Single)));
+        assert_eq!((raised.bold, raised.baseline), (Some(false), Some(0.3)));
     }
 
     #[test]

@@ -3004,7 +3004,7 @@ features:
     status: partial
     gap: "Scaled in a frame of another size, not laid out again: graphics whose boxes take their size from their text, a snake inside another part, a pyramid with text beside its levels, a graphic with a box moved by hand, and every definition with something not known here."
     paths: [crates/kition-office-core/src/smartart.rs, crates/kition-office-core/src/smartart/layout.rs, crates/kition-office-core/src/smartart/layout/tests.rs]
-    cases: [sdk.office.smart-graphics/frame-of-another-size, regressions/issue-diagram-item-shapes]
+    cases: [sdk.office.smart-graphics/frame-of-another-size, regressions/issue-diagram-item-shapes, regressions/issue-diagram-text-lines]
     since: "2026-12-27"
   - id: sdk.model.described-values
     title: Schemas describe the shape of json, map and mark values (KitModel M31)
