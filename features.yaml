@@ -2986,8 +2986,16 @@ features:
     status: partial
     gap: "Depth, lights, bevels and contours are not worked out here."
     paths: [crates/kition-office-core/src/camera.rs]
-    cases: [regressions/issue-turned-picture-corners]
+    cases: [regressions/issue-turned-picture-corners, regressions/issue-depth-behind-a-turned-plane]
     since: "2027-01-01"
+  - id: sdk.office.line-breaks
+    title: "Where a line of East Asian text may end: the marks no line starts or ends with and the sides of a quotation mark, one set of rules for every Office kit and for smart graphics"
+    dimension: [fidelity]
+    priority: P1
+    status: has
+    paths: [crates/kition-office-core/src/line_breaks.rs]
+    cases: [regressions/issue-marks-at-line-ends]
+    since: "2027-01-02"
   - id: sdk.office.math-latex
     title: "Equations are read from LaTeX and written as it, and what is written reads back as the same equation; the reader names what it does not understand"
     dimension: [function, conversion]

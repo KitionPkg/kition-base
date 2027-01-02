@@ -85,20 +85,12 @@ fn text_w(s: &str, size: f32) -> f32 {
     s.chars().map(|c| if is_wide(c) { 1.0 } else { CHAR_W }).sum::<f32>() * size
 }
 
-/// Whether `c` is an East Asian character: as wide as it is tall, and a place where a line may end.
+/// Whether `c` is an East Asian character: as wide as it is tall.
 fn is_wide(c: char) -> bool {
     matches!(
         u32::from(c),
         0x1100..=0x115F | 0x2E80..=0x303E | 0x3041..=0xA4CF | 0xAC00..=0xD7A3 | 0xF900..=0xFAFF | 0xFE30..=0xFE4F | 0xFF01..=0xFF60 | 0xFFE0..=0xFFE6 | 0x20000..=0x3FFFD
     )
-}
-
-/// Whether a line may end between `a` and `b`, which no space parts: beside an East Asian character, but
-/// not before a closing mark nor after an opening one.
-fn breaks_between(a: char, b: char) -> bool {
-    const CLOSING: &str = "\u{3001}\u{3002}\u{FF0C}\u{FF0E}\u{FF1A}\u{FF1B}\u{FF01}\u{FF1F}\u{FF09}\u{FF3D}\u{FF5D}\u{300B}\u{3009}\u{300D}\u{300F}\u{3011}\u{3015}\u{201D}\u{2019}\u{2026}\u{2014}\u{30FC}\u{FF05},.;:!?)]}%";
-    const OPENING: &str = "\u{FF08}\u{FF3B}\u{FF5B}\u{300A}\u{3008}\u{300C}\u{300E}\u{3010}\u{3014}\u{201C}\u{2018}([{";
-    (is_wide(a) || is_wide(b)) && !CLOSING.contains(b) && !OPENING.contains(a)
 }
 
 /// Largest length in points layout accepts.
@@ -945,12 +937,12 @@ fn wrap(text: &str, size: f32, width: f32, max: usize) -> Vec<String> {
     lines
 }
 
-/// The parts of `word` no line ends inside ([`breaks_between`]).
+/// The parts of `word` no line ends inside ([`crate::line_breaks::between`]).
 fn pieces(word: &str) -> impl Iterator<Item = &str> {
     let mut rest = word;
     std::iter::from_fn(move || {
         let pairs = rest.char_indices().zip(rest.char_indices().skip(1));
-        let at = pairs.into_iter().find(|((_, a), (_, b))| breaks_between(*a, *b)).map_or(rest.len(), |(_, (at, _))| at);
+        let at = pairs.into_iter().find(|((_, a), (_, b))| crate::line_breaks::between(*a, *b)).map_or(rest.len(), |(_, (at, _))| at);
         let (piece, after) = rest.split_at_checked(at)?;
         rest = after;
         (!piece.is_empty()).then_some(piece)

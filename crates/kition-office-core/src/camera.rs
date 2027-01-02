@@ -105,7 +105,12 @@ impl Camera {
 
     /// Where a point of the drawing's plane is seen, both given from its centre.
     pub fn seen(&self, at: Vec2) -> Vec2 {
-        let [x, y, z] = self.turn.map(|row| row[0] * at.x + row[1] * at.y);
+        self.seen_behind(at, 0.0)
+    }
+
+    /// Where a point `back` behind the drawing's plane is seen: a side of what has depth reaches there.
+    pub fn seen_behind(&self, at: Vec2, back: f64) -> Vec2 {
+        let [x, y, z] = self.turn.map(|row| row[0] * at.x + row[1] * at.y - row[2] * back);
         // What comes close to the eye stops there.
         let near = self.eye.map_or(1.0, |eye| eye / (eye - z).max(eye * 0.1));
         Vec2::new(x, y) * near
@@ -163,6 +168,17 @@ mod tests {
         close(r#"<a:camera prst="perspectiveHeroicExtremeLeftFacing"/>"#, [-61.6, -45.8, 74.7, 53.2]);
         // A turn and a field of view given in the file.
         close(r#"<a:camera prst="perspectiveFront" fov="6000000"><a:rot lat="0" lon="2400000" rev="0"/></a:camera>"#, [-53.8, -46.3, 71.2, 46.3]);
+    }
+
+    #[test]
+    fn what_stands_behind_the_plane_is_seen_past_its_edge() {
+        // Laid back 30 degrees, a point 20 behind the lower edge is seen 10 below it.
+        let flat = camera(r#"<a:camera prst="orthographicFront"><a:rot lat="19800000" lon="0" rev="0"/></a:camera>"#).unwrap();
+        let (front, back) = (flat.seen(Vec2::new(0.0, 50.0)), flat.seen_behind(Vec2::new(0.0, 50.0), 20.0));
+        assert!((front.y - 43.3).abs() < 0.1 && (back.y - front.y - 10.0).abs() < 0.1, "{front:?} {back:?}");
+        // In perspective what is farther away is smaller.
+        let eye = camera(r#"<a:camera prst="perspectiveRelaxed"/>"#).unwrap();
+        assert!(eye.seen_behind(Vec2::new(80.0, 0.0), 100.0).x < eye.seen(Vec2::new(80.0, 0.0)).x);
     }
 
     #[test]

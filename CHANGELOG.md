@@ -5,6 +5,11 @@ by revision; the commit a version was built from has the tag `v<version>`.
 
 ## Unreleased
 
+- `kition_office_core::line_breaks` says where a line of East Asian text may end: the marks no line starts or ends with,
+  and the sides of a quotation mark. A kit that has the Unicode line-break opportunities of a text adjusts them with
+  `keep_marks` and `part_quotes`; one that goes from character to character asks `between`. Smart graphics use it.
+- `kition_office_core::camera::Camera::seen_behind` says where a point behind a turned drawing's plane is seen, for the
+  sides of a shape with depth.
 - The transforms of a colour are worked out once, in `kition_office_core::display::transformed`: `tint` and
   `shade` mix it with white and black by the amount of light, so the outline a style gives a shape and the bands of a
   table style have the colours the Office formats mean, and the hue and saturation transforms turn and fade it.

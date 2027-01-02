@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-marks-at-line-ends
+feature: sdk.office.line-breaks
+intent: >-
+  A line of East Asian text ends between two characters, but none starts with a closing mark, a dash, a wave
+  or a middle dot, and none ends with an opening mark or a currency sign. A line may start at an opening
+  quotation mark and after a closing one, and an apostrophe stays in its word. Word processing, spreadsheets,
+  presentations and smart graphics take these rules from one place.
+layer: gate
+dimension: fidelity
+source: { kind: synthetic, from: crates/kition-office-core/src/line_breaks.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-office-core, filter: "line_breaks::tests::a_line_ends_between_east_asian_characters_and_not_beside_their_marks" }
+  - cargo-test: { package: kition-office-core, filter: "line_breaks::tests::a_mark_stays_with_the_text_it_belongs_to" }
+  - cargo-test: { package: kition-office-core, filter: "line_breaks::tests::a_dash_and_a_wave_stay_with_what_stands_before_them" }
+  - cargo-test: { package: kition-office-core, filter: "line_breaks::tests::a_line_starts_at_an_opening_quotation_mark_and_after_a_closing_one" }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2027-01-02"
+timeout_s: 120

@@ -1,0 +1,16 @@
+format: 1
+id: regressions/issue-depth-behind-a-turned-plane
+feature: sdk.office.three-d-rotation
+intent: >-
+  A point behind the plane of a turned drawing is seen past its edge, and in perspective smaller than one on
+  the plane.
+layer: gate
+dimension: fidelity
+source: { kind: synthetic, from: crates/kition-office-core/src/camera.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-office-core, filter: "camera::tests::what_stands_behind_the_plane_is_seen_past_its_edge" }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2027-01-02"
+timeout_s: 120
